@@ -14,7 +14,8 @@ struct ContentView: View {
             PageTabs()
             if model.page == .source { ModeBar() }
             if model.page == .mod { ModSlotBar() }
-            KnobGrid()
+            if model.page == .fx { ScopeLegend() }
+            PageControls()
             Spacer(minLength: 0)
         }
         .padding(.horizontal, 14)
@@ -94,17 +95,17 @@ struct PageTabs: View {
     }
 
     private func accent(_ page: Page) -> Color {
-        page == .fx ? Theme.global : Theme.tracks[model.selectedTrack]
+        page.isGlobal ? Theme.global : Theme.tracks[model.selectedTrack]
     }
 }
 
-struct KnobGrid: View {
+/// The controls of the current page: a plain knob grid, or one box per device.
+struct PageControls: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        let params = model.page.params(mode: model.mode, modSlot: model.modSlot)
-        let accent = model.page == .fx ? Theme.global : Theme.tracks[model.selectedTrack]
-        if params.isEmpty && model.page == .source {
+        let sections = model.page.sections(mode: model.mode, modSlot: model.modSlot)
+        if sections.isEmpty && model.page == .source {
             Text("Plays straight from the tape head.\nShape it on the TAPE page, or switch to CHOP or GRAIN above.")
                 .font(Theme.mono(10))
                 .foregroundStyle(Theme.dim)
@@ -112,32 +113,137 @@ struct KnobGrid: View {
                 .frame(maxWidth: .infinity)
                 .padding(.top, 18)
         }
-        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 4), spacing: 14) {
-            ForEach(params, id: \.rawValue) { p in
-                let spec = model.spec(p)
-                let value = model.value(p)
-                if spec.unit == SC_UNIT_CHOICE {
-                    ChoiceSelector(
-                        spec: spec,
-                        value: value,
-                        accent: accent,
-                        label: spec.shortName,
-                        optionLabel: { model.display(p, Float($0)) }
-                    ) { model.set(p, $0) }
+        VStack(spacing: 8) {
+            ForEach(sections) { section in
+                if let title = section.title {
+                    DeviceBox(title: title, params: section.params)
                 } else {
-                    let eff = spec.isModulatable ? model.effectiveValue(p) : nil
-                    Knob(
-                        spec: spec,
-                        value: value,
-                        effective: eff,
-                        accent: accent,
-                        label: spec.shortName,
-                        valueText: model.display(p, value)
-                    ) { model.set(p, $0) }
+                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 4), spacing: 14) {
+                        ForEach(section.params, id: \.rawValue) { ParamControl(param: $0) }
+                    }
                 }
             }
+            if model.page == .master { MasterTransport() }
         }
         .padding(.top, 4)
+    }
+}
+
+/// One device (an effect, the output…) and only the params that affect it. Track params come
+/// first in the track colour; params shared by all tracks follow a divider, in white.
+struct DeviceBox: View {
+    @Environment(AppModel.self) private var model
+    let title: String
+    let params: [SCParamID]
+
+    var body: some View {
+        let own = params.filter { !model.spec($0).isGlobal }
+        let shared = params.filter { model.spec($0).isGlobal }
+        VStack(alignment: .leading, spacing: 6) {
+            Text(title)
+                .font(Theme.mono(10, weight: .bold))
+                .tracking(2)
+                .foregroundStyle(own.isEmpty ? Theme.global : Theme.tracks[model.selectedTrack])
+            HStack(alignment: .top, spacing: 4) {
+                ForEach(own, id: \.rawValue) { ParamControl(param: $0, size: 50).frame(maxWidth: .infinity) }
+                if !own.isEmpty && !shared.isEmpty {
+                    Rectangle().fill(Theme.line).frame(width: 1, height: 50)
+                }
+                ForEach(shared, id: \.rawValue) { ParamControl(param: $0, size: 50).frame(maxWidth: .infinity) }
+                // Keep knobs the same width in short boxes as in five-knob ones.
+                ForEach(0..<max(0, 5 - params.count), id: \.self) { _ in Color.clear.frame(maxWidth: .infinity, maxHeight: 1) }
+            }
+        }
+        .padding(.horizontal, 8)
+        .padding(.vertical, 7)
+        .background(Theme.panel, in: RoundedRectangle(cornerRadius: 8))
+    }
+}
+
+/// Explains the knob colours on the FX page: track colour = this track only, white = all tracks.
+struct ScopeLegend: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        HStack(spacing: 14) {
+            item(Theme.tracks[model.selectedTrack], "TRACK \(model.selectedTrack + 1) ONLY")
+            item(Theme.global, "SHARED BY ALL TRACKS")
+            Spacer(minLength: 0)
+        }
+        .font(Theme.mono(8, weight: .semibold))
+        .foregroundStyle(Theme.dim)
+    }
+
+    private func item(_ color: Color, _ text: String) -> some View {
+        HStack(spacing: 5) {
+            Circle().fill(color).frame(width: 6, height: 6)
+            Text(text)
+        }
+    }
+}
+
+/// Play/stop/retrigger for every track at once.
+struct MasterTransport: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        let states = model.states
+        VStack(alignment: .leading, spacing: 6) {
+            Text("ALL TRACKS")
+                .font(Theme.mono(10, weight: .bold))
+                .tracking(2)
+                .foregroundStyle(Theme.global)
+            HStack(spacing: 8) {
+                PadButton(title: "PLAY ALL", systemImage: "play.fill", tint: Theme.global, lit: false) {
+                    model.playAll()
+                }
+                .disabled(!states.contains { $0.status == SC_TRACK_STOPPED })
+                PadButton(title: "STOP ALL", systemImage: "stop.fill", tint: Theme.global, lit: false) {
+                    model.stopAll()
+                }
+                .disabled(!states.contains { $0.isRunning })
+                PadButton(title: "RETRIG ALL", systemImage: "backward.end.fill", tint: Theme.global, lit: false) {
+                    model.retriggerAll()
+                }
+                .disabled(states.allSatisfy(\.isEmpty))
+            }
+        }
+        .padding(8)
+        .background(Theme.panel, in: RoundedRectangle(cornerRadius: 8))
+    }
+}
+
+/// A knob, or a selector for choice params, coloured by whom the param belongs to.
+struct ParamControl: View {
+    @Environment(AppModel.self) private var model
+    let param: SCParamID
+    var size: CGFloat = 62
+
+    var body: some View {
+        let p = param
+        let spec = model.spec(p)
+        let value = model.value(p)
+        let accent = spec.isGlobal ? Theme.global : Theme.tracks[model.selectedTrack]
+        if spec.unit == SC_UNIT_CHOICE {
+            ChoiceSelector(
+                spec: spec,
+                value: value,
+                accent: accent,
+                label: spec.shortName,
+                optionLabel: { model.display(p, Float($0)) }
+            ) { model.set(p, $0) }
+        } else {
+            let eff = spec.isModulatable ? model.effectiveValue(p) : nil
+            Knob(
+                spec: spec,
+                value: value,
+                effective: eff,
+                accent: accent,
+                label: spec.shortName,
+                valueText: model.display(p, value),
+                size: size
+            ) { model.set(p, $0) }
+        }
     }
 }
 

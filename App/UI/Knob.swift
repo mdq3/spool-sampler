@@ -9,6 +9,7 @@ struct Knob: View {
     let accent: Color
     let label: String
     let valueText: String
+    var size: CGFloat = 62
     let onChange: (Float) -> Void
 
     @State private var dragStartNorm: Float?
@@ -33,9 +34,9 @@ struct Knob: View {
                     .font(Theme.mono(10))
                     .lineLimit(1)
                     .minimumScaleFactor(0.6)
-                    .padding(.horizontal, 10)
+                    .padding(.horizontal, size * 0.16)
             }
-            .frame(width: 62, height: 62)
+            .frame(width: size, height: size)
             .contentShape(Rectangle())
             .gesture(drag(currentNorm: norm))
             .onTapGesture(count: 2) { onChange(spec.defaultValue) }

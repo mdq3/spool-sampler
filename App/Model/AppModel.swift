@@ -105,6 +105,20 @@ final class AppModel {
         core.send(c, track: track ?? selectedTrack)
     }
 
+    /// MASTER transport: start every stopped track (recordings are left running).
+    func playAll() {
+        for t in states.indices where states[t].status == SC_TRACK_STOPPED { command(SC_CMD_PLAY, track: t) }
+    }
+
+    func stopAll() {
+        for t in states.indices where states[t].isRunning { command(SC_CMD_PLAY, track: t) }
+    }
+
+    /// Jump every playing track back to its loop start in the same render block, to line them up.
+    func retriggerAll() {
+        for t in states.indices where !states[t].isEmpty { command(SC_CMD_RETRIGGER, track: t) }
+    }
+
     var mode: SCPlayMode { SCPlayMode(rawValue: UInt32(value(SC_P_MODE))) }
 
     func setMode(_ m: SCPlayMode) { set(SC_P_MODE, Float(m.rawValue)) }

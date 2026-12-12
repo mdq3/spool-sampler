@@ -54,8 +54,8 @@ struct Table {
         set(SC_P_DRIVE, "Drive", "DRIVE", 0, 1, 0, SC_UNIT_PERCENT, M);
         set(SC_P_LEVEL, "Level", "LEVEL", 0, 1, 0.8f, SC_UNIT_PERCENT, M);
         set(SC_P_PAN, "Pan", "PAN", -1, 1, 0, SC_UNIT_PAN, M);
-        set(SC_P_SEND_DELAY, "Delay Send", "DELAY", 0, 1, 0, SC_UNIT_PERCENT, M);
-        set(SC_P_SEND_REVERB, "Reverb Send", "REVERB", 0, 1, 0.2f, SC_UNIT_PERCENT, M);
+        set(SC_P_SEND_DELAY, "Delay Send", "SEND", 0, 1, 0, SC_UNIT_PERCENT, M);
+        set(SC_P_SEND_REVERB, "Reverb Send", "SEND", 0, 1, 0.2f, SC_UNIT_PERCENT, M);
         set(SC_P_REC_SOURCE, "Rec Source", "SOURCE", 0, 1, 0, SC_UNIT_CHOICE, false, D);
 
         static const char *shapeNames[SC_NUM_MODS] = {"LFO 1 Shape", "LFO 2 Shape", "LFO 3 Shape", "LFO 4 Shape"};
@@ -74,11 +74,11 @@ struct Table {
         set(SC_G_DELAY_TIME, "Delay Time", "TIME", 10, 2000, 375, SC_UNIT_MS, false, false, 2.0f);
         set(SC_G_DELAY_FEEDBACK, "Delay Feedback", "FDBK", 0, 1, 0.45f, SC_UNIT_PERCENT);
         set(SC_G_DELAY_TONE, "Delay Tone", "TONE", 0, 1, 0.6f, SC_UNIT_PERCENT);
-        set(SC_G_DELAY_LEVEL, "Delay Level", "DLY LVL", 0, 1, 0.8f, SC_UNIT_PERCENT);
+        set(SC_G_DELAY_LEVEL, "Delay Level", "LEVEL", 0, 1, 0.8f, SC_UNIT_PERCENT);
         set(SC_G_REVERB_DECAY, "Reverb Decay", "DECAY", 0.3f, 20, 3.5f, SC_UNIT_SECONDS, false, false, 2.0f);
-        set(SC_G_REVERB_DAMP, "Damping", "DAMP", 0, 1, 0.4f, SC_UNIT_PERCENT);
+        set(SC_G_REVERB_DAMP, "Reverb Damping", "DAMP", 0, 1, 0.4f, SC_UNIT_PERCENT);
         set(SC_G_SHIMMER, "Shimmer", "SHIMMER", 0, 1, 0, SC_UNIT_PERCENT);
-        set(SC_G_REVERB_LEVEL, "Reverb Level", "VRB LVL", 0, 1, 0.8f, SC_UNIT_PERCENT);
+        set(SC_G_REVERB_LEVEL, "Reverb Level", "LEVEL", 0, 1, 0.8f, SC_UNIT_PERCENT);
         set(SC_G_MONITOR, "Input Monitor", "MONITOR", 0, 1, 0, SC_UNIT_PERCENT);
         set(SC_G_MASTER, "Master", "MASTER", 0, 1, 0.85f, SC_UNIT_PERCENT);
 

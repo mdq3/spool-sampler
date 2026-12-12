@@ -28,7 +28,7 @@ Design pillars
 - [x] 4 LFOs per track: 8 shapes, free (Hz) or loop-synced, depth, any modulatable destination
 - [x] Master FX: ping-pong tape delay, FDN reverb with **shimmer**, input monitor, limiter
 - [x] SwiftUI UI: track pads, live waveform (loop window, playhead, slices, grains), transport,
-      device pages with knobs showing live modulation (TAPE → LOOP/CHOP/GRAIN → TONE → MOD → FX)
+      device pages with knobs showing live modulation (TAPE → LOOP/CHOP/GRAIN → MIX → FX → MOD, plus MASTER)
 
 ## Phase 2 — make it a usable instrument
 

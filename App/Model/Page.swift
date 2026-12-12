@@ -1,53 +1,84 @@
 import SamplerCore
 
 /// Device pages, S4-style, in signal-flow order: the tape (always running) → the source that
-/// reads it (Loop, Chop or Grain, picked from the mode row on that page) → tone → mod. FX is global.
+/// reads it (Loop, Chop or Grain, picked from the mode row on that page) → mix (drive, level,
+/// pan) → fx (filter and the delay/reverb sends) → mod. MASTER holds what affects every track.
 enum Page: String, CaseIterable, Identifiable {
     case tape
     case source
-    case tone
-    case mod
+    case mix
     case fx
+    case mod
+    case master
 
     var id: String { rawValue }
+
+    /// MASTER is the only page that doesn't belong to the selected track.
+    var isGlobal: Bool { self == .master }
 
     /// The source tab is named after the track's current mode.
     func title(mode: SCPlayMode) -> String {
         switch self {
         case .tape: "TAPE"
         case .source: mode.title
-        case .tone: "TONE"
-        case .mod: "MOD"
+        case .mix: "MIX"
         case .fx: "FX"
+        case .mod: "MOD"
+        case .master: "MASTER"
         }
     }
 
-    func params(mode: SCPlayMode, modSlot: Int) -> [SCParamID] {
+    /// The page's controls. Pages with one untitled section show a plain knob grid; pages with
+    /// titled sections show one box per device, holding only the params that affect it.
+    func sections(mode: SCPlayMode, modSlot: Int) -> [ParamSection] {
         switch self {
         case .tape:
             // START/END are set with the waveform calipers (still modulatable); SCRUB with the
             // waveform's SCRUB button.
-            [SC_P_SPEED, SC_P_DUB_FEEDBACK, SC_P_WOBBLE, SC_P_BRAKE]
+            [ParamSection([SC_P_SPEED, SC_P_DUB_FEEDBACK, SC_P_WOBBLE, SC_P_BRAKE])]
         case .source:
             switch mode {
             case SC_MODE_CHOP:
-                [SC_P_SLICES, SC_P_ORDER, SC_P_GATE, SC_P_CHANCE, SC_P_ATTACK]
+                [ParamSection([SC_P_SLICES, SC_P_ORDER, SC_P_GATE, SC_P_CHANCE, SC_P_ATTACK])]
             case SC_MODE_GRAIN:
-                [SC_P_GRAIN_POS, SC_P_GRAIN_SIZE, SC_P_GRAIN_DENSITY, SC_P_GRAIN_SPRAY,
-                 SC_P_GRAIN_PITCH, SC_P_GRAIN_SPREAD, SC_P_GRAIN_SCAN]
+                [ParamSection([SC_P_GRAIN_POS, SC_P_GRAIN_SIZE, SC_P_GRAIN_DENSITY, SC_P_GRAIN_SPRAY,
+                               SC_P_GRAIN_PITCH, SC_P_GRAIN_SPREAD, SC_P_GRAIN_SCAN])]
             default:
                 []
             }
-        case .tone:
-            [SC_P_FILTER, SC_P_RESONANCE, SC_P_DRIVE, SC_P_LEVEL, SC_P_PAN, SC_P_SEND_DELAY, SC_P_SEND_REVERB]
-        case .mod:
-            [SC_MOD_SHAPE, SC_MOD_RATE, SC_MOD_DEPTH, SC_MOD_SYNC, SC_MOD_DEST].map { sc_mod_param(Int32(modSlot), $0) }
+        case .mix:
+            [ParamSection([SC_P_DRIVE, SC_P_LEVEL, SC_P_PAN])]
         case .fx:
-            [SC_G_DELAY_TIME, SC_G_DELAY_FEEDBACK, SC_G_DELAY_TONE, SC_G_DELAY_LEVEL,
-             SC_G_REVERB_DECAY, SC_G_REVERB_DAMP, SC_G_SHIMMER, SC_G_REVERB_LEVEL,
-             SC_G_MONITOR, SC_G_MASTER]
+            // Each effect's track send first, then its shared (all-track) settings.
+            [ParamSection("FILTER", [SC_P_FILTER, SC_P_RESONANCE]),
+             ParamSection("DELAY", [SC_P_SEND_DELAY, SC_G_DELAY_TIME, SC_G_DELAY_FEEDBACK,
+                                    SC_G_DELAY_TONE, SC_G_DELAY_LEVEL]),
+             ParamSection("REVERB", [SC_P_SEND_REVERB, SC_G_REVERB_DECAY, SC_G_REVERB_DAMP,
+                                     SC_G_SHIMMER, SC_G_REVERB_LEVEL])]
+        case .mod:
+            [ParamSection([SC_MOD_SHAPE, SC_MOD_RATE, SC_MOD_DEPTH, SC_MOD_SYNC, SC_MOD_DEST]
+                .map { sc_mod_param(Int32(modSlot), $0) })]
+        case .master:
+            [ParamSection("OUTPUT", [SC_G_MASTER, SC_G_MONITOR])]
         }
     }
+}
+
+struct ParamSection: Identifiable {
+    let title: String?
+    let params: [SCParamID]
+
+    init(_ title: String, _ params: [SCParamID]) {
+        self.title = title
+        self.params = params
+    }
+
+    init(_ params: [SCParamID]) {
+        title = nil
+        self.params = params
+    }
+
+    var id: String { title ?? params.first.map { "\($0.rawValue)" } ?? "" }
 }
 
 extension SCPlayMode {
