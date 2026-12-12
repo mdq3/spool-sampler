@@ -116,15 +116,25 @@ struct KnobGrid: View {
             ForEach(params, id: \.rawValue) { p in
                 let spec = model.spec(p)
                 let value = model.value(p)
-                let eff = spec.isModulatable ? model.effectiveValue(p) : nil
-                Knob(
-                    spec: spec,
-                    value: value,
-                    effective: eff,
-                    accent: accent,
-                    label: spec.shortName,
-                    valueText: model.display(p, value)
-                ) { model.set(p, $0) }
+                if spec.unit == SC_UNIT_CHOICE {
+                    ChoiceSelector(
+                        spec: spec,
+                        value: value,
+                        accent: accent,
+                        label: spec.shortName,
+                        optionLabel: { model.display(p, Float($0)) }
+                    ) { model.set(p, $0) }
+                } else {
+                    let eff = spec.isModulatable ? model.effectiveValue(p) : nil
+                    Knob(
+                        spec: spec,
+                        value: value,
+                        effective: eff,
+                        accent: accent,
+                        label: spec.shortName,
+                        valueText: model.display(p, value)
+                    ) { model.set(p, $0) }
+                }
             }
         }
         .padding(.top, 4)

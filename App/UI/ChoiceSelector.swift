@@ -1,0 +1,101 @@
+import SwiftUI
+
+/// Selector for enumerated (`SC_UNIT_CHOICE`) params, shown in the knob grid in place of a knob.
+/// A few options are laid out as a radio list so they're all visible at once; longer lists
+/// (LFO shape, mod destination) collapse into a dropdown menu. Same footprint as a `Knob`.
+struct ChoiceSelector: View {
+    let spec: ParamSpec
+    let value: Float
+    let accent: Color
+    let label: String
+    let optionLabel: (Int) -> String
+    let onChange: (Float) -> Void
+
+    private static let radioLimit = 4
+    private static let height: CGFloat = 62
+
+    private var options: [Int] { Array(Int(spec.minValue.rounded())...Int(spec.maxValue.rounded())) }
+    private var selected: Int { Int(value.rounded()) }
+
+    var body: some View {
+        VStack(spacing: 4) {
+            Group {
+                if options.count <= Self.radioLimit {
+                    radioList
+                } else {
+                    dropdown
+                }
+            }
+            .frame(height: Self.height)
+
+            Text(label)
+                .font(Theme.mono(9, weight: .semibold))
+                .foregroundStyle(Theme.dim)
+                .lineLimit(1)
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(spec.name)
+    }
+
+    private var radioList: some View {
+        VStack(spacing: 2) {
+            ForEach(options, id: \.self) { i in
+                let isOn = i == selected
+                Button {
+                    onChange(Float(i))
+                } label: {
+                    HStack(spacing: 5) {
+                        Circle()
+                            .strokeBorder(isOn ? accent : Theme.line, lineWidth: 1.5)
+                            .background(Circle().fill(isOn ? accent : .clear).padding(3))
+                            .frame(width: 9, height: 9)
+                        Text(optionLabel(i))
+                            .font(Theme.mono(10, weight: isOn ? .semibold : .medium))
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.7)
+                        Spacer(minLength: 0)
+                    }
+                    .foregroundStyle(isOn ? accent : Theme.dim)
+                    .padding(.horizontal, 6)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(isOn ? Theme.panelHi : Theme.panel, in: RoundedRectangle(cornerRadius: 4))
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(isOn ? .isSelected : [])
+            }
+        }
+    }
+
+    private var dropdown: some View {
+        Menu {
+            Picker(spec.name, selection: Binding(
+                get: { selected },
+                set: { onChange(Float($0)) }
+            )) {
+                ForEach(options, id: \.self) { i in
+                    Text(optionLabel(i)).tag(i)
+                }
+            }
+        } label: {
+            HStack(spacing: 4) {
+                Text(optionLabel(selected))
+                    .font(Theme.mono(10, weight: .semibold))
+                    .lineLimit(2)
+                    .minimumScaleFactor(0.7)
+                    .multilineTextAlignment(.leading)
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.up.chevron.down")
+                    .font(.system(size: 9, weight: .semibold))
+            }
+            .foregroundStyle(accent)
+            .padding(.horizontal, 8)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(Theme.panel, in: RoundedRectangle(cornerRadius: 6))
+            .overlay(RoundedRectangle(cornerRadius: 6).stroke(Theme.line, lineWidth: 1))
+            .contentShape(Rectangle())
+        }
+        .menuOrder(.fixed) // keep option order when the menu opens upward
+        .accessibilityValue(optionLabel(selected))
+    }
+}
