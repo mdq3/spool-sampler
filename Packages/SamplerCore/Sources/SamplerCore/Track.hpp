@@ -53,6 +53,9 @@ public:
     std::atomic<float> modOut[SC_NUM_MODS];
     std::atomic<int> grainCountOut{0};
     std::atomic<float> grainPosOut[SC_MAX_GRAINS];
+    // Output scope ring (sc_scope): sample i lives at i % SC_SCOPE_SAMPLES; scopeWrite = samples written.
+    std::atomic<float> scope[SC_SCOPE_SAMPLES];
+    std::atomic<uint32_t> scopeWrite{0};
     // Scrub input (sc_scrub): target is 0..1 of the recording.
     std::atomic<bool> scrubActive{false};
     std::atomic<float> scrubTarget{0};

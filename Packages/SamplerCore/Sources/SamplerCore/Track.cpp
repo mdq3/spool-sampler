@@ -647,6 +647,7 @@ void Track::process(const float *inL, const float *inR, const float *rsL, const 
     sendReverb_.target(eff_[SC_P_SEND_REVERB], n);
 
     float blockPeak = 0;
+    const uint32_t scopeW = scopeWrite.load(std::memory_order_relaxed);
     for (int i = 0; i < n; ++i) {
         float x[2] = {sigL[i], sigR[i]};
         for (int c = 0; c < 2; ++c) {
@@ -665,7 +666,9 @@ void Track::process(const float *inL, const float *inR, const float *rsL, const 
         bus.reverbL[i] += l * sv;
         bus.reverbR[i] += r * sv;
         blockPeak = std::max(blockPeak, std::max(std::fabs(l), std::fabs(r)));
+        scope[(scopeW + (uint32_t)i) % SC_SCOPE_SAMPLES].store(0.5f * (l + r), std::memory_order_relaxed);
     }
+    scopeWrite.store(scopeW + (uint32_t)n, std::memory_order_release);
 
     // ---- telemetry
     peakHold_ = std::max(blockPeak, peakHold_ * std::exp(-(float)n / (0.3f * sr_)));

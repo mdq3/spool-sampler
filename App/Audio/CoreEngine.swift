@@ -69,4 +69,11 @@ final class CoreEngine {
     }
 
     var masterPeak: Float { sc_master_peak(handle) }
+
+    /// The track's latest output samples (mono), oldest first.
+    func scope(track: Int) -> [Float] {
+        var out = [Float](repeating: 0, count: Int(SC_SCOPE_SAMPLES))
+        sc_scope(handle, Int32(track), &out, Int32(out.count))
+        return out
+    }
 }

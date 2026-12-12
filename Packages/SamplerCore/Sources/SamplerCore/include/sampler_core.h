@@ -21,6 +21,7 @@ extern "C" {
 #define SC_NUM_MODS 4
 #define SC_MAX_GRAINS 32
 #define SC_MOD_FIELDS 5
+#define SC_SCOPE_SAMPLES 2048 /* live output history per track, see sc_scope */
 
 typedef struct SCEngine SCEngine;
 
@@ -193,6 +194,9 @@ void sc_effective_params(const SCEngine *engine, int32_t track, float *out, int3
 int32_t sc_waveform(const SCEngine *engine, int32_t track, float *out, int32_t bins);
 int32_t sc_grain_positions(const SCEngine *engine, int32_t track, float *out, int32_t maxCount);
 float sc_master_peak(const SCEngine *engine);
+/* Live output scope: the last `count` (<= SC_SCOPE_SAMPLES) samples of the track's post-level
+ * output, mono (L+R)/2, oldest first. Returns the number of samples written (count, clamped). */
+int32_t sc_scope(const SCEngine *engine, int32_t track, float *out, int32_t count);
 
 #ifdef __cplusplus
 }

@@ -24,6 +24,8 @@ final class AppModel {
     private(set) var waveform: [Float] = []
     private(set) var grains: [Float] = []
     private(set) var masterPeak: Float = 0
+    /// Live output of each track, for the track pads.
+    private(set) var scopes = [[Float]](repeating: [], count: CoreEngine.trackCount)
     private(set) var audioStatus: AudioEngine.Status = .idle
     /// Track whose tape head a finger is holding right now.
     private(set) var scrubTrack: Int?
@@ -159,6 +161,10 @@ final class AppModel {
             if v != trackValues[t][pos] { trackValues[t][pos] = v }
         }
         masterPeak = core.masterPeak
+        for t in scopes.indices {
+            let s = core.scope(track: t)
+            if s != scopes[t] { scopes[t] = s }
+        }
         grains = selectedState.mode == SC_MODE_GRAIN ? core.grainPositions(track: selectedTrack) : []
         refreshWaveform(force: false)
     }

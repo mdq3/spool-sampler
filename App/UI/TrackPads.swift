@@ -8,7 +8,7 @@ struct TrackPads: View {
     var body: some View {
         HStack(spacing: 8) {
             ForEach(0..<CoreEngine.trackCount, id: \.self) { t in
-                TrackPad(index: t, state: model.states[t], selected: model.selectedTrack == t)
+                TrackPad(index: t, state: model.states[t], scope: model.scopes[t], selected: model.selectedTrack == t)
                     .onTapGesture { model.selectedTrack = t }
             }
         }
@@ -18,6 +18,7 @@ struct TrackPads: View {
 private struct TrackPad: View {
     let index: Int
     let state: SCTrackState
+    let scope: [Float]
     let selected: Bool
 
     var body: some View {
@@ -32,6 +33,8 @@ private struct TrackPad: View {
             Text(state.isEmpty ? "—" : modeLabel)
                 .font(Theme.mono(9))
                 .foregroundStyle(Theme.dim)
+            ScopeView(scope: scope, color: color)
+                .frame(height: 26)
             LevelMeter(level: state.peak, color: color)
                 .frame(height: 4)
         }
@@ -58,5 +61,64 @@ private struct TrackPad: View {
         default:
             Circle().stroke(Theme.dim, lineWidth: 1).frame(width: 8, height: 8)
         }
+    }
+}
+
+/// Oscilloscope of what a track is sounding right now. Triggered on a rising zero crossing so a
+/// steady pitch stands still instead of rolling, and auto-scaled so quiet tracks still read.
+private struct ScopeView: View {
+    let scope: [Float]
+    let color: Color
+
+    /// Samples across the view (~21 ms at 48 kHz): one cycle of a low bass note.
+    static let window = 1024
+    static let stride = 2
+
+    var body: some View {
+        Canvas { ctx, size in
+            let mid = size.height / 2
+            var baseline = Path()
+            baseline.move(to: CGPoint(x: 0, y: mid))
+            baseline.addLine(to: CGPoint(x: size.width, y: mid))
+            ctx.stroke(baseline, with: .color(Theme.line), lineWidth: 0.5)
+
+            let w = Self.window
+            guard scope.count >= w else { return }
+            let start = Self.trigger(scope, window: w)
+            var peak: Float = 0
+            for i in start..<start + w { peak = max(peak, abs(scope[i])) }
+            guard peak > 0.0005 else { return }
+            let gain = CGFloat(0.9 / max(peak, 0.2)) * mid
+
+            var trace = Path()
+            for i in Swift.stride(from: 0, to: w, by: Self.stride) {
+                let p = CGPoint(x: CGFloat(i) / CGFloat(w - 1) * size.width,
+                                y: mid - CGFloat(scope[start + i]) * gain)
+                if i == 0 { trace.move(to: p) } else { trace.addLine(to: p) }
+            }
+            ctx.stroke(trace, with: .color(color), style: StrokeStyle(lineWidth: 1.2, lineJoin: .round))
+        }
+        .clipped()
+        .accessibilityHidden(true)
+    }
+
+    /// Start of the newest `window` samples that begin on a rising zero crossing, with a little
+    /// hysteresis so noise riding on the signal doesn't make it jump. Free-runs if none.
+    static func trigger(_ s: [Float], window: Int) -> Int {
+        let latest = s.count - window
+        var peak: Float = 0
+        for v in s { peak = max(peak, abs(v)) }
+        let hyst = peak * 0.05
+        var armed = false
+        // Scan oldest to newest, keeping the last crossing that leaves a full window after it.
+        var found = latest
+        for i in 1...latest {
+            if s[i - 1] < -hyst { armed = true }
+            if armed && s[i - 1] <= 0 && s[i] > 0 {
+                found = i
+                armed = false
+            }
+        }
+        return found
     }
 }

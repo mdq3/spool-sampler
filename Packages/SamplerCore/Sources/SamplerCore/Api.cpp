@@ -173,4 +173,17 @@ int32_t sc_grain_positions(const SCEngine *e, int32_t track, float *out, int32_t
 
 float sc_master_peak(const SCEngine *e) { return e ? e->engine.masterPeak() : 0; }
 
+int32_t sc_scope(const SCEngine *e, int32_t track, float *out, int32_t count) {
+    if (!e || !out || count <= 0 || !validTrack(track)) return 0;
+    const sc::Track &t = e->engine.track(track);
+    const int32_t n = std::min<int32_t>(count, SC_SCOPE_SAMPLES);
+    // Samples may be overwritten while we read; that only nudges this visual.
+    const uint32_t w = t.scopeWrite.load(std::memory_order_acquire);
+    for (int32_t i = 0; i < n; ++i) {
+        const uint32_t idx = w - (uint32_t)n + (uint32_t)i; // wraps; unwritten samples read as 0
+        out[i] = t.scope[idx % SC_SCOPE_SAMPLES].load(std::memory_order_relaxed);
+    }
+    return n;
+}
+
 } // extern "C"

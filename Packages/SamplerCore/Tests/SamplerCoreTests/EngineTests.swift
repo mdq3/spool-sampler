@@ -121,6 +121,28 @@ func destIndex(of p: SCParamID) -> Float {
         #expect(rms(out.l) > 0.05)
     }
 
+    @Test func scopeFollowsTrackOutput() {
+        let h = Harness()
+        h.dryOnly()
+        let n = Int(SC_SCOPE_SAMPLES)
+        var buf = [Float](repeating: 0, count: n)
+        #expect(sc_scope(h.engine, 0, &buf, 100_000) == SC_SCOPE_SAMPLES)
+        h.recordSine(seconds: 1.0)
+        h.run(seconds: 0.5)
+        sc_scope(h.engine, 0, &buf, SC_SCOPE_SAMPLES)
+        // Raw samples, not an envelope: the 440 Hz sine crosses zero upward ~19 times in 2048 samples.
+        let rising = (1..<n).filter { buf[$0 - 1] <= 0 && buf[$0] > 0 }.count
+        #expect((17...21).contains(rising))
+        #expect(rms(buf) > 0.05)
+        // Other tracks stay flat.
+        sc_scope(h.engine, 1, &buf, SC_SCOPE_SAMPLES)
+        #expect(buf.allSatisfy { $0 == 0 })
+        h.command(SC_CMD_CLEAR)
+        h.run(seconds: 0.3)
+        sc_scope(h.engine, 0, &buf, SC_SCOPE_SAMPLES)
+        #expect(rms(buf) < 1e-4)
+    }
+
     @Test func clearSilencesTrack() {
         let h = Harness()
         h.dryOnly()
