@@ -1,7 +1,7 @@
 import SamplerCore
 
 /// Device pages, S4-style, in signal-flow order: the tape (always running) → the source that
-/// reads it (Loop, Chop or Grain, picked from that tab's dropdown) → tone → mod. FX is global.
+/// reads it (Loop, Chop or Grain, picked from the mode row on that page) → tone → mod. FX is global.
 enum Page: String, CaseIterable, Identifiable {
     case tape
     case source

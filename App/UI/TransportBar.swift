@@ -2,7 +2,7 @@ import SamplerCore
 import SwiftUI
 
 /// Record/overdub, play/stop, retrigger, clear (hold), freeze; plus the record-source selector.
-/// (The source mode is chosen from the dropdown on its page tab.)
+/// (The source mode is chosen from the mode row on the source page.)
 struct TransportBar: View {
     @Environment(AppModel.self) private var model
 

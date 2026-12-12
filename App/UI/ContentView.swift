@@ -12,6 +12,7 @@ struct ContentView: View {
                 .frame(height: 140)
             TransportBar()
             PageTabs()
+            if model.page == .source { ModeBar() }
             if model.page == .mod { ModSlotBar() }
             KnobGrid()
             Spacer(minLength: 0)
@@ -73,45 +74,19 @@ struct PageTabs: View {
     var body: some View {
         HStack(spacing: 6) {
             ForEach(Page.allCases) { page in
-                if page == .source {
-                    // The source tab is also the mode picker: choosing a mode opens its page.
-                    Menu {
-                        // Toggles give the system layout: a checkmark column, then icon, then
-                        // title, aligned across rows. Any pick (even the current mode) opens the page.
-                        ForEach(SCPlayMode.all, id: \.rawValue) { mode in
-                            Toggle(isOn: Binding(get: { model.mode == mode }, set: { _ in
-                                model.setMode(mode)
-                                model.page = .source
-                            })) {
-                                Label(mode.title.capitalized, image: mode.iconName)
-                            }
-                        }
-                    } label: {
-                        tab(page, chevron: true)
-                    }
-                    .menuIndicator(.hidden)
-                    .menuOrder(.fixed) // keep LOOP, CHOP, GRAIN top-down even when it opens upwards
-                    .buttonStyle(.plain)
-                } else {
-                    Button {
-                        model.page = page
-                    } label: {
-                        tab(page, chevron: false)
-                    }
-                    .buttonStyle(.plain)
+                Button {
+                    model.page = page
+                } label: {
+                    tab(page)
                 }
+                .buttonStyle(.plain)
             }
         }
     }
 
-    private func tab(_ page: Page, chevron: Bool) -> some View {
+    private func tab(_ page: Page) -> some View {
         let selected = model.page == page
-        return HStack(spacing: 3) {
-            Text(page.title(mode: model.mode))
-            if chevron {
-                Image(systemName: "chevron.down").font(.system(size: 8, weight: .bold))
-            }
-        }
+        return Text(page.title(mode: model.mode))
         .font(Theme.mono(11, weight: .semibold))
         .frame(maxWidth: .infinity, minHeight: 30)
         .foregroundStyle(selected ? Color.black : Theme.dim)
@@ -130,7 +105,7 @@ struct KnobGrid: View {
         let params = model.page.params(mode: model.mode, modSlot: model.modSlot)
         let accent = model.page == .fx ? Theme.global : Theme.tracks[model.selectedTrack]
         if params.isEmpty && model.page == .source {
-            Text("Plays straight from the tape head.\nShape it on the TAPE page, or switch to CHOP or GRAIN from this tab.")
+            Text("Plays straight from the tape head.\nShape it on the TAPE page, or switch to CHOP or GRAIN above.")
                 .font(Theme.mono(10))
                 .foregroundStyle(Theme.dim)
                 .multilineTextAlignment(.center)
@@ -153,6 +128,38 @@ struct KnobGrid: View {
             }
         }
         .padding(.top, 4)
+    }
+}
+
+/// Source mode selector, shown on the source page: LOOP · CHOP · GRAIN.
+struct ModeBar: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        let accent = Theme.tracks[model.selectedTrack]
+        HStack(spacing: 6) {
+            ForEach(SCPlayMode.all, id: \.rawValue) { mode in
+                let selected = model.mode == mode
+                Button {
+                    model.setMode(mode)
+                } label: {
+                    HStack(spacing: 6) {
+                        Image(mode.iconName)
+                            .renderingMode(.template)
+                            .resizable()
+                            .scaledToFit()
+                            .frame(width: 16, height: 16)
+                        Text(mode.title)
+                            .font(Theme.mono(10, weight: .semibold))
+                    }
+                    .frame(maxWidth: .infinity, minHeight: 34)
+                    .foregroundStyle(selected ? accent : Theme.dim)
+                    .background(selected ? Theme.panelHi : Theme.panel, in: RoundedRectangle(cornerRadius: 6))
+                    .overlay(RoundedRectangle(cornerRadius: 6).stroke(selected ? accent : .clear, lineWidth: 1))
+                }
+                .buttonStyle(.plain)
+            }
+        }
     }
 }
 
