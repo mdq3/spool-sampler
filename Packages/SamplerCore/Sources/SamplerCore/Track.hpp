@@ -53,6 +53,11 @@ public:
     std::atomic<float> modOut[SC_NUM_MODS];
     std::atomic<int> grainCountOut{0};
     std::atomic<float> grainPosOut[SC_MAX_GRAINS];
+    // Scrub input (sc_scrub): target is 0..1 of the recording.
+    std::atomic<bool> scrubActive{false};
+    std::atomic<float> scrubTarget{0};
+    std::atomic<float> scrubVelocity{0}; // recording fractions per second
+    std::atomic<uint32_t> scrubSeq{0};   // bumped after each update
 
 private:
     struct ChopVoice {
@@ -74,6 +79,7 @@ private:
     void updateParams(int n);
     void updateWindow();
     void advanceHead(float spd);
+    void scrubHead();
     void startTail(double fromPos, float spd);
     void readTape(float &l, float &r);
     void writeOverdub(float inL, float inR, float feedback);
@@ -81,7 +87,7 @@ private:
     void triggerSlice(int64_t pulseIndex, int pulses, float spd);
     void renderChop(float &l, float &r, float spd);
     void advanceScan(int n, float spd);
-    void spawnGrain();
+    void spawnGrain(bool atHead);
     void renderGrains(float &l, float &r, float norm, float spd);
 
     float sr_ = 48000;
@@ -104,6 +110,21 @@ private:
     int64_t lastWrite_ = -1;
     double wobT_ = 0;
     float flutterNoise_ = 0;
+
+    // scrub
+    bool scrubbing_ = false;
+    double scrubVel_ = 0, scrubCoeff_ = 0.001;
+    double scrubMid_ = 0;          // first stage of the two-pole speed smoothing
+    double correctGain_ = 0.0003;  // per sample: speed added per sample of position error
+    double scrubGoal_ = 0, scrubGoalVel_ = 0; // finger position (samples), extrapolated per sample
+    int scrubSinceUpdate_ = 0;     // samples since the last touch update
+    uint32_t scrubSeen_ = 0;
+    int coastSamples_ = 1200;
+    double coastDecay_ = 0.998;
+    double glideVel_ = 0, glideCoeff_ = 0.001;
+    bool gliding_ = false;         // after release: easing from the hand's speed back to tape speed
+    float scrubGain_ = 1;
+    bool chopTape_ = false; // Chop: the scrubbed tape is still sounding (fading out after release)
 
     // chop
     int64_t lastPulse_ = INT64_MIN;

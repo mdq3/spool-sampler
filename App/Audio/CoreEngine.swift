@@ -41,6 +41,11 @@ final class CoreEngine {
         sc_send_command(handle, Int32(track), command)
     }
 
+    /// Scrub: `position` is 0...1 of the whole recording, `velocity` in recordings per second.
+    func scrub(track: Int, active: Bool, position: Float, velocity: Float = 0) {
+        sc_scrub(handle, Int32(track), active ? 1 : 0, position, velocity)
+    }
+
     func state(track: Int) -> SCTrackState {
         sc_track_state(handle, Int32(track))
     }

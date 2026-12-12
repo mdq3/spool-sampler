@@ -42,6 +42,8 @@ final class Harness {
     @discardableResult
     func set(_ p: SCParamID, _ v: Float, track: Int32 = 0) -> Float { sc_set_param(engine, track, p, v) }
 
+    func setMode(_ m: SCPlayMode, track: Int32 = 0) { set(SC_P_MODE, Float(m.rawValue), track: track) }
+
     func state(_ track: Int32 = 0) -> SCTrackState { sc_track_state(engine, track) }
 
     /// Dry sound only, so tails don't blur measurements.
@@ -189,6 +191,158 @@ func destIndex(of p: SCParamID) -> Float {
             let ph = h.state().playhead
             #expect(ph >= 0.249 && ph <= 0.501)
         }
+    }
+
+    @Test func scrubFollowsFingerOutsideWindow() {
+        let h = Harness()
+        h.dryOnly()
+        h.recordSine(seconds: 1.0)
+        h.set(SC_P_START, 0.25)
+        h.set(SC_P_END, 0.5)
+        h.set(SC_P_SCRUB, 1)
+        h.run(seconds: 0.05)
+        // Touch outside the window: the head jumps there, and holding still is silent.
+        sc_scrub(h.engine, 0, 1, 0.8, 0)
+        h.run(seconds: 0.05)
+        #expect(abs(h.state().playhead - 0.8) < 0.01)
+        #expect(rms(h.run(seconds: 0.05).l) < 0.01)
+        // Dragging sounds and the head follows.
+        var moving = [Float]()
+        for k in 1...20 {
+            sc_scrub(h.engine, 0, 1, 0.8 - Float(k) * 0.005, 0)
+            moving += h.run(seconds: 0.01).l
+        }
+        #expect(rms(moving) > 0.05)
+        h.run(seconds: 0.2)
+        #expect(abs(h.state().playhead - 0.7) < 0.01)
+        // Release: the tape carries on and snaps back into the loop window.
+        sc_scrub(h.engine, 0, 0, 0.7, 0)
+        h.run(seconds: 0.05)
+        let ph = h.state().playhead
+        #expect(ph >= 0.249 && ph <= 0.501)
+    }
+
+    @Test func scrubSoundsWhileStopped() {
+        let h = Harness()
+        h.dryOnly()
+        h.recordSine(seconds: 1.0)
+        h.set(SC_P_SCRUB, 1)
+        h.command(SC_CMD_PLAY)
+        h.run(seconds: 0.3)
+        #expect(h.state().status == SC_TRACK_STOPPED)
+        var out = [Float]()
+        for k in 0..<20 {
+            sc_scrub(h.engine, 0, 1, 0.2 + Float(k) * 0.01, 0)
+            out += h.run(seconds: 0.01).l
+        }
+        #expect(rms(out) > 0.05)
+        sc_scrub(h.engine, 0, 0, 0.4, 0)
+        h.run(seconds: 0.05)
+        #expect(rms(h.run(seconds: 0.05).l) < 0.001)
+    }
+
+    /// Drags the finger at 1x tape speed with uneven touch events (~60 Hz) and measures how steady
+    /// the pitch is: the spread of zero-crossing periods of the scrubbed 440 Hz sine, relative.
+    func scrubPitchJitter(sendVelocity: Bool, velocityError: Float = 0) -> Double {
+        let h = Harness()
+        h.dryOnly()
+        h.recordSine(seconds: 2.0)
+        h.set(SC_P_SCRUB, 1)
+        h.command(SC_CMD_PLAY) // stopped: only the hand moves the tape
+        h.run(seconds: 0.3)
+        let v: Float = 0.5 // recordings per second = 1x on a 2 s recording
+        var t = 0.0
+        var out = [Float]()
+        var k = 0
+        while t < 1.0 {
+            let err = k % 2 == 0 ? velocityError : -velocityError // a noisy velocity estimate
+            sc_scrub(h.engine, 0, 1, 0.1 + v * Float(t), sendVelocity ? v * (1 + err) : 0)
+            let frames = k % 3 == 0 ? 1000 : 700 // uneven delivery, ~60 Hz average
+            out += h.run(seconds: (Double(frames) + 0.5) / h.sampleRate).l
+            t += Double(frames) / h.sampleRate
+            k += 1
+        }
+        // Zero-crossing periods after the glide settled.
+        var periods = [Double]()
+        var last: Double?
+        let start = Int(0.2 * h.sampleRate)
+        for i in start..<(out.count - 1) where out[i] <= 0 && out[i + 1] > 0 {
+            let x = Double(i) + Double(-out[i] / (out[i + 1] - out[i]))
+            if let l = last { periods.append(x - l) }
+            last = x
+        }
+        let mean = periods.reduce(0, +) / Double(periods.count)
+        let sd = sqrt(periods.map { ($0 - mean) * ($0 - mean) }.reduce(0, +) / Double(periods.count))
+        #expect(abs(mean - h.sampleRate / 440) < 2) // about 1x
+        return sd / mean
+    }
+
+    @Test func scrubPitchIsSteady() {
+        let withVelocity = scrubPitchJitter(sendVelocity: true)
+        let noisyVelocity = scrubPitchJitter(sendVelocity: true, velocityError: 0.15)
+        let positionsOnly = scrubPitchJitter(sendVelocity: false)
+        print("scrub pitch jitter: velocity \(withVelocity), noisy velocity \(noisyVelocity), positions only \(positionsOnly)")
+        // Chasing positions alone (the first version) measured ~22% here.
+        #expect(withVelocity < 0.002)
+        #expect(noisyVelocity < 0.015)
+        #expect(positionsOnly < 0.02)
+    }
+
+    @Test func scrubIgnoredWhenOff() {
+        let h = Harness()
+        h.recordSine(seconds: 1.0)
+        h.set(SC_P_START, 0.25)
+        h.set(SC_P_END, 0.5)
+        h.run(seconds: 0.05)
+        sc_scrub(h.engine, 0, 1, 0.9, 0)
+        h.run(seconds: 0.05)
+        let ph = h.state().playhead
+        #expect(ph >= 0.249 && ph <= 0.501)
+    }
+
+    @Test func scrubInChopPlaysTapeUnderFinger() {
+        let h = Harness()
+        h.dryOnly()
+        h.recordSine(seconds: 1.0)
+        h.setMode(SC_MODE_CHOP)
+        h.set(SC_P_START, 0.25)
+        h.set(SC_P_END, 0.5)
+        h.set(SC_P_SCRUB, 1)
+        h.run(seconds: 0.1)
+        var out = [Float]()
+        for k in 0..<20 {
+            sc_scrub(h.engine, 0, 1, 0.7 + Float(k) * 0.005, 0)
+            out += h.run(seconds: 0.01).l
+        }
+        #expect(rms(out) > 0.05)
+        #expect(h.state().playhead > 0.6) // beyond the right caliper
+        sc_scrub(h.engine, 0, 0, 0.8, 0)
+        h.run(seconds: 0.05)
+        let ph = h.state().playhead
+        #expect(ph >= 0.249 && ph <= 0.501)
+        #expect(rms(h.run(seconds: 0.2).l) > 0.05) // pulses resume
+    }
+
+    @Test func scrubInGrainSpawnsAtFinger() {
+        let h = Harness()
+        h.dryOnly()
+        h.recordSine(seconds: 1.0)
+        h.setMode(SC_MODE_GRAIN)
+        h.set(SC_P_START, 0.25)
+        h.set(SC_P_END, 0.5)
+        h.set(SC_P_GRAIN_SPRAY, 0)
+        h.set(SC_P_SCRUB, 1)
+        h.command(SC_CMD_PLAY) // stopped: the held finger still sounds
+        h.run(seconds: 0.3)
+        sc_scrub(h.engine, 0, 1, 0.8, 0)
+        h.run(seconds: 0.2)
+        #expect(rms(h.run(seconds: 0.2).l) > 0.02)
+        #expect(abs(h.state().grainCenter - 0.8) < 0.01)
+        var pos = [Float](repeating: 0, count: Int(SC_MAX_GRAINS))
+        let n = Int(sc_grain_positions(h.engine, 0, &pos, SC_MAX_GRAINS))
+        #expect(n > 0)
+        // Grains spawn at 0.8 and drift at most one grain length (120 ms of a 1 s loop).
+        #expect(pos.prefix(n).allSatisfy { $0 >= 0.79 && $0 <= 0.93 })
     }
 
     @Test func crossedCalipersAreOrdered() {

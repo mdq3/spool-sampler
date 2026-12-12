@@ -55,6 +55,7 @@ typedef enum {
     SC_P_DUB_FEEDBACK,
     SC_P_WOBBLE,
     SC_P_BRAKE,
+    SC_P_SCRUB,         /* 0/1: enables sc_scrub (UI: waveform SCRUB button, locks the calipers) */
     /* chop */
     SC_P_SLICES,
     SC_P_PULSES,
@@ -167,6 +168,16 @@ void sc_render(SCEngine *engine, float *left, float *right /* nullable */, int32
 void sc_send_command(SCEngine *engine, int32_t track, SCCommand command);
 float sc_set_param(SCEngine *engine, int32_t track, SCParamID param, float value); /* returns clamped value */
 float sc_get_param(const SCEngine *engine, int32_t track, SCParamID param);
+/* Scrub (only while SC_P_SCRUB is on, any mode). While active, the tape head follows `position`
+ * (0..1 of the whole recording, ignoring the loop window) like a hand on the reel: it jumps there
+ * when scrubbing starts, then glides after later positions. It sounds even while the track is
+ * stopped. Loop and Chop play the tape under the finger at the speed it moves (silent when held
+ * still; Chop pulses pause); Grain spawns its grains around the finger instead of POS. On release
+ * the tape carries on from where it was left (snapping back into the loop window if it was left
+ * outside it). Call it on every touch move with the finger's `velocity` (recording fractions per
+ * second, e.g. from the gesture): between calls the core keeps the target moving at that speed,
+ * so the head runs smoothly instead of stepping once per touch event. Any non-audio thread. */
+void sc_scrub(SCEngine *engine, int32_t track, int32_t active, float position, float velocity);
 
 /* metadata */
 SCParamInfo sc_param_info(SCParamID param);

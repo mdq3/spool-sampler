@@ -8,6 +8,21 @@
 
 namespace sc {
 
+// Touches arrive as a staircase (one position per touch event, 60-120 Hz, unevenly spaced), and
+// chasing those positions makes the head speed jump at every step, which sounds grainy. Instead
+// the head is a tracking loop: each update carries the finger's velocity too, the reference keeps
+// moving at that speed between updates (for a while, in case the finger stopped and events dried
+// up), and the head's speed is that velocity plus a gentle correction toward the reference,
+// smoothed by two poles. Position errors turn into small, slow speed changes instead of jumps.
+static constexpr double kScrubSmooth = 0.012;   // s, per pole of the speed smoothing
+static constexpr double kScrubCorrect = 0.06;   // s, time to pull the head onto the finger
+static constexpr double kScrubVelBlend = 0.35;  // weight of each new velocity estimate
+static constexpr double kScrubCoast = 0.025;    // s, full-speed extrapolation after an update
+static constexpr double kScrubCoastFade = 0.01; // s, then the extrapolated speed fades out
+static constexpr double kScrubMaxSpeed = 16.0; // samples per sample
+static constexpr float kScrubSilence = 25.0f;  // gain = |speed| * this: only fades right at standstill
+static constexpr double kScrubRelease = 0.06;  // s, easing back to tape speed on release
+
 // ---------------------------------------------------------------- LFO
 
 float LFO::advance(int shape, float rate, bool synced, int frames, float sr, double loopPosition, bool hasLoop) {
@@ -55,6 +70,11 @@ void Track::prepare(float sampleRate, size_t capacityFrames, uint32_t seed, bool
     rng_ = Rng(seed);
     for (int m = 0; m < SC_NUM_MODS; ++m) lfos_[m].rng = Rng(seed * 31u + (uint32_t)m * 7919u + 1u);
     xfadeLen_ = std::max(16, (int)(0.004f * sr_));
+    scrubCoeff_ = 1.0 - std::exp(-1.0 / (kScrubSmooth * (double)sr_));
+    glideCoeff_ = 1.0 - std::exp(-1.0 / (kScrubRelease * (double)sr_));
+    coastSamples_ = (int)(kScrubCoast * sr_);
+    correctGain_ = 1.0 / (kScrubCorrect * (double)sr_);
+    coastDecay_ = std::exp(-1.0 / (kScrubCoastFade * (double)sr_));
     if (resetParams) {
         for (int p = 0; p < SC_TRACK_PARAM_COUNT; ++p) params[p].store(paramDef(p).defaultValue);
     }
@@ -79,6 +99,11 @@ void Track::clear() {
     pos_ = prevRel_ = tapePhase_ = 0;
     loopCount_ = 0;
     tailRemaining_ = 0;
+    scrubbing_ = false;
+    scrubVel_ = 0;
+    gliding_ = false;
+    scrubGain_ = 1;
+    chopTape_ = false;
     transport_ = outGate_ = 0;
     dubGain_ = 0;
     lastWrite_ = -1;
@@ -230,6 +255,25 @@ void Track::advanceHead(float spd) {
     prevRel_ = rel;
     pos_ = wrapd(newPos, len);
     tapePhase_ = rel / winLen_;
+}
+
+// Scrub: the head glides after the (extrapolated) finger anywhere in the recording, past the
+// calipers too. Inside the loop window the tape phase follows it, so synced LFOs move with the hand.
+void Track::scrubHead() {
+    const double len = (double)len_;
+    if (scrubSinceUpdate_ < coastSamples_) ++scrubSinceUpdate_;
+    else scrubGoalVel_ *= coastDecay_;
+    scrubGoal_ = std::clamp(scrubGoal_ + scrubGoalVel_, 0.0, len - 1.0);
+    const double target = scrubGoalVel_ + (scrubGoal_ - pos_) * correctGain_;
+    scrubMid_ += (target - scrubMid_) * scrubCoeff_;
+    scrubVel_ += (scrubMid_ - scrubVel_) * scrubCoeff_;
+    scrubVel_ = std::clamp(scrubVel_, -kScrubMaxSpeed, kScrubMaxSpeed);
+    pos_ = std::clamp(pos_ + scrubVel_, 0.0, len - 1.0);
+    const double rel = pos_ - winStart_;
+    if (rel >= 0.0 && rel < winLen_) {
+        prevRel_ = rel;
+        tapePhase_ = rel / winLen_;
+    }
 }
 
 void Track::readTape(float &l, float &r) {
@@ -386,7 +430,7 @@ void Track::advanceScan(int n, float spd) {
         grainHead_ = cur; // the UI wrote in between: take its value
 }
 
-void Track::spawnGrain() {
+void Track::spawnGrain(bool atHead) {
     Grain *g = nullptr;
     for (auto &c : grains_)
         if (!c.active) {
@@ -396,9 +440,9 @@ void Track::spawnGrain() {
     if (!g) return;
     const double center = (double)eff_[SC_P_GRAIN_POS] * winLen_;
     const double offset = (double)rng_.bipolar() * 0.5 * eff_[SC_P_GRAIN_SPRAY] * winLen_;
-    const double rel = wrapd(center + offset, winLen_);
     g->active = true;
-    g->pos = wrapd(winStart_ + rel, (double)len_);
+    // Scrubbing: grains spawn around the finger (the tape head), wherever it is.
+    g->pos = atHead ? wrapd(pos_ + offset, (double)len_) : wrapd(winStart_ + wrapd(center + offset, winLen_), (double)len_);
     // Pitch is relative to the tape: renderGrains multiplies by the live tape speed, so speed,
     // direction, brake and wobble all reach grains that are already sounding.
     g->ratio = std::exp2(eff_[SC_P_GRAIN_PITCH] / 12.0f);
@@ -467,7 +511,39 @@ void Track::process(const float *inL, const float *inR, const float *rsL, const 
         const float spd = eff_[SC_P_SPEED] * transport_ * wob;
         lastSpd_ = spd;
 
-        const float gateTarget = clampf(transport_ * 4.0f, 0.0f, 1.0f);
+        // Scrub: the head jumps to the finger on touch, then follows it.
+        const uint32_t seq = scrubSeq.load(std::memory_order_acquire);
+        if (seq != scrubSeen_) { // new touch update
+            scrubSeen_ = seq;
+            scrubGoal_ = (double)scrubTarget.load(std::memory_order_relaxed) * ((double)len_ - 1.0);
+            // The gesture's velocity estimate is noisy from event to event: average it, and let
+            // the position loop take care of the lag that adds.
+            const double vel = (double)scrubVelocity.load(std::memory_order_relaxed) * (double)len_ / sr_;
+            scrubGoalVel_ = scrubbing_ ? scrubGoalVel_ + kScrubVelBlend * (vel - scrubGoalVel_) : vel;
+            scrubSinceUpdate_ = 0;
+        }
+        const bool scrub = base_[SC_P_SCRUB] > 0.5f && scrubActive.load(std::memory_order_relaxed);
+        if (scrub && !scrubbing_) {
+            startTail(pos_, spd);
+            pos_ = scrubGoal_;
+            scrubMid_ = scrubVel_ = 0;
+            gliding_ = false;
+            lastPulse_ = INT64_MIN;
+            if (mode != SC_MODE_LOOP) scrubGain_ = 0; // the tape wasn't audible: don't pop it in
+            chopTape_ = mode == SC_MODE_CHOP;
+            for (auto &v : voices_) v.releasing = true; // Chop: hand over to the tape
+        }
+        if (!scrub && scrubbing_) { // released: the reel carries the hand's speed, then eases to tape speed
+            gliding_ = true;
+            glideVel_ = scrubVel_;
+        }
+        scrubbing_ = scrub;
+        // Grains keep their own pitch and density while scrubbing, even on a stopped tape.
+        const float grainSpd = scrubbing_ ? eff_[SC_P_SPEED] * wob : spd;
+        const float grainRun = scrubbing_ ? 1.0f : transport_;
+        const float scrubStep = 1.0f / (0.01f * sr_);
+
+        const float gateTarget = scrubbing_ ? 1.0f : clampf(transport_ * 4.0f, 0.0f, 1.0f);
         const float gateStep = 1.0f / (0.005f * sr_);
         const float dubTarget = status_ == SC_TRACK_OVERDUBBING ? 1.0f : 0.0f;
         const float dubStep = 1.0f / (0.01f * sr_);
@@ -475,34 +551,52 @@ void Track::process(const float *inL, const float *inR, const float *rsL, const 
 
         const float density = eff_[SC_P_GRAIN_DENSITY];
         const float grainNorm = 1.0f / std::sqrt(std::max(1.0f, density * eff_[SC_P_GRAIN_SIZE] * 0.001f));
-        if (mode == SC_MODE_GRAIN) advanceScan(n, spd);
+        if (mode == SC_MODE_GRAIN && !scrubbing_) advanceScan(n, spd);
 
         for (int i = 0; i < n; ++i) {
             float l = 0, r = 0;
-            if (mode == SC_MODE_LOOP) readTape(l, r);
+            // Loop plays the tape; Chop does too while scrubbing (and while that fades out).
+            if (mode == SC_MODE_LOOP || (mode == SC_MODE_CHOP && chopTape_)) {
+                readTape(l, r);
+                const float gt = scrubbing_ ? std::min(1.0f, (float)std::fabs(scrubVel_) * kScrubSilence)
+                                            : mode == SC_MODE_LOOP ? 1.0f : 0.0f;
+                scrubGain_ = gt > scrubGain_ ? std::min(gt, scrubGain_ + scrubStep) : std::max(gt, scrubGain_ - scrubStep);
+                l *= scrubGain_;
+                r *= scrubGain_;
+                if (!scrubbing_ && scrubGain_ <= 0.0f) chopTape_ = false;
+            }
 
             dubGain_ = dubTarget > dubGain_ ? std::min(dubTarget, dubGain_ + dubStep) : std::max(dubTarget, dubGain_ - dubStep);
             if (dubGain_ > 0.0f) writeOverdub(srcL[i], srcR[i], feedback);
             else lastWrite_ = -1;
 
-            advanceHead(spd);
+            if (scrubbing_) {
+                scrubHead();
+            } else if (gliding_) {
+                glideVel_ += ((double)spd - glideVel_) * glideCoeff_;
+                if (std::fabs(glideVel_ - (double)spd) < 1e-4) gliding_ = false;
+                advanceHead((float)glideVel_);
+            } else {
+                advanceHead(spd);
+            }
 
             if (mode == SC_MODE_CHOP) {
-                checkPulse(spd);
+                if (!scrubbing_) checkPulse(spd);
                 renderChop(l, r, spd);
             } else if (mode == SC_MODE_GRAIN) {
-                grainAccum_ += (double)density * transport_ / sr_;
+                grainAccum_ += (double)density * grainRun / sr_;
                 while (grainAccum_ >= 1.0) {
                     grainAccum_ -= 1.0;
-                    spawnGrain();
+                    spawnGrain(scrubbing_);
                 }
-                renderGrains(l, r, grainNorm, spd);
+                renderGrains(l, r, grainNorm, grainSpd);
             }
 
             outGate_ = gateTarget > outGate_ ? std::min(gateTarget, outGate_ + gateStep) : std::max(gateTarget, outGate_ - gateStep);
             sigL[i] = l * outGate_;
             sigR[i] = r * outGate_;
         }
+        if (scrubbing_) lastSpd_ = (float)scrubVel_;
         if (!playing_ && transport_ <= 0.0f && status_ != SC_TRACK_STOPPED) status_ = SC_TRACK_STOPPED;
     }
 
@@ -560,7 +654,7 @@ void Track::process(const float *inL, const float *inR, const float *rsL, const 
         const ChopVoice &cv = voices_[voiceIdx_];
         chopPlayheadOut.store(mode == SC_MODE_CHOP && cv.active ? (float)(cv.pos / len) : -1.0f,
                               std::memory_order_relaxed);
-        const double center = winStart_ + (double)eff_[SC_P_GRAIN_POS] * winLen_;
+        const double center = scrubbing_ ? pos_ : winStart_ + (double)eff_[SC_P_GRAIN_POS] * winLen_;
         grainCenterOut.store((float)(wrapd(center, len) / len), std::memory_order_relaxed);
         loopStartOut.store((float)(winStart_ / len), std::memory_order_relaxed);
         loopLengthOut.store((float)(winLen_ / len), std::memory_order_relaxed);

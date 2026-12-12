@@ -53,6 +53,16 @@ float sc_get_param(const SCEngine *e, int32_t track, SCParamID param) {
     return e ? e->engine.getParam(track, (int)param) : 0;
 }
 
+void sc_scrub(SCEngine *e, int32_t track, int32_t active, float position, float velocity) {
+    if (!e || !validTrack(track)) return;
+    sc::Track &t = e->engine.track(track);
+    if (std::isfinite(position)) t.scrubTarget.store(std::clamp(position, 0.0f, 1.0f), std::memory_order_relaxed);
+    t.scrubVelocity.store(std::isfinite(velocity) ? std::clamp(velocity, -100.0f, 100.0f) : 0.0f,
+                          std::memory_order_relaxed);
+    t.scrubActive.store(active != 0, std::memory_order_relaxed);
+    t.scrubSeq.fetch_add(1, std::memory_order_release);
+}
+
 SCParamInfo sc_param_info(SCParamID param) {
     SCParamInfo info{};
     if (!sc::isValidParam((int)param)) return info;

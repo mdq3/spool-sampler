@@ -33,6 +33,7 @@ struct Table {
         set(SC_P_DUB_FEEDBACK, "Dub Feedback", "DUB FB", 0, 1, 0.85f, SC_UNIT_PERCENT);
         set(SC_P_WOBBLE, "Wobble", "WOBBLE", 0, 1, 0, SC_UNIT_PERCENT, M);
         set(SC_P_BRAKE, "Brake", "BRAKE", 0, 2, 0.25f, SC_UNIT_SECONDS, false, false, 2.0f);
+        set(SC_P_SCRUB, "Scrub", "SCRUB", 0, 1, 0, SC_UNIT_CHOICE, false, D);
 
         set(SC_P_SLICES, "Slices", "SLICES", 1, 16, 8, SC_UNIT_INTEGER, M, D);
         set(SC_P_PULSES, "Pulses", "PULSES", 1, 32, 8, SC_UNIT_INTEGER, M, D);
@@ -149,7 +150,7 @@ const char *choiceLabel(int id, int index) {
     if (id == SC_P_MODE) return pick(modes, 3);
     if (id == SC_P_ORDER) return pick(orders, 4);
     if (id == SC_P_REC_SOURCE) return pick(sources, 2);
-    if (id == SC_G_FREEZE) return pick(offOn, 2);
+    if (id == SC_G_FREEZE || id == SC_P_SCRUB) return pick(offOn, 2);
     if (id >= SC_P_MOD1_SHAPE && id <= SC_P_MOD4_DEST) {
         const int field = (id - SC_P_MOD1_SHAPE) % SC_MOD_FIELDS;
         if (field == SC_MOD_SHAPE) return pick(shapes, 8);

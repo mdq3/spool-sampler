@@ -3,7 +3,8 @@ import SwiftUI
 
 /// Loop overview for the selected track: peaks, loop window, tape head, chop slices and live
 /// grains. Two draggable calipers set the loop window (`SC_P_START` / `SC_P_END`); dragging
-/// inside the window moves both together.
+/// inside the window moves both together. With the SCRUB button on, the calipers are locked and
+/// a finger on the waveform grabs the tape head anywhere in the recording instead.
 struct WaveformView: View {
     @Environment(AppModel.self) private var model
     @State private var drag: CaliperDrag?
@@ -28,6 +29,8 @@ struct WaveformView: View {
         let grains = model.grains
         let calStart = model.value(SC_P_START)
         let calEnd = model.value(SC_P_END)
+        let scrubMode = model.isScrubMode
+        let scrubbing = model.scrubTrack == model.selectedTrack
 
         GeometryReader { geo in
             Canvas { ctx, size in
@@ -97,7 +100,7 @@ struct WaveformView: View {
                     let x = CGFloat(st.playhead) * w
                     p.move(to: CGPoint(x: x, y: 0))
                     p.addLine(to: CGPoint(x: x, y: h))
-                    ctx.stroke(p, with: .color(.white.opacity(0.3)), lineWidth: 1)
+                    ctx.stroke(p, with: .color(.white.opacity(scrubbing ? 1 : 0.3)), lineWidth: scrubbing ? 3 : 1)
                 }
 
                 // Position marker (not meaningful while recording). Loop: the head you hear.
@@ -110,7 +113,7 @@ struct WaveformView: View {
                     let x = CGFloat(head) * w
                     p.move(to: CGPoint(x: x, y: 0))
                     p.addLine(to: CGPoint(x: x, y: h))
-                    ctx.stroke(p, with: .color(.white), lineWidth: 1.5)
+                    ctx.stroke(p, with: .color(.white), lineWidth: scrubbing ? 3 : 1.5)
                 } else if !recording && st.mode == SC_MODE_GRAIN {
                     let spray = min(1, max(0, model.effectiveValue(SC_P_GRAIN_SPRAY) ?? 0))
                     if spray > 0, st.loopLength > 0 {
@@ -135,11 +138,19 @@ struct WaveformView: View {
                                style: StrokeStyle(lineWidth: 1.5, dash: [4, 3]))
                 }
 
+                // Scrub grip on the tape head: grab it anywhere along the waveform.
+                if !recording && scrubMode {
+                    let x = CGFloat(st.playhead) * w
+                    let r: CGFloat = scrubbing ? 7 : 5
+                    ctx.fill(Path(ellipseIn: CGRect(x: x - r, y: h / 2 - r, width: 2 * r, height: 2 * r)),
+                             with: .color(.white))
+                }
+
                 // Calipers
                 if !recording {
                     for (v, isStart) in [(calStart, true), (calEnd, false)] {
                         drawCaliper(ctx, x: CGFloat(v) * w, h: h, isStart: isStart,
-                                    color: isActive(isStart) ? .white : accent)
+                                    color: scrubMode ? Theme.dim.opacity(0.5) : isActive(isStart) ? .white : accent)
                     }
                     if drag != nil {
                         let secs = (calEnd - calStart) * st.lengthSeconds
@@ -154,16 +165,30 @@ struct WaveformView: View {
                          at: CGPoint(x: 10, y: 12), anchor: .leading)
             }
             .contentShape(Rectangle())
-            .gesture(caliperGesture(width: geo.size.width, enabled: !st.isEmpty && st.status != SC_TRACK_RECORDING))
+            .gesture(dragGesture(width: geo.size.width, enabled: !st.isEmpty && st.status != SC_TRACK_RECORDING))
         }
         .overlay(alignment: .topTrailing) {
-            if model.isFrozen {
-                Text("FREEZE")
-                    .font(Theme.mono(9, weight: .bold))
-                    .foregroundStyle(Theme.freeze)
-                    .padding(8)
+            HStack(spacing: 8) {
+                if model.isFrozen {
+                    Text("FREEZE")
+                        .font(Theme.mono(9, weight: .bold))
+                        .foregroundStyle(Theme.freeze)
+                }
+                if !st.isEmpty && st.status != SC_TRACK_RECORDING {
+                    Button { model.toggleScrubMode() } label: {
+                        Label("SCRUB", systemImage: "hand.draw")
+                            .font(Theme.mono(9, weight: .bold))
+                            .padding(.horizontal, 7)
+                            .padding(.vertical, 4)
+                            .foregroundStyle(scrubMode ? Theme.background : accent)
+                            .background(RoundedRectangle(cornerRadius: 5).fill(scrubMode ? accent : Theme.panelHi))
+                    }
+                    .buttonStyle(.plain)
+                }
             }
+            .padding(6)
         }
+        .onDisappear { model.endScrub() }
     }
 
     private func fract(_ x: Float) -> Float { x - x.rounded(.down) }
@@ -191,10 +216,16 @@ struct WaveformView: View {
         ctx.fill(Path(roundedRect: tab, cornerRadius: 2), with: .color(color))
     }
 
-    private func caliperGesture(width: CGFloat, enabled: Bool) -> some Gesture {
+    /// Scrub mode: the finger holds the tape head. Otherwise it moves the calipers.
+    private func dragGesture(width: CGFloat, enabled: Bool) -> some Gesture {
         DragGesture(minimumDistance: 0)
             .onChanged { g in
                 guard enabled, width > 0 else { return }
+                if model.scrubTrack != nil || (drag == nil && model.isScrubMode) {
+                    model.scrub(to: Float(min(max(0, g.location.x / width), 1)),
+                                velocity: Float(g.velocity.width / width))
+                    return
+                }
                 let s = model.value(SC_P_START), e = model.value(SC_P_END)
                 if drag == nil {
                     drag = CaliperDrag(target: pickTarget(at: g.startLocation.x, width: width, start: s, end: e),
@@ -215,7 +246,10 @@ struct WaveformView: View {
                     model.set(SC_P_END, ns + len)
                 }
             }
-            .onEnded { _ in drag = nil }
+            .onEnded { _ in
+                drag = nil
+                model.endScrub()
+            }
     }
 
     /// Nearest caliper within reach; otherwise inside the window moves it, outside grabs the

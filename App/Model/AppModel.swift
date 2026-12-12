@@ -25,6 +25,8 @@ final class AppModel {
     private(set) var grains: [Float] = []
     private(set) var masterPeak: Float = 0
     private(set) var audioStatus: AudioEngine.Status = .idle
+    /// Track whose tape head a finger is holding right now.
+    private(set) var scrubTrack: Int?
 
     @ObservationIgnored private var lastLengths = [Float](repeating: -1, count: CoreEngine.trackCount)
     @ObservationIgnored private var pollTask: Task<Void, Never>?
@@ -112,6 +114,32 @@ final class AppModel {
     var resampling: Bool { value(SC_P_REC_SOURCE) > 0.5 }
 
     func toggleRecordSource() { set(SC_P_REC_SOURCE, resampling ? 0 : 1) }
+
+    // MARK: - Scrub
+
+    /// SCRUB (waveform button): the waveform grabs the tape head instead of moving the calipers.
+    var isScrubMode: Bool { value(SC_P_SCRUB) > 0.5 }
+
+    func toggleScrubMode() {
+        endScrub()
+        set(SC_P_SCRUB, isScrubMode ? 0 : 1)
+    }
+
+    /// Finger down/moved at `position` (0...1 of the recording). The track is fixed for the
+    /// whole touch, even if the selection changes meanwhile.
+    func scrub(to position: Float, velocity: Float) {
+        // Set once per touch: an observed write on every move would redraw the UI each event.
+        if scrubTrack == nil { scrubTrack = selectedTrack }
+        guard let t = scrubTrack else { return }
+        core.scrub(track: t, active: true, position: position, velocity: velocity)
+    }
+
+    /// Finger up: the tape carries on from where it was left.
+    func endScrub() {
+        guard let t = scrubTrack else { return }
+        scrubTrack = nil
+        core.scrub(track: t, active: false, position: states[t].playhead)
+    }
 
     // MARK: - Telemetry polling
 
