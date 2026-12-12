@@ -37,7 +37,7 @@ struct Table {
         set(SC_P_SLICES, "Slices", "SLICES", 1, 16, 8, SC_UNIT_INTEGER, M, D);
         set(SC_P_PULSES, "Pulses", "PULSES", 1, 32, 8, SC_UNIT_INTEGER, M, D);
         set(SC_P_ORDER, "Order", "ORDER", 0, 3, 0, SC_UNIT_CHOICE, false, D);
-        set(SC_P_GATE, "Gate", "GATE", 0.05f, 1, 0.8f, SC_UNIT_PERCENT, M);
+        set(SC_P_GATE, "Gate", "GATE", 0.05f, 1, 1, SC_UNIT_PERCENT, M);
         set(SC_P_CHANCE, "Chance", "CHANCE", 0, 1, 1, SC_UNIT_PERCENT, M);
         set(SC_P_SHIFT, "Shift", "SHIFT", 0, 1, 0, SC_UNIT_PERCENT, M);
 

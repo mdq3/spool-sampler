@@ -48,7 +48,7 @@ public:
     std::atomic<int> statusOut{SC_TRACK_EMPTY};
     std::atomic<int> modeOut{SC_MODE_TAPE};
     std::atomic<size_t> lengthOut{0};
-    std::atomic<float> playheadOut{0}, loopStartOut{0}, loopLengthOut{1}, peakOut{0};
+    std::atomic<float> playheadOut{0}, chopPlayheadOut{-1}, grainCenterOut{0}, loopStartOut{0}, loopLengthOut{1}, peakOut{0};
     std::atomic<int> sliceOut{0}, numSlicesOut{8};
     std::atomic<float> modOut[SC_NUM_MODS];
     std::atomic<int> grainCountOut{0};
@@ -60,6 +60,7 @@ private:
         double pos = 0;
         int remaining = 0;
         float env = 0;
+        float releaseInc = 0;
     };
     struct Grain {
         bool active = false;
@@ -79,6 +80,7 @@ private:
     void checkPulse(float spd);
     void triggerSlice(int64_t pulseIndex, int pulses, float spd);
     void renderChop(float &l, float &r, float spd);
+    void advanceScan(int n);
     void spawnGrain();
     void renderGrains(float &l, float &r, float norm);
 
@@ -110,7 +112,8 @@ private:
 
     // grain
     Grain grains_[SC_MAX_GRAINS];
-    double grainAccum_ = 0, scanPhase_ = 0;
+    double grainAccum_ = 0;
+    double grainHead_ = 0; // POS in double precision while SCAN moves it (see advanceScan)
 
     LFO lfos_[SC_NUM_MODS];
     float base_[SC_TRACK_PARAM_COUNT] = {};

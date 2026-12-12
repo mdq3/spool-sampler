@@ -218,6 +218,21 @@ func destIndex(of p: SCParamID) -> Float {
 }
 
 @Suite struct ModeTests {
+    @Test func chopAtDefaultsMatchesTape() {
+        func render(_ mode: SCPlayMode) -> [Float] {
+            let h = Harness()
+            h.dryOnly()
+            h.set(SC_P_MODE, Float(mode.rawValue))
+            h.recordSine(seconds: 1.0)
+            return h.run(seconds: 2.0).l // two loops, crossing every slice boundary and the wrap
+        }
+        let tape = render(SC_MODE_TAPE), chop = render(SC_MODE_CHOP)
+        let skip = 240 // the first slice's 1.5 ms fade-in
+        let maxDiff = zip(tape[skip...], chop[skip...]).map { abs($0 - $1) }.max() ?? 1
+        #expect(maxDiff < 1e-3)
+        #expect(rms(chop) > 0.1)
+    }
+
     @Test func chopTriggersManySlices() {
         let h = Harness()
         h.dryOnly()
@@ -245,6 +260,25 @@ func destIndex(of p: SCParamID) -> Float {
         let count = sc_grain_positions(h.engine, 0, &pos, SC_MAX_GRAINS)
         #expect(count > 0)
         #expect(rms(out.l) > 0.02)
+    }
+
+    @Test func scanMovesPosParam() {
+        let h = Harness()
+        h.recordSine(seconds: 1.0)
+        h.set(SC_P_MODE, Float(SC_MODE_GRAIN.rawValue))
+        h.set(SC_P_GRAIN_POS, 0.2)
+        h.set(SC_P_GRAIN_SCAN, 1)
+        _ = h.run(seconds: 0.3)
+        // At 1x over a 1 s window, 0.3 s of scanning moves POS by ~0.3.
+        let scanned = sc_get_param(h.engine, 0, SC_P_GRAIN_POS)
+        #expect(abs(scanned - 0.5) < 0.02)
+        h.set(SC_P_GRAIN_SCAN, 0)
+        _ = h.run(seconds: 0.05)
+        #expect(sc_get_param(h.engine, 0, SC_P_GRAIN_POS) == scanned) // stopping holds the spot
+        #expect(abs(h.state().grainCenter - scanned) < 1e-3)
+        h.set(SC_P_GRAIN_POS, 0)
+        _ = h.run(seconds: 0.05)
+        #expect(h.state().grainCenter < 1e-3) // POS 0 is the window start again
     }
 
     @Test func lfoModulatesDestination() {

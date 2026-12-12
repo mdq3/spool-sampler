@@ -3,6 +3,7 @@
 #include "Params.hpp"
 
 #include <algorithm>
+#include <climits>
 #include <cmath>
 
 namespace sc {
@@ -61,6 +62,7 @@ void Track::prepare(float sampleRate, size_t capacityFrames, uint32_t seed, bool
         base_[p] = eff_[p] = params[p].load();
         effectiveOut[p].store(eff_[p]);
     }
+    grainHead_ = base_[SC_P_GRAIN_POS];
     for (auto &f : lp_) f.reset();
     for (auto &f : hp_) f.reset();
     gainL_.set(0);
@@ -83,7 +85,7 @@ void Track::clear() {
     lastPulse_ = INT64_MIN;
     for (auto &v : voices_) v = ChopVoice{};
     for (auto &g : grains_) g = Grain{};
-    grainAccum_ = scanPhase_ = 0;
+    grainAccum_ = 0;
     lengthOut.store(0);
     statusOut.store(status_);
 }
@@ -156,7 +158,6 @@ void Track::handleCommand(SCCommand cmd) {
             prevRel_ = rel;
             tapePhase_ = rel / winLen_;
             lastPulse_ = INT64_MIN;
-            scanPhase_ = 0;
         }
         break;
     }
@@ -275,6 +276,9 @@ void Track::writeOverdub(float inL, float inR, float feedback) {
 
 // ---------------------------------------------------------------- chop
 
+static constexpr float kChopAttack = 0.0015f;  // s
+static constexpr float kChopRelease = 0.004f;  // s, end of gate
+
 void Track::checkPulse(float spd) {
     const int pulses = std::max(1, (int)eff_[SC_P_PULSES]);
     const int64_t pulseIndex = loopCount_ * pulses + (int64_t)std::floor(tapePhase_ * pulses);
@@ -304,15 +308,31 @@ void Track::triggerSlice(int64_t k, int pulses, float spd) {
     }
     s = (s + (int)(eff_[SC_P_SHIFT] * (float)N)) % N;
 
+    // Start where the tape head would be reading: the head has already moved `elapsed`
+    // samples past the pulse boundary, and the sample sounding this frame is one step behind.
     const double sliceLen = winLen_ / N;
-    double start = winStart_ + s * sliceLen;
-    if (spd < 0) start += sliceLen - 1.0;
-    const double aspd = std::max(0.05, (double)std::fabs(spd));
+    const double sliceStart = winStart_ + s * sliceLen;
+    const double pulsePhase = tapePhase_ * pulses;
+    const double frac = pulsePhase - std::floor(pulsePhase);
+    const double elapsed = std::min((spd >= 0 ? frac : 1.0 - frac) * (winLen_ / pulses), sliceLen);
+    const double step = std::fabs((double)spd);
+    const double start = spd >= 0 ? sliceStart + elapsed - step : sliceStart + sliceLen - elapsed + step;
+    const double aspd = std::max(0.05, step);
     const double pulseFrames = winLen_ / pulses / aspd;
-    const int gateFrames = (int)std::clamp((double)eff_[SC_P_GATE] * pulseFrames, 64.0, 10.0 * sr_);
+    // Full gate holds the slice until the next trigger, so contiguous slices (Fwd order at
+    // defaults) play back exactly like tape mode.
+    const float gate = eff_[SC_P_GATE];
+    const int gateFrames = gate >= 0.999f ? INT_MAX
+                                          : (int)std::clamp((double)gate * pulseFrames, 64.0, 10.0 * sr_);
 
+    // Hand over with a linear crossfade the same length as the new voice's attack: when the
+    // two voices read contiguous audio the sum stays at unity (no bump at slice boundaries).
+    const float attackInc = 1.0f / (kChopAttack * sr_);
     ChopVoice &old = voices_[voiceIdx_];
-    if (old.active) old.releasing = true;
+    if (old.active && !old.releasing) {
+        old.releasing = true;
+        old.releaseInc = old.env * attackInc;
+    }
     voiceIdx_ ^= 1;
     ChopVoice &v = voices_[voiceIdx_];
     v.active = true;
@@ -320,12 +340,12 @@ void Track::triggerSlice(int64_t k, int pulses, float spd) {
     v.env = 0;
     v.pos = wrapd(start, (double)len_);
     v.remaining = gateFrames;
+    v.releaseInc = 1.0f / (kChopRelease * sr_);
     sliceOut.store(s, std::memory_order_relaxed);
 }
 
 void Track::renderChop(float &l, float &r, float spd) {
-    const float attackInc = 1.0f / (0.0015f * sr_);
-    const float releaseInc = 1.0f / (0.004f * sr_);
+    const float attackInc = 1.0f / (kChopAttack * sr_);
     const double len = (double)len_;
     for (auto &v : voices_) {
         if (!v.active) continue;
@@ -333,7 +353,7 @@ void Track::renderChop(float &l, float &r, float spd) {
             v.env = std::min(1.0f, v.env + attackInc);
             if (--v.remaining <= 0) v.releasing = true;
         } else {
-            v.env -= releaseInc;
+            v.env -= v.releaseInc;
             if (v.env <= 0) {
                 v.active = false;
                 continue;
@@ -349,6 +369,23 @@ void Track::renderChop(float &l, float &r, float spd) {
 
 // ---------------------------------------------------------------- grain
 
+// SCAN moves the POS parameter itself, so the knob, its value and the waveform all follow.
+// The UI may write POS at any time: the CAS only lands if POS still holds what we last wrote,
+// so a knob move always wins and scanning continues from the new spot. grainHead_ keeps the
+// position in double precision so slow scans over long loops don't stall on float rounding.
+// Grains pick the new POS up at the next control block.
+void Track::advanceScan(int n) {
+    float cur = params[SC_P_GRAIN_POS].load(std::memory_order_relaxed);
+    if (cur != (float)grainHead_) grainHead_ = cur; // moved by the UI
+    const double step = (double)eff_[SC_P_GRAIN_SCAN] * transport_ * n / winLen_;
+    if (step == 0.0) return;
+    grainHead_ = fract(grainHead_ + step);
+    float next = (float)grainHead_;
+    if (next >= 1.0f) next = grainHead_ = 0.0; // float rounding at the wrap
+    if (!params[SC_P_GRAIN_POS].compare_exchange_strong(cur, next, std::memory_order_relaxed))
+        grainHead_ = cur; // the UI wrote in between: take its value
+}
+
 void Track::spawnGrain() {
     Grain *g = nullptr;
     for (auto &c : grains_)
@@ -357,7 +394,7 @@ void Track::spawnGrain() {
             break;
         }
     if (!g) return;
-    const double center = fract((double)eff_[SC_P_GRAIN_POS] + scanPhase_) * winLen_;
+    const double center = (double)eff_[SC_P_GRAIN_POS] * winLen_;
     const double offset = (double)rng_.bipolar() * 0.5 * eff_[SC_P_GRAIN_SPRAY] * winLen_;
     const double rel = wrapd(center + offset, winLen_);
     g->active = true;
@@ -436,8 +473,7 @@ void Track::process(const float *inL, const float *inR, const float *rsL, const 
 
         const float density = eff_[SC_P_GRAIN_DENSITY];
         const float grainNorm = 1.0f / std::sqrt(std::max(1.0f, density * eff_[SC_P_GRAIN_SIZE] * 0.001f));
-        if (mode == SC_MODE_GRAIN)
-            scanPhase_ = fract(scanPhase_ + (double)eff_[SC_P_GRAIN_SCAN] * transport_ * n / winLen_);
+        if (mode == SC_MODE_GRAIN) advanceScan(n);
 
         for (int i = 0; i < n; ++i) {
             float l = 0, r = 0;
@@ -519,6 +555,11 @@ void Track::process(const float *inL, const float *inR, const float *rsL, const 
     if (len_ > 0) {
         const double len = (double)len_;
         playheadOut.store((float)(pos_ / len), std::memory_order_relaxed);
+        const ChopVoice &cv = voices_[voiceIdx_];
+        chopPlayheadOut.store(mode == SC_MODE_CHOP && cv.active ? (float)(cv.pos / len) : -1.0f,
+                              std::memory_order_relaxed);
+        const double center = winStart_ + (double)eff_[SC_P_GRAIN_POS] * winLen_;
+        grainCenterOut.store((float)(wrapd(center, len) / len), std::memory_order_relaxed);
         loopStartOut.store((float)(winStart_ / len), std::memory_order_relaxed);
         loopLengthOut.store((float)(winLen_ / len), std::memory_order_relaxed);
     }

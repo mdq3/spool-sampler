@@ -105,6 +105,8 @@ SCTrackState sc_track_state(const SCEngine *e, int32_t track) {
     s.status = (SCTrackStatus)t.statusOut.load(r);
     s.mode = (SCPlayMode)t.modeOut.load(r);
     s.playhead = t.playheadOut.load(r);
+    s.chopPlayhead = t.chopPlayheadOut.load(r);
+    s.grainCenter = t.grainCenterOut.load(r);
     s.loopStart = t.loopStartOut.load(r);
     s.loopLength = t.loopLengthOut.load(r);
     s.lengthSeconds = (float)((double)t.lengthOut.load(r) / (double)t.sampleRate());

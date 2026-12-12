@@ -141,7 +141,9 @@ typedef struct {
 typedef struct {
     SCTrackStatus status;
     SCPlayMode mode;
-    float playhead;       /* 0..1 of recorded length */
+    float playhead;       /* tape head, 0..1 of recorded length */
+    float chopPlayhead;   /* chop mode: read position of the sounding slice, 0..1 of recorded length; -1 when silent */
+    float grainCenter;    /* grain mode: where new grains spawn (POS + SCAN, before spray), 0..1 of recorded length */
     float loopStart;      /* 0..1 */
     float loopLength;     /* 0..1, start+length <= 1 */
     float lengthSeconds;  /* recorded length (grows while recording) */

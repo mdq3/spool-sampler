@@ -128,6 +128,12 @@ final class AppModel {
     private func tick() {
         states = (0..<CoreEngine.trackCount).map { core.state(track: $0) }
         effective = core.effectiveParams(track: selectedTrack)
+        // SCAN moves POS inside the core; mirror it so the knob and its value follow.
+        let pos = Int(SC_P_GRAIN_POS.rawValue)
+        for t in states.indices where states[t].mode == SC_MODE_GRAIN {
+            let v = core.get(SC_P_GRAIN_POS, track: t)
+            if v != trackValues[t][pos] { trackValues[t][pos] = v }
+        }
         masterPeak = core.masterPeak
         grains = selectedState.mode == SC_MODE_GRAIN ? core.grainPositions(track: selectedTrack) : []
         refreshWaveform(force: false)

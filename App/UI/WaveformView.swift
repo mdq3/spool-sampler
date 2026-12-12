@@ -66,13 +66,19 @@ struct WaveformView: View {
                 // Chop slices
                 if st.mode == SC_MODE_CHOP && !recording {
                     let n = max(1, Int(st.numSlices))
+                    // Active slice: a faint fill, so the moving playhead is the only white line.
+                    if st.chopPlayhead >= 0 {
+                        let k = Int(st.currentSlice) % n
+                        let x0 = CGFloat(st.loopStart + st.loopLength * Float(k) / Float(n)) * w
+                        let sw = CGFloat(st.loopLength / Float(n)) * w
+                        ctx.fill(Path(CGRect(x: x0, y: 0, width: sw, height: h)), with: .color(.white.opacity(0.1)))
+                    }
                     for k in 0..<n {
                         let x = fract(st.loopStart + st.loopLength * Float(k) / Float(n))
                         var p = Path()
                         p.move(to: CGPoint(x: CGFloat(x) * w, y: 0))
                         p.addLine(to: CGPoint(x: CGFloat(x) * w, y: h))
-                        let active = k == Int(st.currentSlice)
-                        ctx.stroke(p, with: .color(active ? .white : Theme.line), lineWidth: active ? 2 : 1)
+                        ctx.stroke(p, with: .color(Theme.line), lineWidth: 1)
                     }
                 }
 
@@ -84,13 +90,39 @@ struct WaveformView: View {
                              with: .color(.white.opacity(0.85)))
                 }
 
-                // Playhead (not meaningful while recording)
-                if !recording {
+                // Position marker (not meaningful while recording). Tape: the head you hear.
+                // Grain: where new grains spawn (POS + SCAN) with the spray range around it.
+                // Chop: the read position of the sounding slice (hidden between gated slices).
+                let headX: Float? = st.mode == SC_MODE_TAPE ? st.playhead
+                    : st.mode == SC_MODE_CHOP && st.chopPlayhead >= 0 ? st.chopPlayhead : nil
+                if !recording, let head = headX {
                     var p = Path()
-                    let x = CGFloat(st.playhead) * w
+                    let x = CGFloat(head) * w
                     p.move(to: CGPoint(x: x, y: 0))
                     p.addLine(to: CGPoint(x: x, y: h))
                     ctx.stroke(p, with: .color(.white), lineWidth: 1.5)
+                } else if !recording && st.mode == SC_MODE_GRAIN {
+                    let spray = min(1, max(0, model.effectiveValue(SC_P_GRAIN_SPRAY) ?? 0))
+                    if spray > 0, st.loopLength > 0 {
+                        // Band in window-relative space, split where it wraps around the window.
+                        let rel = fract((st.grainCenter - st.loopStart) / st.loopLength)
+                        let lo = rel - spray / 2, hi = rel + spray / 2
+                        var segs: [(Float, Float)] = [(max(0, lo), min(1, hi))]
+                        if lo < 0 { segs.append((1 + lo, 1)) }
+                        if hi > 1 { segs.append((0, hi - 1)) }
+                        for (a, b) in segs where b > a {
+                            let x0 = CGFloat(st.loopStart + a * st.loopLength) * w
+                            let x1 = CGFloat(st.loopStart + b * st.loopLength) * w
+                            ctx.fill(Path(CGRect(x: x0, y: 0, width: x1 - x0, height: h)),
+                                     with: .color(.white.opacity(0.08)))
+                        }
+                    }
+                    var p = Path()
+                    let x = CGFloat(st.grainCenter) * w
+                    p.move(to: CGPoint(x: x, y: 0))
+                    p.addLine(to: CGPoint(x: x, y: h))
+                    ctx.stroke(p, with: .color(.white.opacity(0.9)),
+                               style: StrokeStyle(lineWidth: 1.5, dash: [4, 3]))
                 }
 
                 // Calipers
