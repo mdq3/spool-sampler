@@ -49,6 +49,11 @@ struct Table {
         set(SC_P_GRAIN_SPREAD, "Spread", "SPREAD", 0, 1, 0.5f, SC_UNIT_PERCENT, M);
         set(SC_P_GRAIN_SCAN, "Scan", "SCAN", -2, 2, 0, SC_UNIT_SPEED, M);
 
+        set(SC_P_CRUSH_BITS, "Bitcrush Bits", "BITS", 1, 16, 16, SC_UNIT_BITS, M);
+        set(SC_P_CRUSH_RATE, "Bitcrush Rate", "RATE", 100, 48000, 48000, SC_UNIT_HZ, M, false, 3.0f);
+        set(SC_P_RING_FREQ, "Ringmod Freq", "FREQ", 1, 5000, 220, SC_UNIT_HZ, M, false, 3.0f);
+        set(SC_P_RING_MIX, "Ringmod Mix", "MIX", 0, 1, 0, SC_UNIT_PERCENT, M);
+
         set(SC_P_FILTER, "Filter", "FILTER", -1, 1, 0, SC_UNIT_FILTER, M);
         set(SC_P_RESONANCE, "Resonance", "RESO", 0, 1, 0.2f, SC_UNIT_PERCENT, M);
         set(SC_P_DRIVE, "Drive", "DRIVE", 0, 1, 0, SC_UNIT_PERCENT, M);

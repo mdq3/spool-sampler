@@ -145,6 +145,11 @@ private:
     float base_[SC_TRACK_PARAM_COUNT] = {};
     float eff_[SC_TRACK_PARAM_COUNT] = {};
 
+    // insert fx
+    float crushPhase_ = 1, crushHeld_[2] = {};
+    double ringPhase_ = 0;
+    Ramp ringMix_;
+
     SVF lp_[2], hp_[2];
     Ramp gainL_, gainR_, sendDelay_, sendReverb_;
     Rng rng_;

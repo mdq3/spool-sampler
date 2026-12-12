@@ -85,6 +85,10 @@ void Track::prepare(float sampleRate, size_t capacityFrames, uint32_t seed, bool
     grainHead_ = base_[SC_P_GRAIN_POS];
     for (auto &f : lp_) f.reset();
     for (auto &f : hp_) f.reset();
+    crushPhase_ = 1;
+    crushHeld_[0] = crushHeld_[1] = 0;
+    ringPhase_ = 0;
+    ringMix_.set(0);
     gainL_.set(0);
     gainR_.set(0);
     sendDelay_.set(0);
@@ -625,7 +629,51 @@ void Track::process(const float *inL, const float *inR, const float *rsL, const 
         if (!playing_ && transport_ <= 0.0f && status_ != SC_TRACK_STOPPED) status_ = SC_TRACK_STOPPED;
     }
 
-    // ---- tone: DJ filter → drive → level/pan → buses
+    // ---- insert fx: bitcrusher (bit depth + sample-and-hold) → ring modulator
+    const float bits = eff_[SC_P_CRUSH_BITS];
+    const bool quantize = bits < 15.95f;
+    const float levels = std::exp2(bits - 1.0f); // steps per unit amplitude (1 bit = -1, 0, +1)
+    const float invLevels = 1.0f / levels;
+    const float holdInc = eff_[SC_P_CRUSH_RATE] / sr_;
+    const bool hold = holdInc < 1.0f;
+    const float ringMixTarget = eff_[SC_P_RING_MIX];
+    ringMix_.target(ringMixTarget, n);
+    const bool ring = ringMixTarget > 0.0f || ringMix_.cur > 0.0f;
+    const double ringInc = (double)eff_[SC_P_RING_FREQ] / (double)sr_;
+    if (quantize || hold || ring) {
+        for (int i = 0; i < n; ++i) {
+            float x[2] = {sigL[i], sigR[i]};
+            if (hold) {
+                crushPhase_ += holdInc;
+                if (crushPhase_ >= 1.0f) {
+                    crushPhase_ -= 1.0f;
+                    crushHeld_[0] = x[0];
+                    crushHeld_[1] = x[1];
+                }
+                x[0] = crushHeld_[0];
+                x[1] = crushHeld_[1];
+            }
+            if (quantize) {
+                for (float &v : x) v = std::round(clampf(v, -1.0f, 1.0f) * levels) * invLevels;
+            }
+            const float mix = ringMix_.next();
+            if (ring) {
+                ringPhase_ += ringInc;
+                if (ringPhase_ >= 1.0) ringPhase_ -= 1.0;
+                const float carrier = std::sin(kTwoPi * (float)ringPhase_);
+                const float g = 1.0f - mix + mix * carrier;
+                x[0] *= g;
+                x[1] *= g;
+            }
+            sigL[i] = x[0];
+            sigR[i] = x[1];
+        }
+        if (ringMixTarget <= 0.0f && ringMix_.cur < 1e-6f) ringMix_.set(0); // ramp rounding: really off
+    } else {
+        crushPhase_ = 1; // next hold starts on a fresh sample
+    }
+
+    // ---- tone: DJ filter (tames crush/ring aliasing) → drive → level/pan → buses
     const float f = eff_[SC_P_FILTER];
     const float reso = eff_[SC_P_RESONANCE];
     const float q = 0.707f + reso * reso * 12.0f;

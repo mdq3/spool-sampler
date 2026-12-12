@@ -48,7 +48,8 @@ Design pillars
 - [ ] More modulators: envelope follower (input or another track), random walk, step-shape "pattern"
       LFO, per-slice envelopes
 - [ ] Mod-of-mod (LFO → LFO rate/depth), macro knobs, per-mod smoothing/slew
-- [ ] Per-track insert FX (bit/sample-rate crush, tape saturation model, comb/resonator)
+- [ ] Per-track insert FX (tape saturation model, comb/resonator)
+  - [x] Bitcrusher (bit depth + sample-rate hold) and ring modulator, before the filter, all modulatable
 - [ ] Scenes/snapshots of all params with morphing
 - [ ] Slice editing: transient detection, manual slice points
 

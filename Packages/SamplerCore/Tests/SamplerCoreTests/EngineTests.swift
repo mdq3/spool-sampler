@@ -64,6 +64,17 @@ final class Harness {
     }
 }
 
+/// Power of `x` at `freq` (single-bin DFT).
+func power(_ x: [Float], _ freq: Double, _ sr: Double) -> Double {
+    var re = 0.0, im = 0.0
+    for (i, v) in x.enumerated() {
+        let w = 2 * Double.pi * freq * Double(i) / sr
+        re += Double(v) * cos(w)
+        im += Double(v) * sin(w)
+    }
+    return re * re + im * im
+}
+
 func rms<C: Collection>(_ x: C) -> Float where C.Element == Float {
     guard !x.isEmpty else { return 0 }
     return sqrt(x.reduce(0) { $0 + $1 * $1 } / Float(x.count))
@@ -484,15 +495,6 @@ func destIndex(of p: SCParamID) -> Float {
     }
 
     @Test func grainPitchFollowsTapeSpeed() {
-        func power(_ x: [Float], _ freq: Double, _ sr: Double) -> Double {
-            var re = 0.0, im = 0.0
-            for (i, v) in x.enumerated() {
-                let w = 2 * Double.pi * freq * Double(i) / sr
-                re += Double(v) * cos(w)
-                im += Double(v) * sin(w)
-            }
-            return re * re + im * im
-        }
         let h = Harness()
         h.dryOnly()
         h.recordSine(seconds: 1.0)
@@ -504,6 +506,59 @@ func destIndex(of p: SCParamID) -> Float {
         let out = h.run(seconds: 0.5)
         // Half speed puts the recorded 440 Hz sine an octave down.
         #expect(power(out.l, 220, h.sampleRate) > 10 * power(out.l, 440, h.sampleRate))
+    }
+
+    @Test func insertFxDefaultsAreTransparent() {
+        func render(_ setup: (Harness) -> Void) -> [Float] {
+            let h = Harness()
+            h.dryOnly()
+            h.recordSine(seconds: 0.5)
+            setup(h)
+            return h.run(seconds: 0.3).l
+        }
+        let plain = render { _ in }
+        let touched = render { h in
+            // Explicitly at "off" values, plus a ring carrier that must not sound at zero mix.
+            h.set(SC_P_CRUSH_BITS, 16)
+            h.set(SC_P_CRUSH_RATE, 48_000)
+            h.set(SC_P_RING_FREQ, 37)
+            h.set(SC_P_RING_MIX, 0)
+        }
+        #expect(zip(plain, touched).allSatisfy { abs($0 - $1) < 1e-6 })
+    }
+
+    @Test func bitcrusherAddsHarmonicsAndImages() {
+        func render(bits: Float, rate: Float) -> [Float] {
+            let h = Harness()
+            h.dryOnly()
+            h.recordSine(seconds: 1.0)
+            h.set(SC_P_CRUSH_BITS, bits)
+            h.set(SC_P_CRUSH_RATE, rate)
+            _ = h.run(seconds: 0.05)
+            return h.run(seconds: 0.5).l
+        }
+        let sr = 48_000.0
+        let clean = render(bits: 16, rate: 48_000)
+        // 2 bits squares the sine off: strong odd harmonics.
+        let crushed = render(bits: 2, rate: 48_000)
+        #expect(power(crushed, 1320, sr) / power(crushed, 440, sr) > 100 * power(clean, 1320, sr) / power(clean, 440, sr))
+        // Holding at 4.8 kHz mirrors the 440 Hz tone around the hold rate (4360 Hz).
+        let held = render(bits: 16, rate: 4_800)
+        #expect(power(held, 4360, sr) > 100 * power(clean, 4360, sr))
+    }
+
+    @Test func ringModShiftsToSidebands() {
+        let h = Harness()
+        h.dryOnly()
+        h.recordSine(seconds: 1.0)
+        h.set(SC_P_RING_FREQ, 100)
+        h.set(SC_P_RING_MIX, 1)
+        _ = h.run(seconds: 0.05)
+        let out = h.run(seconds: 0.5).l
+        // 440 Hz × 100 Hz carrier → 340 + 540 Hz, with the original 440 gone.
+        let original = power(out, 440, h.sampleRate)
+        #expect(power(out, 340, h.sampleRate) > 20 * original)
+        #expect(power(out, 540, h.sampleRate) > 20 * original)
     }
 
     @Test func scanMovesPosParam() {

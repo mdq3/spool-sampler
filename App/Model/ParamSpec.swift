@@ -71,6 +71,11 @@ struct ParamSpec: Identifiable, Sendable {
         case SC_UNIT_PAN:
             if abs(v) < 0.01 { return "C" }
             return v < 0 ? "L\(Int((-v * 100).rounded()))" : "R\(Int((v * 100).rounded()))"
+        case SC_UNIT_HZ:
+            if self.id == SC_P_CRUSH_RATE && v >= maxValue - 0.5 { return "OFF" }
+            return v >= 1000 ? String(format: "%.1fk", v / 1000) : (v < 10 ? String(format: "%.1fHz", v) : "\(Int(v.rounded()))Hz")
+        case SC_UNIT_BITS:
+            return v >= maxValue - 0.05 ? "OFF" : String(format: "%.1fbit", v)
         default:
             return String(format: "%.2f", v)
         }

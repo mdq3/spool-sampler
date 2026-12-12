@@ -71,6 +71,11 @@ typedef enum {
     SC_P_GRAIN_PITCH,
     SC_P_GRAIN_SPREAD,
     SC_P_GRAIN_SCAN,
+    /* insert fx (before the filter) */
+    SC_P_CRUSH_BITS,    /* bit depth 1..16 (16 = off), fractional values allowed */
+    SC_P_CRUSH_RATE,    /* sample-and-hold rate in Hz (max = off) */
+    SC_P_RING_FREQ,     /* ring modulator carrier, Hz */
+    SC_P_RING_MIX,      /* ring modulator wet amount (0 = off) */
     /* tone / output */
     SC_P_FILTER,
     SC_P_RESONANCE,
@@ -122,7 +127,9 @@ typedef enum {
     SC_UNIT_CHOICE,     /* labels via sc_param_choice_label */
     SC_UNIT_MOD_RATE,   /* text via sc_describe_mod_rate */
     SC_UNIT_FILTER,     /* -1 LP … 0 off … +1 HP */
-    SC_UNIT_PAN
+    SC_UNIT_PAN,
+    SC_UNIT_HZ,
+    SC_UNIT_BITS        /* bit depth; the max value means off */
 } SCUnit;
 
 typedef struct {

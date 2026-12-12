@@ -38,7 +38,8 @@ struct Knob: View {
             }
             .frame(width: size, height: size)
             .contentShape(Rectangle())
-            .gesture(drag(currentNorm: norm))
+            // High priority so a drag that starts on the knob turns it instead of scrolling the page.
+            .highPriorityGesture(drag(currentNorm: norm))
             .onTapGesture(count: 2) { onChange(spec.defaultValue) }
 
             Text(label)

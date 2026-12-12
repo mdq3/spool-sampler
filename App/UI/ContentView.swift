@@ -15,8 +15,13 @@ struct ContentView: View {
             if model.page == .source { ModeBar() }
             if model.page == .mod { ModSlotBar() }
             if model.page == .fx { ScopeLegend() }
-            PageControls()
-            Spacer(minLength: 0)
+            // Scrolls when a page (e.g. FX) is taller than the space left; knobs keep their drags.
+            ScrollView {
+                PageControls()
+                    .padding(.bottom, 12)
+            }
+            .scrollBounceBehavior(.basedOnSize)
+            .scrollIndicators(.hidden)
         }
         .padding(.horizontal, 14)
         .padding(.top, 4)
