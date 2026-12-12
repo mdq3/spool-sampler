@@ -20,14 +20,15 @@ Design pillars
 - [x] 4 tracks, 30 s stereo loop buffer each
 - [x] Looper: record → loop → overdub (feedback/decay), play/stop with tape brake, clear, retrigger
 - [x] Record source: input or **resample** the master output
-- [x] Tape mode: varispeed −2…+2 (reverse), loop window set by draggable start/end calipers on the waveform, wow/flutter
+- [x] Tape (shared by all modes): varispeed −2…+2 (reverse), loop window set by draggable start/end calipers on the waveform, wow/flutter, brake
+- [x] Loop mode: plays straight from the tape head
 - [x] Chop mode: N slices, M pulses per loop, order (fwd/rev/random/pendulum), gate, chance, shift
-- [x] Grain mode: position, size, density, spray, pitch, stereo spread, scan
+- [x] Grain mode: position, size, density, spray, pitch, stereo spread, scan (pitch and scan follow the tape speed)
 - [x] Per track: DJ filter + resonance, drive, level, pan, delay & reverb sends
 - [x] 4 LFOs per track: 8 shapes, free (Hz) or loop-synced, depth, any modulatable destination
 - [x] Master FX: ping-pong tape delay, FDN reverb with **shimmer**, **freeze**, input monitor, limiter
 - [x] SwiftUI UI: track pads, live waveform (loop window, playhead, slices, grains), transport,
-      device pages with knobs showing live modulation
+      device pages with knobs showing live modulation (TAPE → LOOP/CHOP/GRAIN → TONE → MOD → FX)
 
 ## Phase 2 — make it a usable instrument
 

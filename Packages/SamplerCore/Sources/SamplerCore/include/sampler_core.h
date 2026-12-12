@@ -33,7 +33,7 @@ typedef enum {
 } SCTrackStatus;
 
 typedef enum {
-    SC_MODE_TAPE = 0,
+    SC_MODE_LOOP = 0,   /* plays straight from the tape head */
     SC_MODE_CHOP,
     SC_MODE_GRAIN
 } SCPlayMode;

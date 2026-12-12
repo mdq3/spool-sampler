@@ -320,7 +320,7 @@ void Track::triggerSlice(int64_t k, int pulses, float spd) {
     const double aspd = std::max(0.05, step);
     const double pulseFrames = winLen_ / pulses / aspd;
     // Full gate holds the slice until the next trigger, so contiguous slices (Fwd order at
-    // defaults) play back exactly like tape mode.
+    // defaults) play back exactly like loop mode.
     const float gate = eff_[SC_P_GATE];
     const int gateFrames = gate >= 0.999f ? INT_MAX
                                           : (int)std::clamp((double)gate * pulseFrames, 64.0, 10.0 * sr_);
@@ -374,10 +374,10 @@ void Track::renderChop(float &l, float &r, float spd) {
 // so a knob move always wins and scanning continues from the new spot. grainHead_ keeps the
 // position in double precision so slow scans over long loops don't stall on float rounding.
 // Grains pick the new POS up at the next control block.
-void Track::advanceScan(int n) {
+void Track::advanceScan(int n, float spd) {
     float cur = params[SC_P_GRAIN_POS].load(std::memory_order_relaxed);
     if (cur != (float)grainHead_) grainHead_ = cur; // moved by the UI
-    const double step = (double)eff_[SC_P_GRAIN_SCAN] * transport_ * n / winLen_;
+    const double step = (double)eff_[SC_P_GRAIN_SCAN] * spd * n / winLen_; // tape speed is the clock
     if (step == 0.0) return;
     grainHead_ = fract(grainHead_ + step);
     float next = (float)grainHead_;
@@ -399,7 +399,9 @@ void Track::spawnGrain() {
     const double rel = wrapd(center + offset, winLen_);
     g->active = true;
     g->pos = wrapd(winStart_ + rel, (double)len_);
-    g->ratio = std::exp2(eff_[SC_P_GRAIN_PITCH] / 12.0f) * (eff_[SC_P_SPEED] < 0 ? -1.0f : 1.0f);
+    // Pitch is relative to the tape: renderGrains multiplies by the live tape speed, so speed,
+    // direction, brake and wobble all reach grains that are already sounding.
+    g->ratio = std::exp2(eff_[SC_P_GRAIN_PITCH] / 12.0f);
     g->length = std::max(16, (int)(eff_[SC_P_GRAIN_SIZE] * 0.001f * sr_));
     g->age = 0;
     const float pan = rng_.bipolar() * eff_[SC_P_GRAIN_SPREAD];
@@ -408,14 +410,14 @@ void Track::spawnGrain() {
     g->gainR = std::sin(angle) * 1.41421356f;
 }
 
-void Track::renderGrains(float &l, float &r, float norm) {
+void Track::renderGrains(float &l, float &r, float norm, float spd) {
     const double len = (double)len_;
     for (auto &g : grains_) {
         if (!g.active) continue;
         const float w = hann((float)g.age / (float)g.length) * norm;
         l += readHermite(bufL_.data(), len_, g.pos) * w * g.gainL;
         r += readHermite(bufR_.data(), len_, g.pos) * w * g.gainR;
-        g.pos += g.ratio;
+        g.pos += g.ratio * spd;
         if (g.pos >= len) g.pos -= len;
         else if (g.pos < 0) g.pos += len;
         if (++g.age >= g.length) g.active = false;
@@ -473,11 +475,11 @@ void Track::process(const float *inL, const float *inR, const float *rsL, const 
 
         const float density = eff_[SC_P_GRAIN_DENSITY];
         const float grainNorm = 1.0f / std::sqrt(std::max(1.0f, density * eff_[SC_P_GRAIN_SIZE] * 0.001f));
-        if (mode == SC_MODE_GRAIN) advanceScan(n);
+        if (mode == SC_MODE_GRAIN) advanceScan(n, spd);
 
         for (int i = 0; i < n; ++i) {
             float l = 0, r = 0;
-            if (mode == SC_MODE_TAPE) readTape(l, r);
+            if (mode == SC_MODE_LOOP) readTape(l, r);
 
             dubGain_ = dubTarget > dubGain_ ? std::min(dubTarget, dubGain_ + dubStep) : std::max(dubTarget, dubGain_ - dubStep);
             if (dubGain_ > 0.0f) writeOverdub(srcL[i], srcR[i], feedback);
@@ -494,7 +496,7 @@ void Track::process(const float *inL, const float *inR, const float *rsL, const 
                     grainAccum_ -= 1.0;
                     spawnGrain();
                 }
-                renderGrains(l, r, grainNorm);
+                renderGrains(l, r, grainNorm, spd);
             }
 
             outGate_ = gateTarget > outGate_ ? std::min(gateTarget, outGate_ + gateStep) : std::max(gateTarget, outGate_ - gateStep);

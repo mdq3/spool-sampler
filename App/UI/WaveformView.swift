@@ -1,7 +1,7 @@
 import SamplerCore
 import SwiftUI
 
-/// Loop overview for the selected track: peaks, loop window, playhead, chop slices and live
+/// Loop overview for the selected track: peaks, loop window, tape head, chop slices and live
 /// grains. Two draggable calipers set the loop window (`SC_P_START` / `SC_P_END`); dragging
 /// inside the window moves both together.
 struct WaveformView: View {
@@ -90,10 +90,20 @@ struct WaveformView: View {
                              with: .color(.white.opacity(0.85)))
                 }
 
-                // Position marker (not meaningful while recording). Tape: the head you hear.
+                // The tape head runs in every mode and is the clock for chop pulses and synced
+                // LFOs. In Chop and Grain it is drawn faintly underneath what you actually hear.
+                if !recording && st.mode != SC_MODE_LOOP {
+                    var p = Path()
+                    let x = CGFloat(st.playhead) * w
+                    p.move(to: CGPoint(x: x, y: 0))
+                    p.addLine(to: CGPoint(x: x, y: h))
+                    ctx.stroke(p, with: .color(.white.opacity(0.3)), lineWidth: 1)
+                }
+
+                // Position marker (not meaningful while recording). Loop: the head you hear.
                 // Grain: where new grains spawn (POS + SCAN) with the spray range around it.
                 // Chop: the read position of the sounding slice (hidden between gated slices).
-                let headX: Float? = st.mode == SC_MODE_TAPE ? st.playhead
+                let headX: Float? = st.mode == SC_MODE_LOOP ? st.playhead
                     : st.mode == SC_MODE_CHOP && st.chopPlayhead >= 0 ? st.chopPlayhead : nil
                 if !recording, let head = headX {
                     var p = Path()

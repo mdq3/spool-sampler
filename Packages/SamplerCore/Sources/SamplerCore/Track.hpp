@@ -46,7 +46,7 @@ public:
     std::atomic<float> params[SC_TRACK_PARAM_COUNT];
     std::atomic<float> effectiveOut[SC_TRACK_PARAM_COUNT];
     std::atomic<int> statusOut{SC_TRACK_EMPTY};
-    std::atomic<int> modeOut{SC_MODE_TAPE};
+    std::atomic<int> modeOut{SC_MODE_LOOP};
     std::atomic<size_t> lengthOut{0};
     std::atomic<float> playheadOut{0}, chopPlayheadOut{-1}, grainCenterOut{0}, loopStartOut{0}, loopLengthOut{1}, peakOut{0};
     std::atomic<int> sliceOut{0}, numSlicesOut{8};
@@ -80,9 +80,9 @@ private:
     void checkPulse(float spd);
     void triggerSlice(int64_t pulseIndex, int pulses, float spd);
     void renderChop(float &l, float &r, float spd);
-    void advanceScan(int n);
+    void advanceScan(int n, float spd);
     void spawnGrain();
-    void renderGrains(float &l, float &r, float norm);
+    void renderGrains(float &l, float &r, float norm, float spd);
 
     float sr_ = 48000;
     size_t cap_ = 0;

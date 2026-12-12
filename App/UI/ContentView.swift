@@ -73,19 +73,49 @@ struct PageTabs: View {
     var body: some View {
         HStack(spacing: 6) {
             ForEach(Page.allCases) { page in
-                let selected = model.page == page
-                Button {
-                    model.page = page
-                } label: {
-                    Text(page.rawValue)
-                        .font(Theme.mono(11, weight: .semibold))
-                        .frame(maxWidth: .infinity, minHeight: 30)
-                        .foregroundStyle(selected ? Color.black : Theme.dim)
-                        .background(selected ? accent(page) : Theme.panel, in: RoundedRectangle(cornerRadius: 6))
+                if page == .source {
+                    // The source tab is also the mode picker: choosing a mode opens its page.
+                    Menu {
+                        // Toggles give the system layout: a checkmark column, then icon, then
+                        // title, aligned across rows. Any pick (even the current mode) opens the page.
+                        ForEach(SCPlayMode.all, id: \.rawValue) { mode in
+                            Toggle(isOn: Binding(get: { model.mode == mode }, set: { _ in
+                                model.setMode(mode)
+                                model.page = .source
+                            })) {
+                                Label(mode.title.capitalized, image: mode.iconName)
+                            }
+                        }
+                    } label: {
+                        tab(page, chevron: true)
+                    }
+                    .menuIndicator(.hidden)
+                    .menuOrder(.fixed) // keep LOOP, CHOP, GRAIN top-down even when it opens upwards
+                    .buttonStyle(.plain)
+                } else {
+                    Button {
+                        model.page = page
+                    } label: {
+                        tab(page, chevron: false)
+                    }
+                    .buttonStyle(.plain)
                 }
-                .buttonStyle(.plain)
             }
         }
+    }
+
+    private func tab(_ page: Page, chevron: Bool) -> some View {
+        let selected = model.page == page
+        return HStack(spacing: 3) {
+            Text(page.title(mode: model.mode))
+            if chevron {
+                Image(systemName: "chevron.down").font(.system(size: 8, weight: .bold))
+            }
+        }
+        .font(Theme.mono(11, weight: .semibold))
+        .frame(maxWidth: .infinity, minHeight: 30)
+        .foregroundStyle(selected ? Color.black : Theme.dim)
+        .background(selected ? accent(page) : Theme.panel, in: RoundedRectangle(cornerRadius: 6))
     }
 
     private func accent(_ page: Page) -> Color {
@@ -97,8 +127,16 @@ struct KnobGrid: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        let params = model.page.params(modSlot: model.modSlot)
+        let params = model.page.params(mode: model.mode, modSlot: model.modSlot)
         let accent = model.page == .fx ? Theme.global : Theme.tracks[model.selectedTrack]
+        if params.isEmpty && model.page == .source {
+            Text("Plays straight from the tape head.\nShape it on the TAPE page, or switch to CHOP or GRAIN from this tab.")
+                .font(Theme.mono(10))
+                .foregroundStyle(Theme.dim)
+                .multilineTextAlignment(.center)
+                .frame(maxWidth: .infinity)
+                .padding(.top, 18)
+        }
         LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 4), spacing: 14) {
             ForEach(params, id: \.rawValue) { p in
                 let spec = model.spec(p)

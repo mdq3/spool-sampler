@@ -1,7 +1,8 @@
 import SamplerCore
 import SwiftUI
 
-/// Record/overdub, play/stop, retrigger, clear (hold), freeze; plus mode and record-source selectors.
+/// Record/overdub, play/stop, retrigger, clear (hold), freeze; plus the record-source selector.
+/// (The source mode is chosen from the dropdown on its page tab.)
 struct TransportBar: View {
     @Environment(AppModel.self) private var model
 
@@ -29,14 +30,9 @@ struct TransportBar: View {
                 }
             }
             HStack(spacing: 8) {
-                Segmented(options: ["TAPE", "CHOP", "GRAIN"],
-                          selected: Int(model.mode.rawValue), accent: accent) {
-                    model.setMode(SCPlayMode(rawValue: UInt32($0)))
-                }
                 Segmented(options: ["IN", "RESAMPLE"], selected: model.resampling ? 1 : 0, accent: Theme.record) { _ in
                     model.toggleRecordSource()
                 }
-                .frame(width: 130)
                 ClearButton { model.command(SC_CMD_CLEAR) }
                     .disabled(st.isEmpty)
             }

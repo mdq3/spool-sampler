@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24">
+  <!-- Chop: a strip of tape cut on a slant into three slices, the middle one lifted out -->
+  <g fill="#000" stroke="#000" stroke-width="1" stroke-linejoin="round">
+    <path d="M2 10 H8 L6 18 H2 Z"/>
+    <path d="M11.2 5.5 H17.2 L15.2 13.5 H9.2 Z"/>
+    <path d="M18.4 10 H22 V18 H16.4 Z"/>
+  </g>
+</svg>

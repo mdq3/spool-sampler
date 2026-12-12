@@ -45,13 +45,7 @@ private struct TrackPad: View {
         .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
     }
 
-    private var modeLabel: String {
-        switch state.mode {
-        case SC_MODE_CHOP: "CHOP"
-        case SC_MODE_GRAIN: "GRAIN"
-        default: "TAPE"
-        }
-    }
+    private var modeLabel: String { state.mode.title }
 
     @ViewBuilder private var statusDot: some View {
         switch state.status {

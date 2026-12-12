@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24">
+  <!-- Grain: a loose scatter of equal-sized dots -->
+  <g fill="#000">
+    <circle cx="6" cy="6" r="1.7"/>
+    <circle cx="13" cy="4.5" r="1.7"/>
+    <circle cx="19" cy="7.5" r="1.7"/>
+    <circle cx="9.5" cy="11.5" r="1.7"/>
+    <circle cx="16" cy="12.5" r="1.7"/>
+    <circle cx="4.5" cy="16" r="1.7"/>
+    <circle cx="11.5" cy="18.5" r="1.7"/>
+    <circle cx="19.5" cy="17.5" r="1.7"/>
+  </g>
+</svg>

@@ -52,7 +52,8 @@ the Xcode project must be regenerated (`xcodegen generate`) for new files in `Ap
 - Input: `AVAudioSinkNode` pushes mic frames into a lock-free ring (`sc_process_input`);
   `AVAudioSourceNode` pulls them during `sc_render`.
 
-**Signal flow per track:** source (Tape | Chop | Grain, all reading the same loop buffer) →
+**Signal flow per track:** tape head (speed/brake/wobble, always running) → source (Loop | Chop |
+Grain, all reading the same loop buffer and following the tape speed) →
 DJ filter (LP⇄HP + resonance) → drive → level/pan → dry bus + delay send + reverb send.
 Master: dry + ping-pong tape delay + FDN reverb (with shimmer feedback) + freeze + input monitor →
 soft limiter. The master output is also the "resample" record source.

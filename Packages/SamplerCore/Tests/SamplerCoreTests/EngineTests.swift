@@ -218,7 +218,7 @@ func destIndex(of p: SCParamID) -> Float {
 }
 
 @Suite struct ModeTests {
-    @Test func chopAtDefaultsMatchesTape() {
+    @Test func chopAtDefaultsMatchesLoop() {
         func render(_ mode: SCPlayMode) -> [Float] {
             let h = Harness()
             h.dryOnly()
@@ -226,9 +226,9 @@ func destIndex(of p: SCParamID) -> Float {
             h.recordSine(seconds: 1.0)
             return h.run(seconds: 2.0).l // two loops, crossing every slice boundary and the wrap
         }
-        let tape = render(SC_MODE_TAPE), chop = render(SC_MODE_CHOP)
+        let loop = render(SC_MODE_LOOP), chop = render(SC_MODE_CHOP)
         let skip = 240 // the first slice's 1.5 ms fade-in
-        let maxDiff = zip(tape[skip...], chop[skip...]).map { abs($0 - $1) }.max() ?? 1
+        let maxDiff = zip(loop[skip...], chop[skip...]).map { abs($0 - $1) }.max() ?? 1
         #expect(maxDiff < 1e-3)
         #expect(rms(chop) > 0.1)
     }
@@ -260,6 +260,29 @@ func destIndex(of p: SCParamID) -> Float {
         let count = sc_grain_positions(h.engine, 0, &pos, SC_MAX_GRAINS)
         #expect(count > 0)
         #expect(rms(out.l) > 0.02)
+    }
+
+    @Test func grainPitchFollowsTapeSpeed() {
+        func power(_ x: [Float], _ freq: Double, _ sr: Double) -> Double {
+            var re = 0.0, im = 0.0
+            for (i, v) in x.enumerated() {
+                let w = 2 * Double.pi * freq * Double(i) / sr
+                re += Double(v) * cos(w)
+                im += Double(v) * sin(w)
+            }
+            return re * re + im * im
+        }
+        let h = Harness()
+        h.dryOnly()
+        h.recordSine(seconds: 1.0)
+        h.set(SC_P_MODE, Float(SC_MODE_GRAIN.rawValue))
+        h.set(SC_P_GRAIN_DENSITY, 30)
+        h.set(SC_P_GRAIN_SIZE, 100)
+        h.set(SC_P_SPEED, 0.5)
+        _ = h.run(seconds: 0.2)
+        let out = h.run(seconds: 0.5)
+        // Half speed puts the recorded 440 Hz sine an octave down.
+        #expect(power(out.l, 220, h.sampleRate) > 10 * power(out.l, 440, h.sampleRate))
     }
 
     @Test func scanMovesPosParam() {
