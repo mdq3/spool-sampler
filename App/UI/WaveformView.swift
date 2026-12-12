@@ -1,82 +1,118 @@
 import SamplerCore
 import SwiftUI
 
-/// Loop overview for the selected track: peaks, loop window (may wrap), playhead,
-/// chop slices and live grains.
+/// Loop overview for the selected track: peaks, loop window, playhead, chop slices and live
+/// grains. Two draggable calipers set the loop window (`SC_P_START` / `SC_P_END`); dragging
+/// inside the window moves both together.
 struct WaveformView: View {
     @Environment(AppModel.self) private var model
+    @State private var drag: CaliperDrag?
+
+    /// What a drag gesture is moving, and the caliper values when it began.
+    private struct CaliperDrag {
+        enum Target { case start, end, window }
+        let target: Target
+        let start: Float
+        let end: Float
+    }
+
+    /// Smallest window the calipers allow (fraction of the recording).
+    private static let minGap: Float = 0.01
+    /// How close (in points) a touch must be to grab a caliper.
+    private static let grabRadius: CGFloat = 28
 
     var body: some View {
         let st = model.selectedState
         let accent = Theme.tracks[model.selectedTrack]
         let peaks = model.waveform
         let grains = model.grains
+        let calStart = model.value(SC_P_START)
+        let calEnd = model.value(SC_P_END)
 
-        Canvas { ctx, size in
-            let w = size.width, h = size.height
-            ctx.fill(Path(roundedRect: CGRect(origin: .zero, size: size), cornerRadius: 10), with: .color(Theme.panel))
+        GeometryReader { geo in
+            Canvas { ctx, size in
+                let w = size.width, h = size.height
+                ctx.fill(Path(roundedRect: CGRect(origin: .zero, size: size), cornerRadius: 10), with: .color(Theme.panel))
 
-            guard !st.isEmpty else {
-                ctx.draw(Text("EMPTY · press REC").font(Theme.mono(11)).foregroundStyle(Theme.dim),
-                         at: CGPoint(x: w / 2, y: h / 2))
-                return
-            }
-
-            let recording = st.status == SC_TRACK_RECORDING
-            let windows = recording ? [] : loopSegments(start: st.loopStart, length: st.loopLength)
-            for seg in windows {
-                let rect = CGRect(x: CGFloat(seg.lowerBound) * w, y: 0,
-                                  width: CGFloat(seg.upperBound - seg.lowerBound) * w, height: h)
-                ctx.fill(Path(rect), with: .color(accent.opacity(0.12)))
-            }
-
-            // Peaks
-            if !peaks.isEmpty {
-                let binW = w / CGFloat(peaks.count)
-                for (i, p) in peaks.enumerated() {
-                    let x = CGFloat(i) * binW
-                    let norm = (Float(i) + 0.5) / Float(peaks.count)
-                    let inside = recording || windows.contains { $0.contains(norm) }
-                    let ph = max(1, CGFloat(min(1, sqrt(p))) * (h * 0.42))
-                    let rect = CGRect(x: x, y: h / 2 - ph, width: max(1, binW - 0.5), height: ph * 2)
-                    ctx.fill(Path(rect), with: .color(recording ? Theme.record.opacity(0.8) : (inside ? accent : Theme.dim.opacity(0.4))))
+                guard !st.isEmpty else {
+                    ctx.draw(Text("EMPTY · press REC").font(Theme.mono(11)).foregroundStyle(Theme.dim),
+                             at: CGPoint(x: w / 2, y: h / 2))
+                    return
                 }
-            }
 
-            // Chop slices
-            if st.mode == SC_MODE_CHOP && !recording {
-                let n = max(1, Int(st.numSlices))
-                for k in 0..<n {
-                    let x = fract(st.loopStart + st.loopLength * Float(k) / Float(n))
+                let recording = st.status == SC_TRACK_RECORDING
+                // Effective (post-modulation) window from the core; calipers show the set values.
+                let windows: [ClosedRange<Float>] = recording ? []
+                    : [st.loopStart...min(1, st.loopStart + st.loopLength)]
+                for seg in windows {
+                    let rect = CGRect(x: CGFloat(seg.lowerBound) * w, y: 0,
+                                      width: CGFloat(seg.upperBound - seg.lowerBound) * w, height: h)
+                    ctx.fill(Path(rect), with: .color(accent.opacity(0.12)))
+                }
+
+                // Peaks
+                if !peaks.isEmpty {
+                    let binW = w / CGFloat(peaks.count)
+                    for (i, p) in peaks.enumerated() {
+                        let x = CGFloat(i) * binW
+                        let norm = (Float(i) + 0.5) / Float(peaks.count)
+                        let inside = recording || windows.contains { $0.contains(norm) }
+                        let ph = max(1, CGFloat(min(1, sqrt(p))) * (h * 0.42))
+                        let rect = CGRect(x: x, y: h / 2 - ph, width: max(1, binW - 0.5), height: ph * 2)
+                        ctx.fill(Path(rect), with: .color(recording ? Theme.record.opacity(0.8) : (inside ? accent : Theme.dim.opacity(0.4))))
+                    }
+                }
+
+                // Chop slices
+                if st.mode == SC_MODE_CHOP && !recording {
+                    let n = max(1, Int(st.numSlices))
+                    for k in 0..<n {
+                        let x = fract(st.loopStart + st.loopLength * Float(k) / Float(n))
+                        var p = Path()
+                        p.move(to: CGPoint(x: CGFloat(x) * w, y: 0))
+                        p.addLine(to: CGPoint(x: CGFloat(x) * w, y: h))
+                        let active = k == Int(st.currentSlice)
+                        ctx.stroke(p, with: .color(active ? .white : Theme.line), lineWidth: active ? 2 : 1)
+                    }
+                }
+
+                // Grains
+                for (i, g) in grains.enumerated() {
+                    let y = h * (0.2 + 0.6 * CGFloat((i * 37) % 17) / 16)
+                    let r: CGFloat = 3
+                    ctx.fill(Path(ellipseIn: CGRect(x: CGFloat(g) * w - r, y: y - r, width: 2 * r, height: 2 * r)),
+                             with: .color(.white.opacity(0.85)))
+                }
+
+                // Playhead (not meaningful while recording)
+                if !recording {
                     var p = Path()
-                    p.move(to: CGPoint(x: CGFloat(x) * w, y: 0))
-                    p.addLine(to: CGPoint(x: CGFloat(x) * w, y: h))
-                    let active = k == Int(st.currentSlice)
-                    ctx.stroke(p, with: .color(active ? .white : Theme.line), lineWidth: active ? 2 : 1)
+                    let x = CGFloat(st.playhead) * w
+                    p.move(to: CGPoint(x: x, y: 0))
+                    p.addLine(to: CGPoint(x: x, y: h))
+                    ctx.stroke(p, with: .color(.white), lineWidth: 1.5)
                 }
-            }
 
-            // Grains
-            for (i, g) in grains.enumerated() {
-                let y = h * (0.2 + 0.6 * CGFloat((i * 37) % 17) / 16)
-                let r: CGFloat = 3
-                ctx.fill(Path(ellipseIn: CGRect(x: CGFloat(g) * w - r, y: y - r, width: 2 * r, height: 2 * r)),
-                         with: .color(.white.opacity(0.85)))
-            }
+                // Calipers
+                if !recording {
+                    for (v, isStart) in [(calStart, true), (calEnd, false)] {
+                        drawCaliper(ctx, x: CGFloat(v) * w, h: h, isStart: isStart,
+                                    color: isActive(isStart) ? .white : accent)
+                    }
+                    if drag != nil {
+                        let secs = (calEnd - calStart) * st.lengthSeconds
+                        ctx.draw(Text(String(format: "%.2fs", secs)).font(Theme.mono(10)).foregroundStyle(.white),
+                                 at: CGPoint(x: CGFloat(calStart + calEnd) / 2 * w, y: h - 10))
+                    }
+                }
 
-            // Playhead (not meaningful while recording)
-            if !recording {
-                var p = Path()
-                let x = CGFloat(st.playhead) * w
-                p.move(to: CGPoint(x: x, y: 0))
-                p.addLine(to: CGPoint(x: x, y: h))
-                ctx.stroke(p, with: .color(.white), lineWidth: 1.5)
+                let label = recording ? String(format: "● REC %.1fs", st.lengthSeconds)
+                                      : String(format: "%.2fs · %@", st.lengthSeconds, st.statusLabel)
+                ctx.draw(Text(label).font(Theme.mono(10)).foregroundStyle(recording ? Theme.record : Theme.dim),
+                         at: CGPoint(x: 10, y: 12), anchor: .leading)
             }
-
-            let label = recording ? String(format: "● REC %.1fs", st.lengthSeconds)
-                                  : String(format: "%.2fs · %@", st.lengthSeconds, st.statusLabel)
-            ctx.draw(Text(label).font(Theme.mono(10)).foregroundStyle(recording ? Theme.record : Theme.dim),
-                     at: CGPoint(x: 10, y: 12), anchor: .leading)
+            .contentShape(Rectangle())
+            .gesture(caliperGesture(width: geo.size.width, enabled: !st.isEmpty && st.status != SC_TRACK_RECORDING))
         }
         .overlay(alignment: .topTrailing) {
             if model.isFrozen {
@@ -90,10 +126,67 @@ struct WaveformView: View {
 
     private func fract(_ x: Float) -> Float { x - x.rounded(.down) }
 
-    /// The loop window in 0..1, split in two if it wraps past the end.
-    private func loopSegments(start: Float, length: Float) -> [ClosedRange<Float>] {
-        let end = start + length
-        if end <= 1.0001 { return [start...min(1, end)] }
-        return [start...1, 0...(end - 1)]
+    private func isActive(_ isStart: Bool) -> Bool {
+        switch drag?.target {
+        case .start: isStart
+        case .end: !isStart
+        case .window: true
+        case nil: false
+        }
+    }
+
+    /// A bracket: vertical line with short ticks pointing into the window at top and bottom.
+    private func drawCaliper(_ ctx: GraphicsContext, x: CGFloat, h: CGFloat, isStart: Bool, color: Color) {
+        let tick: CGFloat = isStart ? 7 : -7
+        var p = Path()
+        p.move(to: CGPoint(x: x + tick, y: 1))
+        p.addLine(to: CGPoint(x: x, y: 1))
+        p.addLine(to: CGPoint(x: x, y: h - 1))
+        p.addLine(to: CGPoint(x: x + tick, y: h - 1))
+        ctx.stroke(p, with: .color(color), style: StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round))
+        // Grab tab at mid-height
+        let tab = CGRect(x: isStart ? x : x - 6, y: h / 2 - 12, width: 6, height: 24)
+        ctx.fill(Path(roundedRect: tab, cornerRadius: 2), with: .color(color))
+    }
+
+    private func caliperGesture(width: CGFloat, enabled: Bool) -> some Gesture {
+        DragGesture(minimumDistance: 0)
+            .onChanged { g in
+                guard enabled, width > 0 else { return }
+                let s = model.value(SC_P_START), e = model.value(SC_P_END)
+                if drag == nil {
+                    drag = CaliperDrag(target: pickTarget(at: g.startLocation.x, width: width, start: s, end: e),
+                                       start: s, end: e)
+                }
+                guard let d = drag else { return }
+                let x = Float(min(max(0, g.location.x / width), 1))
+                let dx = Float(g.translation.width / width)
+                switch d.target {
+                case .start:
+                    model.set(SC_P_START, min(x, e - Self.minGap))
+                case .end:
+                    model.set(SC_P_END, max(x, s + Self.minGap))
+                case .window:
+                    let len = d.end - d.start
+                    let ns = min(max(0, d.start + dx), 1 - len)
+                    model.set(SC_P_START, ns)
+                    model.set(SC_P_END, ns + len)
+                }
+            }
+            .onEnded { _ in drag = nil }
+    }
+
+    /// Nearest caliper within reach; otherwise inside the window moves it, outside grabs the
+    /// nearer caliper (so a tap outside the window snaps that edge to the touch).
+    private func pickTarget(at px: CGFloat, width: CGFloat, start: Float, end: Float) -> CaliperDrag.Target {
+        let x = Float(px / width)
+        let ds = abs(CGFloat(x - start)) * width
+        let de = abs(CGFloat(x - end)) * width
+        if min(ds, de) <= Self.grabRadius {
+            if ds == de { return x < start ? .start : .end } // stacked calipers: pick by side
+            return ds < de ? .start : .end
+        }
+        if x > start && x < end { return .window }
+        return x <= start ? .start : .end
     }
 }

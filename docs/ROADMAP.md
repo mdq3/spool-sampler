@@ -20,7 +20,7 @@ Design pillars
 - [x] 4 tracks, 30 s stereo loop buffer each
 - [x] Looper: record → loop → overdub (feedback/decay), play/stop with tape brake, clear, retrigger
 - [x] Record source: input or **resample** the master output
-- [x] Tape mode: varispeed −2…+2 (reverse), loop window start/length (wrapping), wow/flutter
+- [x] Tape mode: varispeed −2…+2 (reverse), loop window set by draggable start/end calipers on the waveform, wow/flutter
 - [x] Chop mode: N slices, M pulses per loop, order (fwd/rev/random/pendulum), gate, chance, shift
 - [x] Grain mode: position, size, density, spray, pitch, stereo spread, scan
 - [x] Per track: DJ filter + resonance, drive, level, pan, delay & reverb sends
@@ -36,7 +36,8 @@ Design pillars
 - [ ] Overdub undo (one level, snapshot on overdub start)
 - [ ] Loop-length quantization: lock later loops to multiples/divisions of the first loop
       (a global "tape clock" so tracks stay in phase)
-- [ ] Waveform gestures: drag loop window, pinch to zoom, tap to set grain position
+- [x] Waveform calipers: drag start/end, drag inside to move the window
+- [ ] Waveform gestures: pinch to zoom, tap to set grain position
 - [ ] Better varispeed overdub (interpolated write head) and loop-seam crossfade on record end
 - [ ] Handle sample-rate changes on route change without wiping loops (resample buffers)
 - [ ] Haptics, accessibility labels, landscape/iPad layout

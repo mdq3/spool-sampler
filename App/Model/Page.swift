@@ -14,7 +14,8 @@ enum Page: String, CaseIterable, Identifiable {
     func params(modSlot: Int) -> [SCParamID] {
         switch self {
         case .tape:
-            [SC_P_SPEED, SC_P_START, SC_P_LENGTH, SC_P_DUB_FEEDBACK, SC_P_WOBBLE, SC_P_BRAKE]
+            // START/END are set with the waveform calipers (still modulatable).
+            [SC_P_SPEED, SC_P_DUB_FEEDBACK, SC_P_WOBBLE, SC_P_BRAKE]
         case .chop:
             [SC_P_SLICES, SC_P_PULSES, SC_P_ORDER, SC_P_GATE, SC_P_CHANCE, SC_P_SHIFT]
         case .grain:

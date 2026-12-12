@@ -165,11 +165,40 @@ func destIndex(of p: SCParamID) -> Float {
         let h = Harness()
         h.dryOnly()
         h.set(SC_P_SPEED, -1)
-        h.set(SC_P_LENGTH, 0.3)
+        h.set(SC_P_END, 0.3)
         h.recordSine(seconds: 1.0)
         let out = h.run(seconds: 1.0)
         #expect(rms(out.l) > 0.05)
         #expect(out.l.allSatisfy { $0.isFinite })
+    }
+
+    @Test(arguments: [Float(1), -1])
+    func playheadStaysBetweenCalipers(speed: Float) {
+        let h = Harness()
+        h.dryOnly()
+        h.recordSine(seconds: 1.0)
+        h.set(SC_P_START, 0.25)
+        h.set(SC_P_END, 0.5)
+        h.set(SC_P_SPEED, speed)
+        h.command(SC_CMD_RETRIGGER)
+        h.run(seconds: 0.05)
+        #expect(abs(h.state().loopStart - 0.25) < 1e-3)
+        #expect(abs(h.state().loopLength - 0.25) < 1e-3)
+        for _ in 0..<40 {
+            h.run(seconds: 0.02)
+            let ph = h.state().playhead
+            #expect(ph >= 0.249 && ph <= 0.501)
+        }
+    }
+
+    @Test func crossedCalipersAreOrdered() {
+        let h = Harness()
+        h.recordSine(seconds: 1.0)
+        h.set(SC_P_START, 0.8)
+        h.set(SC_P_END, 0.6)
+        h.run(seconds: 0.01)
+        #expect(abs(h.state().loopStart - 0.6) < 1e-3)
+        #expect(abs(h.state().loopLength - 0.2) < 1e-3)
     }
 
     @Test func resampleRecordsMasterOutput() {

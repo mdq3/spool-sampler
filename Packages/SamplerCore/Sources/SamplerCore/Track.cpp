@@ -169,8 +169,12 @@ void Track::updateWindow() {
     if (len_ == 0) return;
     const double len = (double)len_;
     const double minWin = std::min(len, std::max(64.0, 0.005 * sr_));
-    winLen_ = std::clamp((double)eff_[SC_P_LENGTH] * len, minWin, len);
-    winStart_ = wrapd((double)eff_[SC_P_START] * len, len);
+    // Calipers: the window is [start, end]. Modulation may push one past the other, so order them,
+    // then keep a minimum width inside the recording.
+    const double a = std::clamp((double)eff_[SC_P_START], 0.0, 1.0) * len;
+    const double b = std::clamp((double)eff_[SC_P_END], 0.0, 1.0) * len;
+    winLen_ = std::clamp(std::fabs(b - a), minWin, len);
+    winStart_ = std::clamp(std::min(a, b), 0.0, len - winLen_);
 }
 
 void Track::updateParams(int n) {

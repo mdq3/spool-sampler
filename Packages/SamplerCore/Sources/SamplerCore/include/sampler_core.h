@@ -50,8 +50,8 @@ typedef enum {
     SC_P_MODE = 0,
     /* tape */
     SC_P_SPEED,
-    SC_P_START,
-    SC_P_LENGTH,
+    SC_P_START,         /* loop window start, 0..1 of the recording (left caliper) */
+    SC_P_END,           /* loop window end, 0..1 of the recording (right caliper) */
     SC_P_DUB_FEEDBACK,
     SC_P_WOBBLE,
     SC_P_BRAKE,
@@ -143,7 +143,7 @@ typedef struct {
     SCPlayMode mode;
     float playhead;       /* 0..1 of recorded length */
     float loopStart;      /* 0..1 */
-    float loopLength;     /* 0..1, start+length may exceed 1 (window wraps) */
+    float loopLength;     /* 0..1, start+length <= 1 */
     float lengthSeconds;  /* recorded length (grows while recording) */
     float peak;           /* output peak, decaying */
     int32_t currentSlice;
