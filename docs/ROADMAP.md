@@ -4,11 +4,11 @@
 
 A pocket tape-loop instrument: capture anything (mic, line in, the app's own output), then
 mangle it with tape varispeed, chopping, granular clouds and lots of loop-locked modulation.
-No sequencer: rhythm emerges from **loops, slices triggered by pulses, and LFOs**.
+No sequencer: rhythm emerges from **loops, slices triggered by the tape head, and LFOs**.
 
 Design pillars
 1. **Capture is instant.** One button records; the first loop defines its own length.
-2. **Everything is a tape.** Every track has a moving tape head; chop pulses and synced LFOs
+2. **Everything is a tape.** Every track has a moving tape head; chop slice triggers and synced LFOs
    are locked to it, so speed/brake/wobble bend the rhythm too.
 3. **Modulate anything.** Each track has LFOs that can target almost every parameter.
 4. **Few controls, deep pages.** S4-style: select a track, page through its devices, 4×N knobs.
@@ -22,7 +22,7 @@ Design pillars
 - [x] Record source: input or **resample** the master output
 - [x] Tape (shared by all modes): varispeed −2…+2 (reverse), loop window set by draggable start/end calipers on the waveform, wow/flutter, brake
 - [x] Loop mode: plays straight from the tape head
-- [x] Chop mode: N slices, M pulses per loop, order (fwd/rev/random/pendulum), gate, chance, shift
+- [x] Chop mode: N slices (each triggered as the tape head reaches it), order (fwd/rev/random/pendulum), gate, chance, shift
 - [x] Grain mode: position, size, density, spray, pitch, stereo spread, scan (pitch and scan follow the tape speed)
 - [x] Per track: DJ filter + resonance, drive, level, pan, delay & reverb sends
 - [x] 4 LFOs per track: 8 shapes, free (Hz) or loop-synced, depth, any modulatable destination

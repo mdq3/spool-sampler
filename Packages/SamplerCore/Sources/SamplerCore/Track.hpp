@@ -83,8 +83,8 @@ private:
     void startTail(double fromPos, float spd);
     void readTape(float &l, float &r);
     void writeOverdub(float inL, float inR, float feedback);
-    void checkPulse(float spd);
-    void triggerSlice(int64_t pulseIndex, int pulses, float spd);
+    void checkSliceTrigger(float spd);
+    void triggerSlice(int slices, float spd);
     void renderChop(float &l, float &r, float spd);
     void advanceScan(int n, float spd);
     void spawnGrain(bool atHead);
@@ -127,7 +127,7 @@ private:
     bool chopTape_ = false; // Chop: the scrubbed tape is still sounding (fading out after release)
 
     // chop
-    int64_t lastPulse_ = INT64_MIN;
+    int64_t lastTrigger_ = INT64_MIN;
     ChopVoice voices_[2];
     int voiceIdx_ = 0;
 

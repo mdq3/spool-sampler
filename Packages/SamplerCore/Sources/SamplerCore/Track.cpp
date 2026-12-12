@@ -107,7 +107,7 @@ void Track::clear() {
     transport_ = outGate_ = 0;
     dubGain_ = 0;
     lastWrite_ = -1;
-    lastPulse_ = INT64_MIN;
+    lastTrigger_ = INT64_MIN;
     for (auto &v : voices_) v = ChopVoice{};
     for (auto &g : grains_) g = Grain{};
     grainAccum_ = 0;
@@ -136,7 +136,7 @@ void Track::finishRecording() {
     playing_ = true;
     transport_ = 1;
     lastWrite_ = -1;
-    lastPulse_ = INT64_MIN;
+    lastTrigger_ = INT64_MIN;
     updateWindow();
     lengthOut.store(len_);
 }
@@ -182,7 +182,7 @@ void Track::handleCommand(SCCommand cmd) {
             pos_ = wrapd(winStart_ + rel, (double)len_);
             prevRel_ = rel;
             tapePhase_ = rel / winLen_;
-            lastPulse_ = INT64_MIN;
+            lastTrigger_ = INT64_MIN;
         }
         break;
     }
@@ -323,19 +323,29 @@ void Track::writeOverdub(float inL, float inR, float feedback) {
 static constexpr float kChopAttack = 0.0015f;  // s
 static constexpr float kChopRelease = 0.004f;  // s, end of gate
 
-void Track::checkPulse(float spd) {
-    const int pulses = std::max(1, (int)eff_[SC_P_PULSES]);
-    const int64_t pulseIndex = loopCount_ * pulses + (int64_t)std::floor(tapePhase_ * pulses);
-    if (pulseIndex != lastPulse_) {
-        lastPulse_ = pulseIndex;
-        if (transport_ > 0.05f && rng_.uniform() < eff_[SC_P_CHANCE]) triggerSlice(pulseIndex, pulses, spd);
+// A trigger fires each time the tape head crosses into a new slice, so the rhythm follows
+// the tape speed and the slice count.
+void Track::checkSliceTrigger(float spd) {
+    const int N = std::max(1, (int)eff_[SC_P_SLICES]);
+    const int64_t idx = loopCount_ * N + (int64_t)std::floor(tapePhase_ * N);
+    if (idx != lastTrigger_) {
+        lastTrigger_ = idx;
+        if (transport_ > 0.05f && rng_.uniform() < eff_[SC_P_CHANCE]) triggerSlice(N, spd);
     }
 }
 
-void Track::triggerSlice(int64_t k, int pulses, float spd) {
-    const int N = std::max(1, (int)eff_[SC_P_SLICES]);
+void Track::triggerSlice(int N, float spd) {
     const int order = (int)base_[SC_P_ORDER];
-    const int64_t km = ((k % N) + N) % N;
+
+    // The slice sequence follows the tape head: find the slice the head is in and how far into
+    // it it is (non-zero after the slice count changes mid-slice). Fwd then plays exactly what
+    // the tape plays; the other orders remap which slice is heard at the same offset.
+    const double sliceLen = winLen_ / N;
+    const double rel = tapePhase_ * winLen_;
+    const int headSlice = std::clamp((int)std::floor(rel / sliceLen), 0, N - 1);
+    const double offset = rel - headSlice * sliceLen;
+    const int64_t k = loopCount_ * N + headSlice;
+    const int64_t km = headSlice;
     int s = 0;
     switch (order) {
     case 0: s = (int)km; break;
@@ -352,22 +362,16 @@ void Track::triggerSlice(int64_t k, int pulses, float spd) {
     }
     s = (s + (int)(eff_[SC_P_SHIFT] * (float)N)) % N;
 
-    // Start where the tape head would be reading: the head has already moved `elapsed`
-    // samples past the pulse boundary, and the sample sounding this frame is one step behind.
-    const double sliceLen = winLen_ / N;
-    const double sliceStart = winStart_ + s * sliceLen;
-    const double pulsePhase = tapePhase_ * pulses;
-    const double frac = pulsePhase - std::floor(pulsePhase);
-    const double elapsed = std::min((spd >= 0 ? frac : 1.0 - frac) * (winLen_ / pulses), sliceLen);
-    const double step = std::fabs((double)spd);
-    const double start = spd >= 0 ? sliceStart + elapsed - step : sliceStart + sliceLen - elapsed + step;
-    const double aspd = std::max(0.05, step);
-    const double pulseFrames = winLen_ / pulses / aspd;
+    // Start at the head's offset within the chosen slice; the sample sounding this frame is
+    // one step behind the head.
+    const double start = winStart_ + s * sliceLen + offset - (double)spd;
+    const double aspd = std::max(0.05, std::fabs((double)spd));
+    const double sliceFrames = sliceLen / aspd;
     // Full gate holds the slice until the next trigger, so contiguous slices (Fwd order at
     // defaults) play back exactly like loop mode.
     const float gate = eff_[SC_P_GATE];
     const int gateFrames = gate >= 0.999f ? INT_MAX
-                                          : (int)std::clamp((double)gate * pulseFrames, 64.0, 10.0 * sr_);
+                                          : (int)std::clamp((double)gate * sliceFrames, 64.0, 10.0 * sr_);
 
     // Hand over with a linear crossfade the same length as the new voice's attack: when the
     // two voices read contiguous audio the sum stays at unity (no bump at slice boundaries).
@@ -528,7 +532,7 @@ void Track::process(const float *inL, const float *inR, const float *rsL, const 
             pos_ = scrubGoal_;
             scrubMid_ = scrubVel_ = 0;
             gliding_ = false;
-            lastPulse_ = INT64_MIN;
+            lastTrigger_ = INT64_MIN;
             if (mode != SC_MODE_LOOP) scrubGain_ = 0; // the tape wasn't audible: don't pop it in
             chopTape_ = mode == SC_MODE_CHOP;
             for (auto &v : voices_) v.releasing = true; // Chop: hand over to the tape
@@ -581,7 +585,7 @@ void Track::process(const float *inL, const float *inR, const float *rsL, const 
             }
 
             if (mode == SC_MODE_CHOP) {
-                if (!scrubbing_) checkPulse(spd);
+                if (!scrubbing_) checkSliceTrigger(spd);
                 renderChop(l, r, spd);
             } else if (mode == SC_MODE_GRAIN) {
                 grainAccum_ += (double)density * grainRun / sr_;

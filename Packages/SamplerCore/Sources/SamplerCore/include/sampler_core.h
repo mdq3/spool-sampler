@@ -58,7 +58,6 @@ typedef enum {
     SC_P_SCRUB,         /* 0/1: enables sc_scrub (UI: waveform SCRUB button, locks the calipers) */
     /* chop */
     SC_P_SLICES,
-    SC_P_PULSES,
     SC_P_ORDER,
     SC_P_GATE,
     SC_P_CHANCE,
@@ -172,7 +171,7 @@ float sc_get_param(const SCEngine *engine, int32_t track, SCParamID param);
  * (0..1 of the whole recording, ignoring the loop window) like a hand on the reel: it jumps there
  * when scrubbing starts, then glides after later positions. It sounds even while the track is
  * stopped. Loop and Chop play the tape under the finger at the speed it moves (silent when held
- * still; Chop pulses pause); Grain spawns its grains around the finger instead of POS. On release
+ * still; Chop slice triggers pause); Grain spawns its grains around the finger instead of POS. On release
  * the tape carries on from where it was left (snapping back into the loop window if it was left
  * outside it). Call it on every touch move with the finger's `velocity` (recording fractions per
  * second, e.g. from the gesture): between calls the core keeps the target moving at that speed,

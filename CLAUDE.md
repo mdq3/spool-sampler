@@ -2,7 +2,7 @@
 
 Spool (working name) is an iOS sampler built around **real-time audio capture, tape-style
 looping, granular synthesis and deep modulation**. There is deliberately **no step sequencer**:
-rhythm comes from chopping loops into slices that are triggered by loop-locked pulses, and from
+rhythm comes from chopping loops into slices that are triggered as the tape head crosses them, and from
 LFOs (synced to the tape loop) that pulse levels, filters, positions, etc. The workflow is
 inspired by the Torso S4: a few tracks, each a fixed chain of "devices" you page through with a
 grid of knobs, with modulation assignable to almost any parameter.
@@ -61,7 +61,7 @@ soft limiter. The master output is also the "resample" record source.
 **Tape head model.** Each track has one tape head (`pos_`) moving at
 `speed × transport (brake) × wobble` inside a circular loop window (`START`, `LENGTH`, both
 fractions of the recording; the window can wrap past the end). Its normalized phase in the window
-(`tapePhase_`) + a loop counter is the time base for everything rhythmic: chop pulses and synced
+(`tapePhase_`) + a loop counter is the time base for everything rhythmic: chop slice triggers and synced
 LFOs are locked to the tape, so slowing the tape slows the rhythm. Jumps are crossfaded.
 
 **Modulation.** 4 LFOs per track (`SC_P_MODn_*`). Destination is an index into the list of

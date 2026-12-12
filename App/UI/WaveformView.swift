@@ -93,7 +93,7 @@ struct WaveformView: View {
                              with: .color(.white.opacity(0.85)))
                 }
 
-                // The tape head runs in every mode and is the clock for chop pulses and synced
+                // The tape head runs in every mode and is the clock for chop slice triggers and synced
                 // LFOs. In Chop and Grain it is drawn faintly underneath what you actually hear.
                 if !recording && st.mode != SC_MODE_LOOP {
                     var p = Path()

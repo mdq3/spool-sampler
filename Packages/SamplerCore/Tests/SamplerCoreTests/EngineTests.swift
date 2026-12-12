@@ -320,7 +320,7 @@ func destIndex(of p: SCParamID) -> Float {
         h.run(seconds: 0.05)
         let ph = h.state().playhead
         #expect(ph >= 0.249 && ph <= 0.501)
-        #expect(rms(h.run(seconds: 0.2).l) > 0.05) // pulses resume
+        #expect(rms(h.run(seconds: 0.2).l) > 0.05) // slice triggers resume
     }
 
     @Test func scrubInGrainSpawnsAtFinger() {
@@ -385,6 +385,23 @@ func destIndex(of p: SCParamID) -> Float {
         let maxDiff = zip(loop[skip...], chop[skip...]).map { abs($0 - $1) }.max() ?? 1
         #expect(maxDiff < 1e-3)
         #expect(rms(chop) > 0.1)
+    }
+
+    /// Fwd order at 1x must sound like the tape whatever the slice count is.
+    @Test(arguments: [1, 3, 4, 5, 16])
+    func chopFwdIgnoresSliceCount(slices: Int) {
+        func render(_ mode: SCPlayMode) -> [Float] {
+            let h = Harness()
+            h.dryOnly()
+            h.set(SC_P_MODE, Float(mode.rawValue))
+            h.set(SC_P_SLICES, Float(slices))
+            h.recordSine(seconds: 1.0)
+            return h.run(seconds: 2.0).l
+        }
+        let loop = render(SC_MODE_LOOP), chop = render(SC_MODE_CHOP)
+        let skip = 240
+        let maxDiff = zip(loop[skip...], chop[skip...]).map { abs($0 - $1) }.max() ?? 1
+        #expect(maxDiff < 1e-3)
     }
 
     @Test func chopTriggersManySlices() {
