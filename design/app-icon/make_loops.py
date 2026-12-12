@@ -11,6 +11,7 @@ import os
 from make_icons import NODE, PALETTES, SIZE, STROKE, Svg
 
 PALETTE = "coral"
+APP_ICON = "loop-reels"  # written to svg/AppIcon.svg (set make_icons.APP_ICON = None)
 K = 1.0  # geometry scale, fitted per concept by main() so every drawing fills the same footprint
 TARGET_W, TARGET_H = 800, 760
 
@@ -91,12 +92,10 @@ def tape(svg, circles, nodes=True, node_r=NODE * 0.75):
 def loop_reels(svg):
     """Two reels with the tape loop pulled down round a capstan below them."""
     A, B, C = ((-205, 110), 165), ((205, 110), 165), ((0, -300), 55)
-    corners = tape(svg, [C, B, A])
+    tape(svg, [C, B, A], nodes=False)
     for c, r in (A, B):
         reel(svg, c, r)
     roller(svg, *C)
-    for q in corners[:1] + corners[3:]:  # skip the top run's tangent points (they sit on the rims)
-        svg.dot(q, NODE * 0.75)
     return svg
 
 
@@ -136,6 +135,17 @@ def loop_pendant(svg):
     return svg
 
 
+def loop_pendant_h(svg, nodes=True):
+    """The pendant on its side: reel on the left, the loop stretched out to a capstan."""
+    A, C = ((-120, 0), 230), ((330, 0), 55)
+    corners = tape(svg, [A, C], nodes=nodes)
+    reel(svg, *A, spokes=3)
+    roller(svg, *C)
+    for q in corners:
+        svg.dot(q, NODE * 0.75)
+    return svg
+
+
 def loop_eight(svg):
     """A figure eight: the tape crosses between two reels, an endless loop."""
     (ca, ra), (cb, rb) = ((-215, 0), 165), ((215, 0), 165)
@@ -157,6 +167,8 @@ CONCEPTS = {
     "loop-track": loop_track,
     "loop-triangle": loop_triangle,
     "loop-pendant": loop_pendant,
+    "loop-pendant-h": loop_pendant_h,
+    "loop-pendant-h-plain": lambda svg: loop_pendant_h(svg, nodes=False),
     "loop-eight": loop_eight,
 }
 
@@ -171,8 +183,12 @@ def main():
         for _ in range(3):  # strokes/nodes don't scale, so converge in a few passes
             b = fn(Svg("#fff", "#000")).bbox
             K *= min(TARGET_W / (b[2] - b[0]), TARGET_H / (b[3] - b[1]))
+        svg = fn(Svg(accent, bg)).render()
         with open(os.path.join(out, f"{name}.svg"), "w") as f:
-            f.write(fn(Svg(accent, bg)).render())
+            f.write(svg)
+        if name == APP_ICON:
+            with open(os.path.join(out, "AppIcon.svg"), "w") as f:
+                f.write(svg)
 
 
 if __name__ == "__main__":

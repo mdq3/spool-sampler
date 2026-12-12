@@ -23,8 +23,9 @@ PALETTES = {
     "orange": ("#FF9433", "#1F1208"),  # the app's track-1 amber
 }
 
-# The chosen app icon: (concept, palette, mirrored left-to-right)
-APP_ICON = ("deck", "coral", True)
+# The chosen app icon: (concept, palette, mirrored left-to-right), or None when the app icon
+# comes from make_loops.py instead
+APP_ICON = None
 
 
 FIT = 1.0  # scale multiplier set per concept by main() so every drawing fills the same footprint
@@ -264,7 +265,7 @@ def main():
         for pal, (accent, bg) in PALETTES.items():
             with open(os.path.join(out, f"{name}-{pal}.svg"), "w") as f:
                 f.write(fn(Svg(accent, bg)).render())
-            if APP_ICON == (name, pal, True) or APP_ICON == (name, pal, False):
+            if APP_ICON and APP_ICON[:2] == (name, pal):
                 with open(os.path.join(out, "AppIcon.svg"), "w") as f:
                     f.write(fn(Svg(accent, bg, mirror=APP_ICON[2])).render())
 

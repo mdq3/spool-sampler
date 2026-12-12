@@ -96,7 +96,7 @@ def sheet():
     im.save(os.path.join(HERE, "overview.png"))
 
 
-LOOPS = ["loop-reels", "loop-pendant", "loop-eight", "loop-track", "loop-triangle"]
+LOOPS = ["loop-pendant", "loop-pendant-h", "loop-pendant-h-plain"]
 
 
 def loop_sheet():
