@@ -12,7 +12,7 @@ enum Theme {
 
     static let tracks: [Color] = [
         Color(red: 1.00, green: 0.58, blue: 0.20), // amber
-        Color(red: 0.30, green: 0.88, blue: 0.72), // mint
+        Color(red: 0.32, green: 0.62, blue: 1.00), // blue
         Color(red: 0.98, green: 0.42, blue: 0.68), // pink
         Color(red: 0.72, green: 0.86, blue: 0.30), // lime
     ]

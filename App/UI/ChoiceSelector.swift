@@ -1,8 +1,10 @@
+import SamplerCore
 import SwiftUI
 
 /// Selector for enumerated (`SC_UNIT_CHOICE`) params, shown in the knob grid in place of a knob.
 /// A few options are laid out as a radio list so they're all visible at once; longer lists
-/// (LFO shape, mod destination) collapse into a dropdown menu. Same footprint as a `Knob`.
+/// (LFO shape, mod destination), and params listed in `dropdownParams`, use a dropdown menu.
+/// Same footprint as a `Knob`.
 struct ChoiceSelector: View {
     let spec: ParamSpec
     let value: Float
@@ -12,6 +14,8 @@ struct ChoiceSelector: View {
     let onChange: (Float) -> Void
 
     private static let radioLimit = 4
+    /// Short lists that still read better as a dropdown.
+    private static let dropdownParams: Set<UInt32> = [SC_P_ORDER.rawValue]
     private static let height: CGFloat = 62
 
     private var options: [Int] { Array(Int(spec.minValue.rounded())...Int(spec.maxValue.rounded())) }
@@ -20,7 +24,7 @@ struct ChoiceSelector: View {
     var body: some View {
         VStack(spacing: 4) {
             Group {
-                if options.count <= Self.radioLimit {
+                if options.count <= Self.radioLimit && !Self.dropdownParams.contains(spec.id.rawValue) {
                     radioList
                 } else {
                     dropdown
