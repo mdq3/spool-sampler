@@ -1,0 +1,96 @@
+# Spool — iOS tape sampler
+
+Spool (working name) is an iOS sampler built around **real-time audio capture, tape-style
+looping, granular synthesis and deep modulation**. There is deliberately **no step sequencer**:
+rhythm comes from chopping loops into slices that are triggered by loop-locked pulses, and from
+LFOs (synced to the tape loop) that pulse levels, filters, positions, etc. The workflow is
+inspired by the Torso S4: a few tracks, each a fixed chain of "devices" you page through with a
+grid of knobs, with modulation assignable to almost any parameter.
+
+See `docs/ROADMAP.md` for the plan and what is done.
+
+## Repository layout
+
+```
+project.yml                      XcodeGen spec (the .xcodeproj is generated, not committed)
+App/                             SwiftUI iOS app (target "Spool")
+  SpoolApp.swift                 entry point
+  Audio/CoreEngine.swift         Swift wrapper over the C API (main thread side)
+  Audio/AudioEngine.swift        AVAudioSession + AVAudioEngine graph (sink node -> core -> source node)
+  Model/AppModel.swift           @Observable UI state; mirrors params, polls telemetry at ~30 Hz
+  Model/ParamSpec.swift          param metadata (read from the core) + display formatting
+  Model/Page.swift               which params appear on each device page
+  UI/                            views: track pads, waveform, transport, knob grid
+Packages/SamplerCore/            Swift package with the C++ DSP core
+  Sources/SamplerCore/include/sampler_core.h   THE public C API (only thing Swift sees)
+  Sources/SamplerCore/*.cpp/.hpp               DSP implementation (C++20)
+  Tests/SamplerCoreTests/        Swift Testing tests that drive the core offline
+docs/ROADMAP.md                  phased plan
+```
+
+## Build & test
+
+```bash
+xcodegen generate                       # regenerate Spool.xcodeproj after adding/removing files
+cd Packages/SamplerCore && swift test   # fast DSP tests on macOS, no simulator needed
+xcodebuild -project Spool.xcodeproj -scheme Spool -destination 'platform=iOS Simulator,name=iPhone 17' build
+```
+
+Always run `swift test` after touching the core, and build the app after touching the C header
+or Swift code. New Swift/C++ files under `App/` or the package are picked up automatically, but
+the Xcode project must be regenerated (`xcodegen generate`) for new files in `App/`.
+
+## Architecture
+
+**Threads.** Main thread (SwiftUI) ↔ C API ↔ audio render thread.
+- Parameters: `std::atomic<float>` per track/global param. UI writes with `sc_set_param`,
+  the audio thread reads them once per 32-frame control block.
+- Commands (record/play/clear/retrigger): lock-free SPSC queue, drained at the start of each render.
+  The main thread is the **only** producer — call `sc_send_command` from the main actor only.
+- Telemetry (status, playhead, peaks, LFO values, effective modulated values, grain positions):
+  atomics written by the audio thread, polled by `AppModel.tick()`.
+- Input: `AVAudioSinkNode` pushes mic frames into a lock-free ring (`sc_process_input`);
+  `AVAudioSourceNode` pulls them during `sc_render`.
+
+**Signal flow per track:** source (Tape | Chop | Grain, all reading the same loop buffer) →
+DJ filter (LP⇄HP + resonance) → drive → level/pan → dry bus + delay send + reverb send.
+Master: dry + ping-pong tape delay + FDN reverb (with shimmer feedback) + freeze + input monitor →
+soft limiter. The master output is also the "resample" record source.
+
+**Tape head model.** Each track has one tape head (`pos_`) moving at
+`speed × transport (brake) × wobble` inside a circular loop window (`START`, `LENGTH`, both
+fractions of the recording; the window can wrap past the end). Its normalized phase in the window
+(`tapePhase_`) + a loop counter is the time base for everything rhythmic: chop pulses and synced
+LFOs are locked to the tape, so slowing the tape slows the rhythm. Jumps are crossfaded.
+
+**Modulation.** 4 LFOs per track (`SC_P_MODn_*`). Destination is an index into the list of
+modulatable params (`sc_mod_dest_param`). Modulation is applied in *normalized* space at control
+rate (every 32 frames); `sc_effective_param` returns the post-modulation value for UI rings.
+
+## Real-time rules (audio thread code in the core)
+
+The code reachable from `sc_render` / `sc_process_input` must never:
+allocate or free memory, lock a mutex, call Objective-C/Swift runtime, log/print, or do file I/O.
+All buffers are preallocated in `prepare()`. Keep per-sample work cheap; put coefficient math in
+the per-block section. In Swift, render blocks are built in `nonisolated static` functions so they
+are never main-actor isolated, and only call C functions with a captured raw handle.
+
+`sc_set_sample_rate` reallocates and must only be called while audio is stopped.
+
+## Adding a parameter (checklist)
+
+1. Add an enum value in `sampler_core.h` (`SC_P_*` for per-track, before `SC_TRACK_PARAM_COUNT`;
+   `SC_G_*` for global, before `SC_PARAM_COUNT`).
+2. Describe it in `Params.cpp` (name, short name, range, default, unit, modulatable, discrete, curve).
+3. Use it in `Track.cpp` / `Engine.cpp` via `eff_[...]` (modulated) or `base_[...]`.
+4. Put it on a page in `App/Model/Page.swift`; formatting comes from its `SCUnit`.
+5. `swift test` (the param-table test checks ranges/defaults).
+
+## Conventions
+
+- Swift 6 language mode, strict concurrency. UI/model types are `@MainActor`.
+- C++20, no exceptions or RTTI needed on the audio path, namespace `sc`.
+- Parameter values are stored in plain units (ms, semitones, 0–1…); knobs work in normalized
+  space via `sc_param_to_norm` / `sc_norm_to_param` (which apply each param's curve).
+- Don't copy Torso branding/names; the S4 is a workflow reference only.
+- Commit messages: imperative, short subject.

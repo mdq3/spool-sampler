@@ -1,0 +1,92 @@
+#pragma once
+
+#include "DSP.hpp"
+#include "Effects.hpp"
+#include "Track.hpp"
+#include "sampler_core.h"
+
+#include <array>
+#include <atomic>
+#include <cstdint>
+
+namespace sc {
+
+/// Lock-free single-producer/single-consumer queue.
+template <typename T, size_t N> class SPSCQueue {
+public:
+    bool push(const T &v) {
+        const size_t h = head_.load(std::memory_order_relaxed);
+        const size_t next = (h + 1) % N;
+        if (next == tail_.load(std::memory_order_acquire)) return false;
+        buf_[h] = v;
+        head_.store(next, std::memory_order_release);
+        return true;
+    }
+    bool pop(T &v) {
+        const size_t t = tail_.load(std::memory_order_relaxed);
+        if (t == head_.load(std::memory_order_acquire)) return false;
+        v = buf_[t];
+        tail_.store((t + 1) % N, std::memory_order_release);
+        return true;
+    }
+
+private:
+    std::array<T, N> buf_{};
+    std::atomic<size_t> head_{0}, tail_{0};
+};
+
+/// Stereo SPSC ring carrying live input from the sink node to the render callback.
+class InputRing {
+public:
+    void write(const float *l, const float *r, int n);
+    void read(float *l, float *r, int n);
+
+private:
+    static constexpr uint64_t kSize = 16384, kMask = kSize - 1;
+    float l_[kSize] = {}, r_[kSize] = {};
+    std::atomic<uint64_t> write_{0}, read_{0};
+};
+
+class Engine {
+public:
+    Engine(double sampleRate, double maxSeconds);
+    void setSampleRate(double sampleRate);
+    double sampleRate() const { return sr_; }
+
+    void pushInput(const float *l, const float *r, int n) { input_.write(l, r, n); }
+    void render(float *outL, float *outR, int frames);
+
+    bool sendCommand(int track, SCCommand cmd) { return commands_.push(Command{track, cmd}); }
+    float setParam(int track, int id, float value);
+    float getParam(int track, int id) const;
+
+    Track &track(int i) { return tracks_[i]; }
+    const Track &track(int i) const { return tracks_[i]; }
+    float masterPeak() const { return masterPeak_.load(std::memory_order_relaxed); }
+
+private:
+    struct Command {
+        int track;
+        SCCommand cmd;
+    };
+    static constexpr int kGlobalCount = SC_PARAM_COUNT - SC_TRACK_PARAM_COUNT;
+
+    void prepare(bool resetParams);
+    void processBlock(const float *inL, const float *inR, float *outL, float *outR, int n);
+    float global(int id) const { return globals_[id - SC_TRACK_PARAM_COUNT].load(std::memory_order_relaxed); }
+
+    double sr_, maxSeconds_;
+    InputRing input_;
+    SPSCQueue<Command, 256> commands_;
+    Track tracks_[SC_NUM_TRACKS];
+    std::atomic<float> globals_[kGlobalCount];
+    PingPongDelay delay_;
+    Reverb reverb_;
+    Freeze freeze_;
+    Ramp masterGain_;
+    float resL_[kBlock] = {}, resR_[kBlock] = {};
+    float peakHold_ = 0;
+    std::atomic<float> masterPeak_{0};
+};
+
+} // namespace sc

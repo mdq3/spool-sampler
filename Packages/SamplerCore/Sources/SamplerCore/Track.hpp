@@ -1,0 +1,125 @@
+#pragma once
+
+#include "DSP.hpp"
+#include "sampler_core.h"
+
+#include <atomic>
+#include <cstdint>
+#include <vector>
+
+namespace sc {
+
+/// Destination buffers a track mixes into (all += ).
+struct BusSet {
+    float *dryL, *dryR;
+    float *delayL, *delayR;
+    float *reverbL, *reverbR;
+};
+
+/// Low-frequency oscillator. Free-running (Hz) or locked to the track's tape loop.
+struct LFO {
+    double phase = 0;
+    float held = 0, from = 0, to = 0;
+    Rng rng;
+
+    float advance(int shape, float rate, bool synced, int frames, float sr, double loopPosition, bool hasLoop);
+};
+
+class Track {
+public:
+    Track() = default;
+    Track(const Track &) = delete;
+    Track &operator=(const Track &) = delete;
+
+    /// Allocates buffers. Not real-time safe.
+    void prepare(float sampleRate, size_t capacityFrames, uint32_t seed, bool resetParams);
+    /// Audio thread.
+    void handleCommand(SCCommand cmd);
+    /// Audio thread. n <= kBlock. inL/inR = live input, rsL/rsR = resample source (master).
+    void process(const float *inL, const float *inR, const float *rsL, const float *rsR, const BusSet &bus, int n);
+
+    const float *dataL() const { return bufL_.data(); }
+    const float *dataR() const { return bufR_.data(); }
+    float sampleRate() const { return sr_; }
+
+    // ---- shared with UI thread ----
+    std::atomic<float> params[SC_TRACK_PARAM_COUNT];
+    std::atomic<float> effectiveOut[SC_TRACK_PARAM_COUNT];
+    std::atomic<int> statusOut{SC_TRACK_EMPTY};
+    std::atomic<int> modeOut{SC_MODE_TAPE};
+    std::atomic<size_t> lengthOut{0};
+    std::atomic<float> playheadOut{0}, loopStartOut{0}, loopLengthOut{1}, peakOut{0};
+    std::atomic<int> sliceOut{0}, numSlicesOut{8};
+    std::atomic<float> modOut[SC_NUM_MODS];
+    std::atomic<int> grainCountOut{0};
+    std::atomic<float> grainPosOut[SC_MAX_GRAINS];
+
+private:
+    struct ChopVoice {
+        bool active = false, releasing = false;
+        double pos = 0;
+        int remaining = 0;
+        float env = 0;
+    };
+    struct Grain {
+        bool active = false;
+        double pos = 0;
+        float ratio = 1, gainL = 1, gainR = 1;
+        int length = 0, age = 0;
+    };
+
+    void clear();
+    void finishRecording();
+    void updateParams(int n);
+    void updateWindow();
+    void advanceHead(float spd);
+    void startTail(double fromPos, float spd);
+    void readTape(float &l, float &r);
+    void writeOverdub(float inL, float inR, float feedback);
+    void checkPulse(float spd);
+    void triggerSlice(int64_t pulseIndex, int pulses, float spd);
+    void renderChop(float &l, float &r, float spd);
+    void spawnGrain();
+    void renderGrains(float &l, float &r, float norm);
+
+    float sr_ = 48000;
+    size_t cap_ = 0;
+    std::vector<float> bufL_, bufR_;
+
+    int status_ = SC_TRACK_EMPTY;
+    bool playing_ = false;
+    size_t len_ = 0, recIdx_ = 0;
+
+    // tape head
+    double pos_ = 0, prevRel_ = 0, tapePhase_ = 0;
+    int64_t loopCount_ = 0;
+    double winStart_ = 0, winLen_ = 1;
+    double tailPos_ = 0;
+    float tailSpd_ = 0;
+    int tailRemaining_ = 0, xfadeLen_ = 192;
+    float transport_ = 0, outGate_ = 0, lastSpd_ = 1;
+    float dubGain_ = 0;
+    int64_t lastWrite_ = -1;
+    double wobT_ = 0;
+    float flutterNoise_ = 0;
+
+    // chop
+    int64_t lastPulse_ = INT64_MIN;
+    ChopVoice voices_[2];
+    int voiceIdx_ = 0;
+
+    // grain
+    Grain grains_[SC_MAX_GRAINS];
+    double grainAccum_ = 0, scanPhase_ = 0;
+
+    LFO lfos_[SC_NUM_MODS];
+    float base_[SC_TRACK_PARAM_COUNT] = {};
+    float eff_[SC_TRACK_PARAM_COUNT] = {};
+
+    SVF lp_[2], hp_[2];
+    Ramp gainL_, gainR_, sendDelay_, sendReverb_;
+    Rng rng_;
+    float peakHold_ = 0;
+};
+
+} // namespace sc

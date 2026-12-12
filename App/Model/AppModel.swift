@@ -1,0 +1,144 @@
+import Foundation
+import Observation
+import SamplerCore
+
+@MainActor
+@Observable
+final class AppModel {
+    static let waveformBins = 320
+
+    @ObservationIgnored let core: CoreEngine
+    @ObservationIgnored let audio: AudioEngine
+    @ObservationIgnored let specs: [ParamSpec]
+
+    var selectedTrack = 0 {
+        didSet { if oldValue != selectedTrack { refreshWaveform(force: true) } }
+    }
+    var page: Page = .tape
+    var modSlot = 0
+
+    private(set) var trackValues: [[Float]]
+    private(set) var globalValues: [Float]
+    private(set) var states: [SCTrackState]
+    private(set) var effective: [Float]
+    private(set) var waveform: [Float] = []
+    private(set) var grains: [Float] = []
+    private(set) var masterPeak: Float = 0
+    private(set) var audioStatus: AudioEngine.Status = .idle
+
+    @ObservationIgnored private var lastLengths = [Float](repeating: -1, count: CoreEngine.trackCount)
+    @ObservationIgnored private var pollTask: Task<Void, Never>?
+
+    init() {
+        let core = CoreEngine()
+        self.core = core
+        audio = AudioEngine(core: core)
+        specs = (0..<CoreEngine.paramCount).map { ParamSpec(SCParamID(rawValue: UInt32($0))) }
+        trackValues = (0..<CoreEngine.trackCount).map { t in
+            (0..<CoreEngine.trackParamCount).map { core.get(SCParamID(rawValue: UInt32($0)), track: t) }
+        }
+        globalValues = (CoreEngine.trackParamCount..<CoreEngine.paramCount).map {
+            core.get(SCParamID(rawValue: UInt32($0)), track: 0)
+        }
+        states = (0..<CoreEngine.trackCount).map { core.state(track: $0) }
+        effective = core.effectiveParams(track: 0)
+    }
+
+    func start() async {
+        audio.onStatusChange = { [weak self] status in self?.audioStatus = status }
+        await audio.start()
+        audioStatus = audio.status
+        startPolling()
+    }
+
+    // MARK: - Params
+
+    func spec(_ p: SCParamID) -> ParamSpec { specs[Int(p.rawValue)] }
+
+    func value(_ p: SCParamID, track: Int? = nil) -> Float {
+        let i = Int(p.rawValue)
+        if i >= CoreEngine.trackParamCount { return globalValues[i - CoreEngine.trackParamCount] }
+        return trackValues[track ?? selectedTrack][i]
+    }
+
+    /// Post-modulation value for the selected track (nil for globals).
+    func effectiveValue(_ p: SCParamID) -> Float? {
+        let i = Int(p.rawValue)
+        return i < effective.count ? effective[i] : nil
+    }
+
+    func set(_ p: SCParamID, _ v: Float, track: Int? = nil) {
+        let t = track ?? selectedTrack
+        let stored = core.set(p, v, track: t)
+        let i = Int(p.rawValue)
+        if i >= CoreEngine.trackParamCount {
+            globalValues[i - CoreEngine.trackParamCount] = stored
+        } else {
+            trackValues[t][i] = stored
+        }
+    }
+
+    func display(_ p: SCParamID, _ v: Float) -> String {
+        let s = spec(p)
+        if s.unit == SC_UNIT_MOD_RATE {
+            let slot = (Int(p.rawValue) - Int(SC_P_MOD1_SHAPE.rawValue)) / Int(SC_MOD_FIELDS)
+            let synced = value(sc_mod_param(Int32(slot), SC_MOD_SYNC)) > 0.5
+            return s.format(v, synced: synced)
+        }
+        return s.format(v)
+    }
+
+    func modDestName(slot: Int) -> String {
+        let p = sc_mod_param(Int32(slot), SC_MOD_DEST)
+        return spec(p).format(value(p))
+    }
+
+    // MARK: - Transport
+
+    var selectedState: SCTrackState { states[selectedTrack] }
+
+    func command(_ c: SCCommand, track: Int? = nil) {
+        core.send(c, track: track ?? selectedTrack)
+    }
+
+    var isFrozen: Bool { value(SC_G_FREEZE) > 0.5 }
+
+    func toggleFreeze() { set(SC_G_FREEZE, isFrozen ? 0 : 1) }
+
+    var mode: SCPlayMode { SCPlayMode(rawValue: UInt32(value(SC_P_MODE))) }
+
+    func setMode(_ m: SCPlayMode) { set(SC_P_MODE, Float(m.rawValue)) }
+
+    var resampling: Bool { value(SC_P_REC_SOURCE) > 0.5 }
+
+    func toggleRecordSource() { set(SC_P_REC_SOURCE, resampling ? 0 : 1) }
+
+    // MARK: - Telemetry polling
+
+    private func startPolling() {
+        guard pollTask == nil else { return }
+        pollTask = Task { [weak self] in
+            while !Task.isCancelled {
+                self?.tick()
+                try? await Task.sleep(for: .milliseconds(33))
+            }
+        }
+    }
+
+    private func tick() {
+        states = (0..<CoreEngine.trackCount).map { core.state(track: $0) }
+        effective = core.effectiveParams(track: selectedTrack)
+        masterPeak = core.masterPeak
+        grains = selectedState.mode == SC_MODE_GRAIN ? core.grainPositions(track: selectedTrack) : []
+        refreshWaveform(force: false)
+    }
+
+    private func refreshWaveform(force: Bool) {
+        let t = selectedTrack
+        let st = core.state(track: t)
+        let writing = st.status == SC_TRACK_RECORDING || st.status == SC_TRACK_OVERDUBBING
+        guard force || writing || st.lengthSeconds != lastLengths[t] else { return }
+        lastLengths[t] = st.lengthSeconds
+        waveform = core.waveform(track: t, bins: Self.waveformBins)
+    }
+}

@@ -1,0 +1,286 @@
+import Foundation
+import SamplerCore
+import Testing
+
+/// Drives the engine offline: alternately pushes input and renders, like the real audio graph.
+final class Harness {
+    let engine: OpaquePointer
+    let sampleRate: Double = 48_000
+    private(set) var frame = 0
+
+    init(maxSeconds: Double = 10) {
+        engine = sc_create(sampleRate, maxSeconds)!
+    }
+
+    deinit { sc_destroy(engine) }
+
+    @discardableResult
+    func run(seconds: Double, input: (Int) -> Float = { _ in 0 }) -> (l: [Float], r: [Float]) {
+        let total = Int(seconds * sampleRate)
+        var outL = [Float](), outR = [Float]()
+        outL.reserveCapacity(total)
+        outR.reserveCapacity(total)
+        var inBuf = [Float](repeating: 0, count: 256)
+        var l = [Float](repeating: 0, count: 256)
+        var r = [Float](repeating: 0, count: 256)
+        var done = 0
+        while done < total {
+            let n = min(256, total - done)
+            for i in 0..<n { inBuf[i] = input(frame + i) }
+            sc_process_input(engine, inBuf, nil, Int32(n))
+            sc_render(engine, &l, &r, Int32(n))
+            outL.append(contentsOf: l[0..<n])
+            outR.append(contentsOf: r[0..<n])
+            done += n
+            frame += n
+        }
+        return (outL, outR)
+    }
+
+    func command(_ c: SCCommand, track: Int32 = 0) { sc_send_command(engine, track, c) }
+
+    @discardableResult
+    func set(_ p: SCParamID, _ v: Float, track: Int32 = 0) -> Float { sc_set_param(engine, track, p, v) }
+
+    func state(_ track: Int32 = 0) -> SCTrackState { sc_track_state(engine, track) }
+
+    /// Dry sound only, so tails don't blur measurements.
+    func dryOnly(track: Int32 = 0) {
+        set(SC_P_SEND_REVERB, 0, track: track)
+        set(SC_P_SEND_DELAY, 0, track: track)
+    }
+
+    func sine(_ freq: Double, _ amp: Float) -> (Int) -> Float {
+        { [sampleRate] i in amp * Float(sin(2 * .pi * freq * Double(i) / sampleRate)) }
+    }
+
+    /// Records `seconds` of a sine into the track and closes the loop.
+    func recordSine(seconds: Double, track: Int32 = 0, amp: Float = 0.5) {
+        command(SC_CMD_RECORD, track: track)
+        run(seconds: seconds, input: sine(440, amp))
+        command(SC_CMD_RECORD, track: track)
+    }
+}
+
+func rms<C: Collection>(_ x: C) -> Float where C.Element == Float {
+    guard !x.isEmpty else { return 0 }
+    return sqrt(x.reduce(0) { $0 + $1 * $1 } / Float(x.count))
+}
+
+func param(_ i: Int) -> SCParamID { SCParamID(rawValue: UInt32(i)) }
+
+func destIndex(of p: SCParamID) -> Float {
+    for i in 1...sc_mod_dest_count() where sc_mod_dest_param(i) == p { return Float(i) }
+    return 0
+}
+
+@Suite struct ParamTableTests {
+    @Test func everyParamIsWellFormed() {
+        for i in 0..<Int(SC_PARAM_COUNT.rawValue) {
+            let info = sc_param_info(param(i))
+            #expect(info.name != nil, "param \(i) has no name")
+            #expect(info.minValue < info.maxValue, "param \(i) range")
+            #expect(info.defaultValue >= info.minValue && info.defaultValue <= info.maxValue, "param \(i) default")
+            #expect((info.isGlobal != 0) == (i >= Int(SC_TRACK_PARAM_COUNT.rawValue)))
+            let n = sc_param_to_norm(param(i), info.defaultValue)
+            let back = sc_norm_to_param(param(i), n)
+            #expect(abs(back - info.defaultValue) < 1e-3 * (info.maxValue - info.minValue) + 1e-5, "param \(i) round trip")
+        }
+    }
+
+    @Test func modDestinationsAreModulatable() {
+        let count = sc_mod_dest_count()
+        #expect(count > 10)
+        for i in 1...count {
+            #expect(sc_param_info(sc_mod_dest_param(i)).isModulatable != 0)
+        }
+        #expect(sc_param_info(sc_mod_param(0, SC_MOD_DEST)).maxValue == Float(count))
+        #expect(String(cString: sc_param_choice_label(sc_mod_param(2, SC_MOD_DEST), 0)) == "None")
+    }
+
+    @Test func modRateDescriptions() {
+        var buf = [CChar](repeating: 0, count: 32)
+        sc_describe_mod_rate(0.5, 1, &buf, 32)
+        #expect(String(cString: buf).hasSuffix("loop"))
+        sc_describe_mod_rate(0.5, 0, &buf, 32)
+        #expect(String(cString: buf).hasSuffix("Hz"))
+    }
+}
+
+@Suite struct LooperTests {
+    @Test func recordThenLoopPlaysBack() {
+        let h = Harness()
+        h.dryOnly()
+        h.recordSine(seconds: 1.0)
+        let out = h.run(seconds: 0.5)
+        let st = h.state()
+        #expect(st.status == SC_TRACK_PLAYING)
+        #expect(abs(st.lengthSeconds - 1.0) < 0.01)
+        #expect(rms(out.l) > 0.05)
+    }
+
+    @Test func clearSilencesTrack() {
+        let h = Harness()
+        h.dryOnly()
+        h.recordSine(seconds: 0.5)
+        h.run(seconds: 0.2)
+        h.command(SC_CMD_CLEAR)
+        let out = h.run(seconds: 0.2)
+        #expect(h.state().status == SC_TRACK_EMPTY)
+        #expect(rms(out.l.suffix(4800)) < 1e-4)
+    }
+
+    @Test func overdubAddsMaterial() {
+        let h = Harness()
+        h.dryOnly()
+        h.set(SC_P_DUB_FEEDBACK, 1.0)
+        h.recordSine(seconds: 0.5, amp: 0.1)
+        let before = rms(h.run(seconds: 0.5).l)
+        h.command(SC_CMD_RECORD) // overdub
+        h.run(seconds: 0.5, input: h.sine(220, 0.3))
+        #expect(h.state().status == SC_TRACK_OVERDUBBING)
+        h.command(SC_CMD_RECORD) // back to play
+        let after = rms(h.run(seconds: 0.5).l)
+        #expect(h.state().status == SC_TRACK_PLAYING)
+        #expect(after > before * 1.8)
+    }
+
+    @Test func stopFadesOutAndPlayResumes() {
+        let h = Harness()
+        h.dryOnly()
+        h.set(SC_P_BRAKE, 0)
+        h.recordSine(seconds: 0.5)
+        h.run(seconds: 0.1)
+        h.command(SC_CMD_PLAY)
+        let stopped = h.run(seconds: 0.1)
+        #expect(h.state().status == SC_TRACK_STOPPED)
+        #expect(rms(stopped.l.suffix(2400)) < 1e-4)
+        h.command(SC_CMD_PLAY)
+        let resumed = h.run(seconds: 0.1)
+        #expect(h.state().status == SC_TRACK_PLAYING)
+        #expect(rms(resumed.l) > 0.05)
+    }
+
+    @Test func reverseSpeedStillPlays() {
+        let h = Harness()
+        h.dryOnly()
+        h.set(SC_P_SPEED, -1)
+        h.set(SC_P_LENGTH, 0.3)
+        h.recordSine(seconds: 1.0)
+        let out = h.run(seconds: 1.0)
+        #expect(rms(out.l) > 0.05)
+        #expect(out.l.allSatisfy { $0.isFinite })
+    }
+
+    @Test func resampleRecordsMasterOutput() {
+        let h = Harness()
+        h.dryOnly()
+        h.dryOnly(track: 1)
+        h.recordSine(seconds: 0.5, track: 0)
+        h.set(SC_P_REC_SOURCE, 1, track: 1)
+        h.command(SC_CMD_RECORD, track: 1)
+        h.run(seconds: 0.5)
+        h.command(SC_CMD_RECORD, track: 1)
+        h.command(SC_CMD_CLEAR, track: 0)
+        let out = h.run(seconds: 0.5)
+        #expect(h.state(1).status == SC_TRACK_PLAYING)
+        #expect(rms(out.l) > 0.02)
+    }
+}
+
+@Suite struct ModeTests {
+    @Test func chopTriggersManySlices() {
+        let h = Harness()
+        h.dryOnly()
+        h.recordSine(seconds: 1.0)
+        h.set(SC_P_MODE, Float(SC_MODE_CHOP.rawValue))
+        h.set(SC_P_ORDER, 2) // random
+        var seen = Set<Int32>()
+        var energy: [Float] = []
+        for _ in 0..<40 {
+            energy += h.run(seconds: 0.05).l
+            seen.insert(h.state().currentSlice)
+        }
+        #expect(seen.count >= 4)
+        #expect(rms(energy) > 0.03)
+    }
+
+    @Test func grainModeSpawnsGrains() {
+        let h = Harness()
+        h.dryOnly()
+        h.recordSine(seconds: 1.0)
+        h.set(SC_P_MODE, Float(SC_MODE_GRAIN.rawValue))
+        h.set(SC_P_GRAIN_DENSITY, 40)
+        let out = h.run(seconds: 0.3)
+        var pos = [Float](repeating: 0, count: Int(SC_MAX_GRAINS))
+        let count = sc_grain_positions(h.engine, 0, &pos, SC_MAX_GRAINS)
+        #expect(count > 0)
+        #expect(rms(out.l) > 0.02)
+    }
+
+    @Test func lfoModulatesDestination() {
+        let h = Harness()
+        h.dryOnly()
+        h.set(sc_mod_param(0, SC_MOD_SHAPE), 4) // square
+        h.set(sc_mod_param(0, SC_MOD_SYNC), 0)
+        h.set(sc_mod_param(0, SC_MOD_RATE), 0.6)
+        h.set(sc_mod_param(0, SC_MOD_DEPTH), -0.8)
+        h.set(sc_mod_param(0, SC_MOD_DEST), destIndex(of: SC_P_LEVEL))
+        h.recordSine(seconds: 0.5)
+        var levels = Set<Float>()
+        for _ in 0..<30 {
+            h.run(seconds: 0.03)
+            levels.insert((sc_effective_param(h.engine, 0, SC_P_LEVEL) * 100).rounded())
+        }
+        #expect(levels.count >= 2)
+    }
+}
+
+@Suite struct EffectTests {
+    @Test func freezeHoldsSoundAfterSourceIsCleared() {
+        let h = Harness()
+        h.dryOnly()
+        h.recordSine(seconds: 0.5)
+        h.run(seconds: 0.6)
+        h.set(SC_G_FREEZE, 1)
+        h.run(seconds: 0.05)
+        h.command(SC_CMD_CLEAR)
+        let frozen = h.run(seconds: 0.5)
+        #expect(rms(frozen.l) > 0.02)
+        h.set(SC_G_FREEZE, 0)
+        let released = h.run(seconds: 0.3)
+        #expect(rms(released.l.suffix(4800)) < 1e-4)
+    }
+
+    @Test func delayAndShimmerReverbProduceTails() {
+        let h = Harness()
+        h.set(SC_P_SEND_DELAY, 1)
+        h.set(SC_P_SEND_REVERB, 1)
+        h.set(SC_G_SHIMMER, 1)
+        h.recordSine(seconds: 0.3)
+        h.run(seconds: 0.5)
+        h.command(SC_CMD_CLEAR)
+        let tail = h.run(seconds: 0.5)
+        #expect(rms(tail.l) > 0.005)
+        #expect(tail.l.allSatisfy { $0.isFinite && abs($0) <= 1.0 })
+    }
+
+    @Test func randomParameterStormStaysBounded() {
+        let h = Harness()
+        for t: Int32 in 0..<4 { h.recordSine(seconds: 0.3 + Double(t) * 0.1, track: t) }
+        var rng = SystemRandomNumberGenerator()
+        for _ in 0..<100 {
+            for t: Int32 in 0..<4 {
+                for _ in 0..<6 {
+                    let p = param(Int.random(in: 0..<Int(SC_PARAM_COUNT.rawValue), using: &rng))
+                    let info = sc_param_info(p)
+                    h.set(p, Float.random(in: info.minValue...info.maxValue, using: &rng), track: t)
+                }
+                if Int.random(in: 0..<20, using: &rng) == 0 { h.command(SC_CMD_RETRIGGER, track: t) }
+            }
+            let out = h.run(seconds: 0.05)
+            #expect(out.l.allSatisfy { $0.isFinite && abs($0) <= 1.0 })
+            #expect(out.r.allSatisfy { $0.isFinite && abs($0) <= 1.0 })
+        }
+    }
+}

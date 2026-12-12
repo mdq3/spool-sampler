@@ -1,0 +1,529 @@
+#include "Track.hpp"
+
+#include "Params.hpp"
+
+#include <algorithm>
+#include <cmath>
+
+namespace sc {
+
+// ---------------------------------------------------------------- LFO
+
+float LFO::advance(int shape, float rate, bool synced, int frames, float sr, double loopPosition, bool hasLoop) {
+    bool wrapped = false;
+    if (synced && hasLoop) {
+        const double ph = fract(loopPosition * (double)modRateCycles(rate));
+        if (std::fabs(ph - phase) > 0.5) wrapped = true; // wrapped forward or backward
+        phase = ph;
+    } else {
+        phase += (double)modRateHz(rate) * frames / sr;
+        if (phase >= 1.0) {
+            phase -= std::floor(phase);
+            wrapped = true;
+        }
+    }
+    if (wrapped) {
+        held = rng.bipolar();
+        from = to;
+        to = rng.bipolar();
+    }
+    const float p = (float)phase;
+    switch (shape) {
+    case 0: return std::sin(kTwoPi * p);
+    case 1: return 1.0f - 4.0f * std::fabs(p - 0.5f);
+    case 2: return 2.0f * p - 1.0f;
+    case 3: return 1.0f - 2.0f * p;
+    case 4: return p < 0.5f ? 1.0f : -1.0f;
+    case 5: return held;
+    case 6: {
+        const float t = 0.5f - 0.5f * std::cos(kPi * p);
+        return from + (to - from) * t;
+    }
+    case 7: return 2.0f * std::exp(-6.0f * p) - 1.0f;
+    default: return 0.0f;
+    }
+}
+
+// ---------------------------------------------------------------- lifecycle
+
+void Track::prepare(float sampleRate, size_t capacityFrames, uint32_t seed, bool resetParams) {
+    sr_ = sampleRate;
+    cap_ = capacityFrames;
+    bufL_.assign(cap_, 0.0f);
+    bufR_.assign(cap_, 0.0f);
+    rng_ = Rng(seed);
+    for (int m = 0; m < SC_NUM_MODS; ++m) lfos_[m].rng = Rng(seed * 31u + (uint32_t)m * 7919u + 1u);
+    xfadeLen_ = std::max(16, (int)(0.004f * sr_));
+    if (resetParams) {
+        for (int p = 0; p < SC_TRACK_PARAM_COUNT; ++p) params[p].store(paramDef(p).defaultValue);
+    }
+    for (int p = 0; p < SC_TRACK_PARAM_COUNT; ++p) {
+        base_[p] = eff_[p] = params[p].load();
+        effectiveOut[p].store(eff_[p]);
+    }
+    for (auto &f : lp_) f.reset();
+    for (auto &f : hp_) f.reset();
+    gainL_.set(0);
+    gainR_.set(0);
+    sendDelay_.set(0);
+    sendReverb_.set(0);
+    clear();
+}
+
+void Track::clear() {
+    status_ = SC_TRACK_EMPTY;
+    playing_ = false;
+    len_ = recIdx_ = 0;
+    pos_ = prevRel_ = tapePhase_ = 0;
+    loopCount_ = 0;
+    tailRemaining_ = 0;
+    transport_ = outGate_ = 0;
+    dubGain_ = 0;
+    lastWrite_ = -1;
+    lastPulse_ = INT64_MIN;
+    for (auto &v : voices_) v = ChopVoice{};
+    for (auto &g : grains_) g = Grain{};
+    grainAccum_ = scanPhase_ = 0;
+    lengthOut.store(0);
+    statusOut.store(status_);
+}
+
+void Track::finishRecording() {
+    len_ = recIdx_;
+    if (len_ < (size_t)(0.05f * sr_)) { // too short to be a loop
+        clear();
+        return;
+    }
+    // Short fades at the seam to avoid a click at the loop point.
+    const size_t fade = std::min(len_ / 4, (size_t)(0.003f * sr_));
+    for (size_t i = 0; i < fade; ++i) {
+        const float g = (float)i / (float)fade;
+        bufL_[i] *= g;
+        bufR_[i] *= g;
+        bufL_[len_ - 1 - i] *= g;
+        bufR_[len_ - 1 - i] *= g;
+    }
+    pos_ = prevRel_ = tapePhase_ = 0;
+    loopCount_ = 0;
+    status_ = SC_TRACK_PLAYING;
+    playing_ = true;
+    transport_ = 1;
+    lastWrite_ = -1;
+    lastPulse_ = INT64_MIN;
+    updateWindow();
+    lengthOut.store(len_);
+}
+
+void Track::handleCommand(SCCommand cmd) {
+    switch (cmd) {
+    case SC_CMD_RECORD:
+        switch (status_) {
+        case SC_TRACK_EMPTY:
+            status_ = SC_TRACK_RECORDING;
+            recIdx_ = len_ = 0;
+            lengthOut.store(0);
+            break;
+        case SC_TRACK_RECORDING: finishRecording(); break;
+        case SC_TRACK_PLAYING: status_ = SC_TRACK_OVERDUBBING; break;
+        case SC_TRACK_OVERDUBBING: status_ = SC_TRACK_PLAYING; break;
+        case SC_TRACK_STOPPED:
+            status_ = SC_TRACK_OVERDUBBING;
+            playing_ = true;
+            break;
+        }
+        break;
+    case SC_CMD_PLAY:
+        switch (status_) {
+        case SC_TRACK_RECORDING: finishRecording(); break;
+        case SC_TRACK_PLAYING:
+        case SC_TRACK_OVERDUBBING:
+            status_ = SC_TRACK_STOPPED;
+            playing_ = false;
+            break;
+        case SC_TRACK_STOPPED:
+            status_ = SC_TRACK_PLAYING;
+            playing_ = true;
+            break;
+        default: break;
+        }
+        break;
+    case SC_CMD_CLEAR: clear(); break;
+    case SC_CMD_RETRIGGER:
+        if (len_ > 0) {
+            startTail(pos_, lastSpd_);
+            const double rel = lastSpd_ >= 0 ? 0.0 : std::max(0.0, winLen_ - 1.0);
+            pos_ = wrapd(winStart_ + rel, (double)len_);
+            prevRel_ = rel;
+            tapePhase_ = rel / winLen_;
+            lastPulse_ = INT64_MIN;
+            scanPhase_ = 0;
+        }
+        break;
+    }
+    statusOut.store(status_);
+}
+
+// ---------------------------------------------------------------- control rate
+
+void Track::updateWindow() {
+    if (len_ == 0) return;
+    const double len = (double)len_;
+    const double minWin = std::min(len, std::max(64.0, 0.005 * sr_));
+    winLen_ = std::clamp((double)eff_[SC_P_LENGTH] * len, minWin, len);
+    winStart_ = wrapd((double)eff_[SC_P_START] * len, len);
+}
+
+void Track::updateParams(int n) {
+    for (int p = 0; p < SC_TRACK_PARAM_COUNT; ++p) {
+        base_[p] = params[p].load(std::memory_order_relaxed);
+        eff_[p] = base_[p];
+    }
+    const double loopPosition = (double)loopCount_ + tapePhase_;
+    for (int m = 0; m < SC_NUM_MODS; ++m) {
+        const int shape = (int)base_[modParam(m, SC_MOD_SHAPE)];
+        const float rate = base_[modParam(m, SC_MOD_RATE)];
+        const float depth = base_[modParam(m, SC_MOD_DEPTH)];
+        const bool synced = base_[modParam(m, SC_MOD_SYNC)] > 0.5f;
+        const int dest = (int)base_[modParam(m, SC_MOD_DEST)];
+        const float value = lfos_[m].advance(shape, rate, synced, n, sr_, loopPosition, len_ > 0 && playing_);
+        modOut[m].store(value, std::memory_order_relaxed);
+        const int p = modDestParam(dest);
+        if (p >= 0 && depth != 0.0f) eff_[p] = fromNorm(p, toNorm(p, eff_[p]) + depth * value);
+    }
+    // fromNorm already rounds discrete params.
+    for (int p = 0; p < SC_TRACK_PARAM_COUNT; ++p) effectiveOut[p].store(eff_[p], std::memory_order_relaxed);
+    updateWindow();
+}
+
+// ---------------------------------------------------------------- tape head
+
+void Track::startTail(double fromPos, float spd) {
+    tailPos_ = fromPos;
+    tailSpd_ = spd;
+    tailRemaining_ = xfadeLen_;
+}
+
+void Track::advanceHead(float spd) {
+    const double len = (double)len_;
+    double newPos = pos_ + spd;
+    double rel = wrapd(newPos - winStart_, len);
+    if (rel >= winLen_) { // left the loop window: jump to the other edge, crossfaded
+        startTail(newPos, spd);
+        if (spd >= 0) {
+            rel = 0;
+            ++loopCount_;
+        } else {
+            rel = std::max(0.0, winLen_ - 1.0);
+            --loopCount_;
+        }
+        newPos = winStart_ + rel;
+    } else if (spd > 0 && rel < prevRel_ - 0.5 * winLen_) {
+        ++loopCount_; // natural wrap of a full-length window
+    } else if (spd < 0 && rel > prevRel_ + 0.5 * winLen_) {
+        --loopCount_;
+    }
+    prevRel_ = rel;
+    pos_ = wrapd(newPos, len);
+    tapePhase_ = rel / winLen_;
+}
+
+void Track::readTape(float &l, float &r) {
+    l = readHermite(bufL_.data(), len_, pos_);
+    r = readHermite(bufR_.data(), len_, pos_);
+    if (tailRemaining_ > 0) {
+        const float g = (float)tailRemaining_ / (float)xfadeLen_;
+        const float tl = readHermite(bufL_.data(), len_, tailPos_);
+        const float tr = readHermite(bufR_.data(), len_, tailPos_);
+        l = l * (1.0f - g) + tl * g;
+        r = r * (1.0f - g) + tr * g;
+        tailPos_ += tailSpd_;
+        --tailRemaining_;
+    }
+}
+
+void Track::writeOverdub(float inL, float inR, float feedback) {
+    const int64_t L = (int64_t)len_;
+    int64_t idx = (int64_t)pos_;
+    if (idx >= L) idx = L - 1;
+    const float f = 1.0f - dubGain_ * (1.0f - feedback);
+    const float il = inL * dubGain_, ir = inR * dubGain_;
+    auto write = [&](int64_t k) {
+        k = ((k % L) + L) % L;
+        bufL_[(size_t)k] = bufL_[(size_t)k] * f + il;
+        bufR_[(size_t)k] = bufR_[(size_t)k] * f + ir;
+    };
+    if (lastWrite_ < 0) {
+        write(idx);
+    } else if (idx != lastWrite_) {
+        int64_t d = idx - lastWrite_;
+        if (d > L / 2) d -= L;
+        else if (d < -L / 2) d += L;
+        const int64_t ad = d < 0 ? -d : d;
+        if (ad > 0 && ad <= 16) { // fill skipped cells when running faster than 1x
+            const int64_t step = d > 0 ? 1 : -1;
+            for (int64_t k = 1; k <= ad; ++k) write(lastWrite_ + k * step);
+        } else {
+            write(idx);
+        }
+    }
+    lastWrite_ = idx;
+}
+
+// ---------------------------------------------------------------- chop
+
+void Track::checkPulse(float spd) {
+    const int pulses = std::max(1, (int)eff_[SC_P_PULSES]);
+    const int64_t pulseIndex = loopCount_ * pulses + (int64_t)std::floor(tapePhase_ * pulses);
+    if (pulseIndex != lastPulse_) {
+        lastPulse_ = pulseIndex;
+        if (transport_ > 0.05f && rng_.uniform() < eff_[SC_P_CHANCE]) triggerSlice(pulseIndex, pulses, spd);
+    }
+}
+
+void Track::triggerSlice(int64_t k, int pulses, float spd) {
+    const int N = std::max(1, (int)eff_[SC_P_SLICES]);
+    const int order = (int)base_[SC_P_ORDER];
+    const int64_t km = ((k % N) + N) % N;
+    int s = 0;
+    switch (order) {
+    case 0: s = (int)km; break;
+    case 1: s = N - 1 - (int)km; break;
+    case 2: s = (int)(rng_.next() % (uint32_t)N); break;
+    case 3:
+        if (N > 1) {
+            const int64_t P = 2 * N - 2;
+            const int64_t m = ((k % P) + P) % P;
+            s = (int)(m < N ? m : P - m);
+        }
+        break;
+    default: break;
+    }
+    s = (s + (int)(eff_[SC_P_SHIFT] * (float)N)) % N;
+
+    const double sliceLen = winLen_ / N;
+    double start = winStart_ + s * sliceLen;
+    if (spd < 0) start += sliceLen - 1.0;
+    const double aspd = std::max(0.05, (double)std::fabs(spd));
+    const double pulseFrames = winLen_ / pulses / aspd;
+    const int gateFrames = (int)std::clamp((double)eff_[SC_P_GATE] * pulseFrames, 64.0, 10.0 * sr_);
+
+    ChopVoice &old = voices_[voiceIdx_];
+    if (old.active) old.releasing = true;
+    voiceIdx_ ^= 1;
+    ChopVoice &v = voices_[voiceIdx_];
+    v.active = true;
+    v.releasing = false;
+    v.env = 0;
+    v.pos = wrapd(start, (double)len_);
+    v.remaining = gateFrames;
+    sliceOut.store(s, std::memory_order_relaxed);
+}
+
+void Track::renderChop(float &l, float &r, float spd) {
+    const float attackInc = 1.0f / (0.0015f * sr_);
+    const float releaseInc = 1.0f / (0.004f * sr_);
+    const double len = (double)len_;
+    for (auto &v : voices_) {
+        if (!v.active) continue;
+        if (!v.releasing) {
+            v.env = std::min(1.0f, v.env + attackInc);
+            if (--v.remaining <= 0) v.releasing = true;
+        } else {
+            v.env -= releaseInc;
+            if (v.env <= 0) {
+                v.active = false;
+                continue;
+            }
+        }
+        l += readHermite(bufL_.data(), len_, v.pos) * v.env;
+        r += readHermite(bufR_.data(), len_, v.pos) * v.env;
+        v.pos += spd;
+        if (v.pos >= len) v.pos -= len;
+        else if (v.pos < 0) v.pos += len;
+    }
+}
+
+// ---------------------------------------------------------------- grain
+
+void Track::spawnGrain() {
+    Grain *g = nullptr;
+    for (auto &c : grains_)
+        if (!c.active) {
+            g = &c;
+            break;
+        }
+    if (!g) return;
+    const double center = fract((double)eff_[SC_P_GRAIN_POS] + scanPhase_) * winLen_;
+    const double offset = (double)rng_.bipolar() * 0.5 * eff_[SC_P_GRAIN_SPRAY] * winLen_;
+    const double rel = wrapd(center + offset, winLen_);
+    g->active = true;
+    g->pos = wrapd(winStart_ + rel, (double)len_);
+    g->ratio = std::exp2(eff_[SC_P_GRAIN_PITCH] / 12.0f) * (eff_[SC_P_SPEED] < 0 ? -1.0f : 1.0f);
+    g->length = std::max(16, (int)(eff_[SC_P_GRAIN_SIZE] * 0.001f * sr_));
+    g->age = 0;
+    const float pan = rng_.bipolar() * eff_[SC_P_GRAIN_SPREAD];
+    const float angle = (pan + 1.0f) * kPi * 0.25f;
+    g->gainL = std::cos(angle) * 1.41421356f;
+    g->gainR = std::sin(angle) * 1.41421356f;
+}
+
+void Track::renderGrains(float &l, float &r, float norm) {
+    const double len = (double)len_;
+    for (auto &g : grains_) {
+        if (!g.active) continue;
+        const float w = hann((float)g.age / (float)g.length) * norm;
+        l += readHermite(bufL_.data(), len_, g.pos) * w * g.gainL;
+        r += readHermite(bufR_.data(), len_, g.pos) * w * g.gainR;
+        g.pos += g.ratio;
+        if (g.pos >= len) g.pos -= len;
+        else if (g.pos < 0) g.pos += len;
+        if (++g.age >= g.length) g.active = false;
+    }
+}
+
+// ---------------------------------------------------------------- process
+
+void Track::process(const float *inL, const float *inR, const float *rsL, const float *rsR, const BusSet &bus, int n) {
+    updateParams(n);
+    const int mode = (int)base_[SC_P_MODE];
+    const bool resample = base_[SC_P_REC_SOURCE] > 0.5f;
+    const float *srcL = resample ? rsL : inL;
+    const float *srcR = resample ? rsR : inR;
+
+    float sigL[kBlock] = {}, sigR[kBlock] = {};
+
+    if (status_ == SC_TRACK_RECORDING) {
+        for (int i = 0; i < n && recIdx_ < cap_; ++i, ++recIdx_) {
+            bufL_[recIdx_] = srcL[i];
+            bufR_[recIdx_] = srcR[i];
+        }
+        lengthOut.store(recIdx_, std::memory_order_relaxed);
+        if (recIdx_ >= cap_) finishRecording();
+    } else if (len_ > 0) {
+        // Transport (tape start/stop with brake time).
+        const float target = playing_ ? 1.0f : 0.0f;
+        const float brake = base_[SC_P_BRAKE];
+        if (brake < 0.01f) {
+            transport_ = target;
+        } else {
+            const float step = (float)n / (brake * sr_);
+            transport_ = target > transport_ ? std::min(target, transport_ + step) : std::max(target, transport_ - step);
+        }
+
+        // Wow & flutter.
+        float wob = 1.0f;
+        const float wobble = eff_[SC_P_WOBBLE];
+        wobT_ = std::fmod(wobT_ + (double)n / sr_, 1000.0);
+        if (wobble > 0.0f) {
+            const float t = (float)wobT_;
+            const float slow = std::sin(kTwoPi * 0.55f * t) + 0.5f * std::sin(kTwoPi * 0.23f * t + 1.3f);
+            flutterNoise_ += 0.08f * (rng_.bipolar() - flutterNoise_);
+            const float flutter = 0.4f * std::sin(kTwoPi * 6.7f * t) + flutterNoise_;
+            wob = 1.0f + wobble * (0.008f * slow + 0.003f * flutter);
+        }
+        const float spd = eff_[SC_P_SPEED] * transport_ * wob;
+        lastSpd_ = spd;
+
+        const float gateTarget = clampf(transport_ * 4.0f, 0.0f, 1.0f);
+        const float gateStep = 1.0f / (0.005f * sr_);
+        const float dubTarget = status_ == SC_TRACK_OVERDUBBING ? 1.0f : 0.0f;
+        const float dubStep = 1.0f / (0.01f * sr_);
+        const float feedback = base_[SC_P_DUB_FEEDBACK];
+
+        const float density = eff_[SC_P_GRAIN_DENSITY];
+        const float grainNorm = 1.0f / std::sqrt(std::max(1.0f, density * eff_[SC_P_GRAIN_SIZE] * 0.001f));
+        if (mode == SC_MODE_GRAIN)
+            scanPhase_ = fract(scanPhase_ + (double)eff_[SC_P_GRAIN_SCAN] * transport_ * n / winLen_);
+
+        for (int i = 0; i < n; ++i) {
+            float l = 0, r = 0;
+            if (mode == SC_MODE_TAPE) readTape(l, r);
+
+            dubGain_ = dubTarget > dubGain_ ? std::min(dubTarget, dubGain_ + dubStep) : std::max(dubTarget, dubGain_ - dubStep);
+            if (dubGain_ > 0.0f) writeOverdub(srcL[i], srcR[i], feedback);
+            else lastWrite_ = -1;
+
+            advanceHead(spd);
+
+            if (mode == SC_MODE_CHOP) {
+                checkPulse(spd);
+                renderChop(l, r, spd);
+            } else if (mode == SC_MODE_GRAIN) {
+                grainAccum_ += (double)density * transport_ / sr_;
+                while (grainAccum_ >= 1.0) {
+                    grainAccum_ -= 1.0;
+                    spawnGrain();
+                }
+                renderGrains(l, r, grainNorm);
+            }
+
+            outGate_ = gateTarget > outGate_ ? std::min(gateTarget, outGate_ + gateStep) : std::max(gateTarget, outGate_ - gateStep);
+            sigL[i] = l * outGate_;
+            sigR[i] = r * outGate_;
+        }
+        if (!playing_ && transport_ <= 0.0f && status_ != SC_TRACK_STOPPED) status_ = SC_TRACK_STOPPED;
+    }
+
+    // ---- tone: DJ filter → drive → level/pan → buses
+    const float f = eff_[SC_P_FILTER];
+    const float reso = eff_[SC_P_RESONANCE];
+    const float q = 0.707f + reso * reso * 12.0f;
+    const float lpHz = f < 0 ? 20000.0f * std::exp2(9.5f * f) : 20000.0f;
+    const float hpHz = f > 0 ? 20.0f * std::exp2(9.0f * f) : 20.0f;
+    for (int c = 0; c < 2; ++c) {
+        lp_[c].set(lpHz, f < 0 ? q : 0.707f, sr_);
+        hp_[c].set(hpHz, f > 0 ? q : 0.707f, sr_);
+    }
+    const float drive = eff_[SC_P_DRIVE];
+    const float driveGain = 1.0f + drive * drive * 24.0f;
+    const float driveNorm = 1.0f / std::tanh(driveGain);
+    const float level = eff_[SC_P_LEVEL];
+    const float amp = level * level;
+    const float pan = eff_[SC_P_PAN];
+    gainL_.target(amp * std::min(1.0f, 1.0f - pan), n);
+    gainR_.target(amp * std::min(1.0f, 1.0f + pan), n);
+    sendDelay_.target(eff_[SC_P_SEND_DELAY], n);
+    sendReverb_.target(eff_[SC_P_SEND_REVERB], n);
+
+    float blockPeak = 0;
+    for (int i = 0; i < n; ++i) {
+        float x[2] = {sigL[i], sigR[i]};
+        for (int c = 0; c < 2; ++c) {
+            float lpo, hpo, tmp;
+            lp_[c].process(x[c], lpo, tmp);
+            hp_[c].process(lpo, tmp, hpo);
+            x[c] = drive > 0.001f ? std::tanh(hpo * driveGain) * driveNorm : hpo;
+        }
+        const float l = x[0] * gainL_.next();
+        const float r = x[1] * gainR_.next();
+        const float sd = sendDelay_.next(), sv = sendReverb_.next();
+        bus.dryL[i] += l;
+        bus.dryR[i] += r;
+        bus.delayL[i] += l * sd;
+        bus.delayR[i] += r * sd;
+        bus.reverbL[i] += l * sv;
+        bus.reverbR[i] += r * sv;
+        blockPeak = std::max(blockPeak, std::max(std::fabs(l), std::fabs(r)));
+    }
+
+    // ---- telemetry
+    peakHold_ = std::max(blockPeak, peakHold_ * std::exp(-(float)n / (0.3f * sr_)));
+    peakOut.store(peakHold_, std::memory_order_relaxed);
+    statusOut.store(status_, std::memory_order_relaxed);
+    modeOut.store(mode, std::memory_order_relaxed);
+    numSlicesOut.store(std::max(1, (int)eff_[SC_P_SLICES]), std::memory_order_relaxed);
+    if (len_ > 0) {
+        const double len = (double)len_;
+        playheadOut.store((float)(pos_ / len), std::memory_order_relaxed);
+        loopStartOut.store((float)(winStart_ / len), std::memory_order_relaxed);
+        loopLengthOut.store((float)(winLen_ / len), std::memory_order_relaxed);
+    }
+    int gc = 0;
+    if (mode == SC_MODE_GRAIN && len_ > 0) {
+        for (auto &g : grains_)
+            if (g.active) grainPosOut[gc++].store((float)(g.pos / (double)len_), std::memory_order_relaxed);
+    }
+    grainCountOut.store(gc, std::memory_order_relaxed);
+}
+
+} // namespace sc

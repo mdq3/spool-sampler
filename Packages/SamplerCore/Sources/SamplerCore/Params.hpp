@@ -1,0 +1,38 @@
+#pragma once
+
+#include "sampler_core.h"
+
+namespace sc {
+
+struct ParamDef {
+    const char *name;
+    const char *shortName;
+    float minValue;
+    float maxValue;
+    float defaultValue;
+    SCUnit unit;
+    bool global;
+    bool modulatable;
+    bool discrete;
+    float curve; ///< plain = min + (max-min) * norm^curve
+};
+
+const ParamDef &paramDef(int id);
+bool isValidParam(int id);
+
+int modDestCount();
+/// destIndex 1...modDestCount() → param id, otherwise -1.
+int modDestParam(int destIndex);
+
+float clampParam(int id, float value);
+float toNorm(int id, float value);
+float fromNorm(int id, float norm);
+const char *choiceLabel(int id, int index);
+
+float modRateHz(float rate);
+float modRateCycles(float rate); ///< cycles per loop when synced
+void describeModRate(float rate, bool synced, char *out, int maxLen);
+
+inline int modParam(int slot, int field) { return SC_P_MOD1_SHAPE + slot * SC_MOD_FIELDS + field; }
+
+} // namespace sc

@@ -1,0 +1,164 @@
+// C API surface (see include/sampler_core.h).
+
+#include "Engine.hpp"
+#include "Params.hpp"
+#include "sampler_core.h"
+
+#include <algorithm>
+#include <cmath>
+#include <cstring>
+
+struct SCEngine {
+    sc::Engine engine;
+    SCEngine(double sr, double maxSeconds) : engine(sr, maxSeconds) {}
+};
+
+namespace {
+bool validTrack(int32_t t) { return t >= 0 && t < SC_NUM_TRACKS; }
+} // namespace
+
+extern "C" {
+
+SCEngine *sc_create(double sampleRate, double maxSecondsPerTrack) {
+    if (sampleRate <= 0) sampleRate = 48000;
+    if (maxSecondsPerTrack <= 0) maxSecondsPerTrack = 30;
+    return new SCEngine(sampleRate, maxSecondsPerTrack);
+}
+
+void sc_destroy(SCEngine *e) { delete e; }
+
+void sc_set_sample_rate(SCEngine *e, double sampleRate) {
+    if (e && sampleRate > 0) e->engine.setSampleRate(sampleRate);
+}
+
+double sc_sample_rate(const SCEngine *e) { return e ? e->engine.sampleRate() : 0; }
+
+void sc_process_input(SCEngine *e, const float *left, const float *right, int32_t frames) {
+    if (e) e->engine.pushInput(left, right, frames);
+}
+
+void sc_render(SCEngine *e, float *left, float *right, int32_t frames) {
+    if (e) e->engine.render(left, right, frames);
+}
+
+void sc_send_command(SCEngine *e, int32_t track, SCCommand command) {
+    if (e && validTrack(track)) e->engine.sendCommand(track, command);
+}
+
+float sc_set_param(SCEngine *e, int32_t track, SCParamID param, float value) {
+    return e ? e->engine.setParam(track, (int)param, value) : 0;
+}
+
+float sc_get_param(const SCEngine *e, int32_t track, SCParamID param) {
+    return e ? e->engine.getParam(track, (int)param) : 0;
+}
+
+SCParamInfo sc_param_info(SCParamID param) {
+    SCParamInfo info{};
+    if (!sc::isValidParam((int)param)) return info;
+    const sc::ParamDef &d = sc::paramDef((int)param);
+    info.name = d.name;
+    info.shortName = d.shortName;
+    info.minValue = d.minValue;
+    info.maxValue = d.maxValue;
+    info.defaultValue = d.defaultValue;
+    info.unit = d.unit;
+    info.isGlobal = d.global ? 1 : 0;
+    info.isModulatable = d.modulatable ? 1 : 0;
+    info.isDiscrete = d.discrete ? 1 : 0;
+    return info;
+}
+
+float sc_param_to_norm(SCParamID param, float value) {
+    return sc::isValidParam((int)param) ? sc::toNorm((int)param, value) : 0;
+}
+
+float sc_norm_to_param(SCParamID param, float norm) {
+    return sc::isValidParam((int)param) ? sc::fromNorm((int)param, norm) : 0;
+}
+
+const char *sc_param_choice_label(SCParamID param, int32_t index) {
+    return sc::isValidParam((int)param) ? sc::choiceLabel((int)param, index) : nullptr;
+}
+
+SCParamID sc_mod_param(int32_t slot, SCModField field) {
+    slot = std::clamp(slot, 0, SC_NUM_MODS - 1);
+    return (SCParamID)sc::modParam(slot, (int)field);
+}
+
+int32_t sc_mod_dest_count(void) { return sc::modDestCount(); }
+
+SCParamID sc_mod_dest_param(int32_t destIndex) {
+    const int p = sc::modDestParam(destIndex);
+    return (SCParamID)(p < 0 ? SC_P_MODE : p);
+}
+
+void sc_describe_mod_rate(float rate, int32_t synced, char *out, int32_t maxLen) {
+    sc::describeModRate(rate, synced != 0, out, maxLen);
+}
+
+SCTrackState sc_track_state(const SCEngine *e, int32_t track) {
+    SCTrackState s{};
+    if (!e || !validTrack(track)) return s;
+    const sc::Track &t = e->engine.track(track);
+    const auto r = std::memory_order_relaxed;
+    s.status = (SCTrackStatus)t.statusOut.load(r);
+    s.mode = (SCPlayMode)t.modeOut.load(r);
+    s.playhead = t.playheadOut.load(r);
+    s.loopStart = t.loopStartOut.load(r);
+    s.loopLength = t.loopLengthOut.load(r);
+    s.lengthSeconds = (float)((double)t.lengthOut.load(r) / (double)t.sampleRate());
+    s.peak = t.peakOut.load(r);
+    s.currentSlice = t.sliceOut.load(r);
+    s.numSlices = t.numSlicesOut.load(r);
+    for (int m = 0; m < SC_NUM_MODS; ++m) s.modValues[m] = t.modOut[m].load(r);
+    return s;
+}
+
+float sc_effective_param(const SCEngine *e, int32_t track, SCParamID param) {
+    if (!e || !sc::isValidParam((int)param)) return 0;
+    if ((int)param >= SC_TRACK_PARAM_COUNT) return e->engine.getParam(track, (int)param);
+    if (!validTrack(track)) return 0;
+    return e->engine.track(track).effectiveOut[param].load(std::memory_order_relaxed);
+}
+
+void sc_effective_params(const SCEngine *e, int32_t track, float *out, int32_t count) {
+    if (!e || !out || !validTrack(track)) return;
+    const int n = std::min<int>(count, SC_TRACK_PARAM_COUNT);
+    const sc::Track &t = e->engine.track(track);
+    for (int p = 0; p < n; ++p) out[p] = t.effectiveOut[p].load(std::memory_order_relaxed);
+}
+
+int32_t sc_waveform(const SCEngine *e, int32_t track, float *out, int32_t bins) {
+    if (!e || !out || bins <= 0 || !validTrack(track)) return 0;
+    const sc::Track &t = e->engine.track(track);
+    const size_t len = t.lengthOut.load(std::memory_order_acquire);
+    if (len == 0) return 0;
+    const float *L = t.dataL();
+    const float *R = t.dataR();
+    // Note: reads the loop buffer while the audio thread may write it (overdub/record).
+    // Torn values only affect this visual overview.
+    for (int b = 0; b < bins; ++b) {
+        const size_t s0 = (size_t)((double)b / bins * (double)len);
+        size_t s1 = (size_t)((double)(b + 1) / bins * (double)len);
+        if (s1 <= s0) s1 = s0 + 1;
+        if (s1 > len) s1 = len;
+        const size_t stride = std::max<size_t>(1, (s1 - s0) / 64);
+        float peak = 0;
+        for (size_t i = s0; i < s1; i += stride) peak = std::max(peak, std::max(std::fabs(L[i]), std::fabs(R[i])));
+        out[b] = peak;
+    }
+    return bins;
+}
+
+int32_t sc_grain_positions(const SCEngine *e, int32_t track, float *out, int32_t maxCount) {
+    if (!e || !out || !validTrack(track)) return 0;
+    const sc::Track &t = e->engine.track(track);
+    const int n = std::min<int>(maxCount, t.grainCountOut.load(std::memory_order_relaxed));
+    for (int i = 0; i < n; ++i) out[i] = t.grainPosOut[i].load(std::memory_order_relaxed);
+    return n;
+}
+
+float sc_master_peak(const SCEngine *e) { return e ? e->engine.masterPeak() : 0; }
+
+} // extern "C"

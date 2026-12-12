@@ -1,0 +1,190 @@
+#include "Params.hpp"
+
+#include "DSP.hpp"
+
+#include <cmath>
+#include <cstdio>
+
+namespace sc {
+namespace {
+
+constexpr float kSyncCycles[] = {0.25f, 0.5f, 1, 2, 3, 4, 6, 8, 12, 16, 24, 32};
+constexpr int kSyncCount = sizeof(kSyncCycles) / sizeof(kSyncCycles[0]);
+
+struct Table {
+    ParamDef defs[SC_PARAM_COUNT];
+    int dests[SC_TRACK_PARAM_COUNT + 1];
+    int destCount = 0;
+
+    void set(int id, const char *name, const char *shortName, float mn, float mx, float df, SCUnit unit,
+             bool mod = false, bool discrete = false, float curve = 1.0f) {
+        defs[id] = ParamDef{name, shortName, mn, mx, df, unit, id >= SC_TRACK_PARAM_COUNT, mod, discrete, curve};
+    }
+
+    Table() {
+        const bool M = true;   // modulatable
+        const bool D = true;   // discrete
+
+        set(SC_P_MODE, "Mode", "MODE", 0, 2, 0, SC_UNIT_CHOICE, false, D);
+
+        set(SC_P_SPEED, "Speed", "SPEED", -2, 2, 1, SC_UNIT_SPEED, M);
+        set(SC_P_START, "Start", "START", 0, 1, 0, SC_UNIT_PERCENT, M);
+        set(SC_P_LENGTH, "Length", "LENGTH", 0.002f, 1, 1, SC_UNIT_PERCENT, M, false, 2.0f);
+        set(SC_P_DUB_FEEDBACK, "Dub Feedback", "DUB FB", 0, 1, 0.85f, SC_UNIT_PERCENT);
+        set(SC_P_WOBBLE, "Wobble", "WOBBLE", 0, 1, 0, SC_UNIT_PERCENT, M);
+        set(SC_P_BRAKE, "Brake", "BRAKE", 0, 2, 0.25f, SC_UNIT_SECONDS, false, false, 2.0f);
+
+        set(SC_P_SLICES, "Slices", "SLICES", 1, 16, 8, SC_UNIT_INTEGER, M, D);
+        set(SC_P_PULSES, "Pulses", "PULSES", 1, 32, 8, SC_UNIT_INTEGER, M, D);
+        set(SC_P_ORDER, "Order", "ORDER", 0, 3, 0, SC_UNIT_CHOICE, false, D);
+        set(SC_P_GATE, "Gate", "GATE", 0.05f, 1, 0.8f, SC_UNIT_PERCENT, M);
+        set(SC_P_CHANCE, "Chance", "CHANCE", 0, 1, 1, SC_UNIT_PERCENT, M);
+        set(SC_P_SHIFT, "Shift", "SHIFT", 0, 1, 0, SC_UNIT_PERCENT, M);
+
+        set(SC_P_GRAIN_POS, "Position", "POS", 0, 1, 0, SC_UNIT_PERCENT, M);
+        set(SC_P_GRAIN_SIZE, "Grain Size", "SIZE", 10, 1000, 120, SC_UNIT_MS, M, false, 2.5f);
+        set(SC_P_GRAIN_DENSITY, "Density", "DENSITY", 1, 120, 20, SC_UNIT_PER_SECOND, M, false, 2.0f);
+        set(SC_P_GRAIN_SPRAY, "Spray", "SPRAY", 0, 1, 0.05f, SC_UNIT_PERCENT, M);
+        set(SC_P_GRAIN_PITCH, "Pitch", "PITCH", -24, 24, 0, SC_UNIT_SEMITONES, M);
+        set(SC_P_GRAIN_SPREAD, "Spread", "SPREAD", 0, 1, 0.5f, SC_UNIT_PERCENT, M);
+        set(SC_P_GRAIN_SCAN, "Scan", "SCAN", -2, 2, 0, SC_UNIT_SPEED, M);
+
+        set(SC_P_FILTER, "Filter", "FILTER", -1, 1, 0, SC_UNIT_FILTER, M);
+        set(SC_P_RESONANCE, "Resonance", "RESO", 0, 1, 0.2f, SC_UNIT_PERCENT, M);
+        set(SC_P_DRIVE, "Drive", "DRIVE", 0, 1, 0, SC_UNIT_PERCENT, M);
+        set(SC_P_LEVEL, "Level", "LEVEL", 0, 1, 0.8f, SC_UNIT_PERCENT, M);
+        set(SC_P_PAN, "Pan", "PAN", -1, 1, 0, SC_UNIT_PAN, M);
+        set(SC_P_SEND_DELAY, "Delay Send", "DELAY", 0, 1, 0, SC_UNIT_PERCENT, M);
+        set(SC_P_SEND_REVERB, "Reverb Send", "REVERB", 0, 1, 0.2f, SC_UNIT_PERCENT, M);
+        set(SC_P_REC_SOURCE, "Rec Source", "SOURCE", 0, 1, 0, SC_UNIT_CHOICE, false, D);
+
+        static const char *shapeNames[SC_NUM_MODS] = {"LFO 1 Shape", "LFO 2 Shape", "LFO 3 Shape", "LFO 4 Shape"};
+        static const char *rateNames[SC_NUM_MODS] = {"LFO 1 Rate", "LFO 2 Rate", "LFO 3 Rate", "LFO 4 Rate"};
+        static const char *depthNames[SC_NUM_MODS] = {"LFO 1 Depth", "LFO 2 Depth", "LFO 3 Depth", "LFO 4 Depth"};
+        static const char *syncNames[SC_NUM_MODS] = {"LFO 1 Sync", "LFO 2 Sync", "LFO 3 Sync", "LFO 4 Sync"};
+        static const char *destNames[SC_NUM_MODS] = {"LFO 1 Dest", "LFO 2 Dest", "LFO 3 Dest", "LFO 4 Dest"};
+        for (int m = 0; m < SC_NUM_MODS; ++m) {
+            set(modParam(m, SC_MOD_SHAPE), shapeNames[m], "SHAPE", 0, 7, 0, SC_UNIT_CHOICE, false, D);
+            set(modParam(m, SC_MOD_RATE), rateNames[m], "RATE", 0, 1, 0.45f, SC_UNIT_MOD_RATE);
+            set(modParam(m, SC_MOD_DEPTH), depthNames[m], "DEPTH", -1, 1, 0, SC_UNIT_BIPOLAR);
+            set(modParam(m, SC_MOD_SYNC), syncNames[m], "SYNC", 0, 1, 1, SC_UNIT_CHOICE, false, D);
+            set(modParam(m, SC_MOD_DEST), destNames[m], "DEST", 0, 1, 0, SC_UNIT_CHOICE, false, D); // max fixed below
+        }
+
+        set(SC_G_DELAY_TIME, "Delay Time", "TIME", 10, 2000, 375, SC_UNIT_MS, false, false, 2.0f);
+        set(SC_G_DELAY_FEEDBACK, "Delay Feedback", "FDBK", 0, 1, 0.45f, SC_UNIT_PERCENT);
+        set(SC_G_DELAY_TONE, "Delay Tone", "TONE", 0, 1, 0.6f, SC_UNIT_PERCENT);
+        set(SC_G_DELAY_LEVEL, "Delay Level", "DLY LVL", 0, 1, 0.8f, SC_UNIT_PERCENT);
+        set(SC_G_REVERB_DECAY, "Reverb Decay", "DECAY", 0.3f, 20, 3.5f, SC_UNIT_SECONDS, false, false, 2.0f);
+        set(SC_G_REVERB_DAMP, "Damping", "DAMP", 0, 1, 0.4f, SC_UNIT_PERCENT);
+        set(SC_G_SHIMMER, "Shimmer", "SHIMMER", 0, 1, 0, SC_UNIT_PERCENT);
+        set(SC_G_REVERB_LEVEL, "Reverb Level", "VRB LVL", 0, 1, 0.8f, SC_UNIT_PERCENT);
+        set(SC_G_FREEZE, "Freeze", "FREEZE", 0, 1, 0, SC_UNIT_CHOICE, false, D);
+        set(SC_G_FREEZE_LEVEL, "Freeze Level", "FRZ LVL", 0, 1, 0.8f, SC_UNIT_PERCENT);
+        set(SC_G_MONITOR, "Input Monitor", "MONITOR", 0, 1, 0, SC_UNIT_PERCENT);
+        set(SC_G_MASTER, "Master", "MASTER", 0, 1, 0.85f, SC_UNIT_PERCENT);
+
+        dests[0] = -1;
+        for (int p = 0; p < SC_TRACK_PARAM_COUNT; ++p)
+            if (defs[p].modulatable) dests[++destCount] = p;
+        for (int m = 0; m < SC_NUM_MODS; ++m) defs[modParam(m, SC_MOD_DEST)].maxValue = (float)destCount;
+    }
+};
+
+const Table &table() {
+    static const Table t;
+    return t;
+}
+
+} // namespace
+
+bool isValidParam(int id) { return id >= 0 && id < SC_PARAM_COUNT; }
+
+const ParamDef &paramDef(int id) { return table().defs[id]; }
+
+int modDestCount() { return table().destCount; }
+
+int modDestParam(int destIndex) {
+    const auto &t = table();
+    if (destIndex < 1 || destIndex > t.destCount) return -1;
+    return t.dests[destIndex];
+}
+
+float clampParam(int id, float value) {
+    const auto &d = paramDef(id);
+    if (!std::isfinite(value)) value = d.defaultValue;
+    float v = value < d.minValue ? d.minValue : (value > d.maxValue ? d.maxValue : value);
+    if (d.discrete) v = std::round(v);
+    return v;
+}
+
+float toNorm(int id, float value) {
+    const auto &d = paramDef(id);
+    float n = (value - d.minValue) / (d.maxValue - d.minValue);
+    n = n < 0 ? 0 : (n > 1 ? 1 : n);
+    if (d.curve != 1.0f) n = std::pow(n, 1.0f / d.curve);
+    return n;
+}
+
+float fromNorm(int id, float norm) {
+    const auto &d = paramDef(id);
+    float n = norm < 0 ? 0 : (norm > 1 ? 1 : norm);
+    if (d.curve != 1.0f) n = std::pow(n, d.curve);
+    float v = d.minValue + n * (d.maxValue - d.minValue);
+    if (d.discrete) v = std::round(v);
+    return v;
+}
+
+const char *choiceLabel(int id, int index) {
+    static const char *modes[] = {"Tape", "Chop", "Grain"};
+    static const char *orders[] = {"Fwd", "Rev", "Rand", "Pend"};
+    static const char *shapes[] = {"Sine", "Tri", "Saw", "Ramp", "Square", "S&H", "Drift", "Pulse"};
+    static const char *syncs[] = {"Free", "Loop"};
+    static const char *sources[] = {"Input", "Resample"};
+    static const char *offOn[] = {"Off", "On"};
+
+    auto pick = [index](const char *const *arr, int count) -> const char * {
+        return (index >= 0 && index < count) ? arr[index] : nullptr;
+    };
+    if (id == SC_P_MODE) return pick(modes, 3);
+    if (id == SC_P_ORDER) return pick(orders, 4);
+    if (id == SC_P_REC_SOURCE) return pick(sources, 2);
+    if (id == SC_G_FREEZE) return pick(offOn, 2);
+    if (id >= SC_P_MOD1_SHAPE && id <= SC_P_MOD4_DEST) {
+        const int field = (id - SC_P_MOD1_SHAPE) % SC_MOD_FIELDS;
+        if (field == SC_MOD_SHAPE) return pick(shapes, 8);
+        if (field == SC_MOD_SYNC) return pick(syncs, 2);
+        if (field == SC_MOD_DEST) {
+            if (index == 0) return "None";
+            const int p = modDestParam(index);
+            return p >= 0 ? paramDef(p).name : nullptr;
+        }
+    }
+    return nullptr;
+}
+
+float modRateHz(float rate) { return 0.05f * std::pow(400.0f, clampf(rate, 0, 1)); }
+
+float modRateCycles(float rate) {
+    int i = (int)std::lround(clampf(rate, 0, 1) * (kSyncCount - 1));
+    return kSyncCycles[i];
+}
+
+void describeModRate(float rate, bool synced, char *out, int maxLen) {
+    if (!out || maxLen <= 0) return;
+    if (synced) {
+        const float c = modRateCycles(rate);
+        if (c >= 1.0f)
+            std::snprintf(out, (size_t)maxLen, "%d/loop", (int)c);
+        else
+            std::snprintf(out, (size_t)maxLen, "1/%d loops", (int)std::lround(1.0f / c));
+    } else {
+        const float hz = modRateHz(rate);
+        if (hz < 1.0f)
+            std::snprintf(out, (size_t)maxLen, "%.2fHz", hz);
+        else
+            std::snprintf(out, (size_t)maxLen, "%.1fHz", hz);
+    }
+}
+
+} // namespace sc

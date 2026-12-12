@@ -1,0 +1,67 @@
+import Foundation
+import SamplerCore
+
+/// Raw engine pointer captured by real-time render blocks.
+struct RealtimeHandle: @unchecked Sendable {
+    let raw: OpaquePointer
+}
+
+/// Main-thread wrapper around the C API of the DSP core.
+@MainActor
+final class CoreEngine {
+    static let trackCount = Int(SC_NUM_TRACKS)
+    static let trackParamCount = Int(SC_TRACK_PARAM_COUNT.rawValue)
+    static let paramCount = Int(SC_PARAM_COUNT.rawValue)
+
+    let handle: OpaquePointer
+    var realtimeHandle: RealtimeHandle { RealtimeHandle(raw: handle) }
+
+    init(sampleRate: Double = 48_000, maxSeconds: Double = 30) {
+        handle = sc_create(sampleRate, maxSeconds)!
+    }
+
+    // The engine lives for the whole app lifetime; it is intentionally never destroyed
+    // while audio might still be rendering.
+
+    var sampleRate: Double { sc_sample_rate(handle) }
+
+    /// Reallocates buffers (clears loops). Only call while audio is stopped.
+    func setSampleRate(_ rate: Double) { sc_set_sample_rate(handle, rate) }
+
+    @discardableResult
+    func set(_ param: SCParamID, _ value: Float, track: Int) -> Float {
+        sc_set_param(handle, Int32(track), param, value)
+    }
+
+    func get(_ param: SCParamID, track: Int) -> Float {
+        sc_get_param(handle, Int32(track), param)
+    }
+
+    func send(_ command: SCCommand, track: Int) {
+        sc_send_command(handle, Int32(track), command)
+    }
+
+    func state(track: Int) -> SCTrackState {
+        sc_track_state(handle, Int32(track))
+    }
+
+    func effectiveParams(track: Int) -> [Float] {
+        var out = [Float](repeating: 0, count: Self.trackParamCount)
+        sc_effective_params(handle, Int32(track), &out, Int32(out.count))
+        return out
+    }
+
+    func waveform(track: Int, bins: Int) -> [Float] {
+        var out = [Float](repeating: 0, count: bins)
+        let n = Int(sc_waveform(handle, Int32(track), &out, Int32(bins)))
+        return n == 0 ? [] : out
+    }
+
+    func grainPositions(track: Int) -> [Float] {
+        var out = [Float](repeating: 0, count: Int(SC_MAX_GRAINS))
+        let n = Int(sc_grain_positions(handle, Int32(track), &out, SC_MAX_GRAINS))
+        return Array(out.prefix(n))
+    }
+
+    var masterPeak: Float { sc_master_peak(handle) }
+}

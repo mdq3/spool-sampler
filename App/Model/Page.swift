@@ -1,0 +1,33 @@
+import SamplerCore
+
+/// Device pages, S4-style: each shows a grid of knobs for the selected track (FX is global).
+enum Page: String, CaseIterable, Identifiable {
+    case tape = "TAPE"
+    case chop = "CHOP"
+    case grain = "GRAIN"
+    case tone = "TONE"
+    case mod = "MOD"
+    case fx = "FX"
+
+    var id: String { rawValue }
+
+    func params(modSlot: Int) -> [SCParamID] {
+        switch self {
+        case .tape:
+            [SC_P_SPEED, SC_P_START, SC_P_LENGTH, SC_P_DUB_FEEDBACK, SC_P_WOBBLE, SC_P_BRAKE]
+        case .chop:
+            [SC_P_SLICES, SC_P_PULSES, SC_P_ORDER, SC_P_GATE, SC_P_CHANCE, SC_P_SHIFT]
+        case .grain:
+            [SC_P_GRAIN_POS, SC_P_GRAIN_SIZE, SC_P_GRAIN_DENSITY, SC_P_GRAIN_SPRAY,
+             SC_P_GRAIN_PITCH, SC_P_GRAIN_SPREAD, SC_P_GRAIN_SCAN]
+        case .tone:
+            [SC_P_FILTER, SC_P_RESONANCE, SC_P_DRIVE, SC_P_LEVEL, SC_P_PAN, SC_P_SEND_DELAY, SC_P_SEND_REVERB]
+        case .mod:
+            [SC_MOD_SHAPE, SC_MOD_RATE, SC_MOD_DEPTH, SC_MOD_SYNC, SC_MOD_DEST].map { sc_mod_param(Int32(modSlot), $0) }
+        case .fx:
+            [SC_G_DELAY_TIME, SC_G_DELAY_FEEDBACK, SC_G_DELAY_TONE, SC_G_DELAY_LEVEL,
+             SC_G_REVERB_DECAY, SC_G_REVERB_DAMP, SC_G_SHIMMER, SC_G_REVERB_LEVEL,
+             SC_G_FREEZE_LEVEL, SC_G_MONITOR, SC_G_MASTER]
+        }
+    }
+}

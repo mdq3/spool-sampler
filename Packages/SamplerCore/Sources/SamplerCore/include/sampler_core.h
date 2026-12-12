@@ -1,0 +1,191 @@
+#ifndef SAMPLER_CORE_H
+#define SAMPLER_CORE_H
+
+/*
+ * Public C API of the Spool DSP core.
+ *
+ * Threading:
+ *  - sc_render / sc_process_input: audio thread only (real-time safe).
+ *  - sc_send_command: single producer (call from the main thread only).
+ *  - sc_set_param / sc_get_param / telemetry getters: any non-audio thread.
+ *  - sc_create / sc_destroy / sc_set_sample_rate: only while audio is stopped.
+ */
+
+#include <stdint.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+#define SC_NUM_TRACKS 4
+#define SC_NUM_MODS 4
+#define SC_MAX_GRAINS 32
+#define SC_MOD_FIELDS 5
+
+typedef struct SCEngine SCEngine;
+
+typedef enum {
+    SC_TRACK_EMPTY = 0,
+    SC_TRACK_RECORDING,
+    SC_TRACK_PLAYING,
+    SC_TRACK_OVERDUBBING,
+    SC_TRACK_STOPPED
+} SCTrackStatus;
+
+typedef enum {
+    SC_MODE_TAPE = 0,
+    SC_MODE_CHOP,
+    SC_MODE_GRAIN
+} SCPlayMode;
+
+typedef enum {
+    SC_CMD_RECORD = 0,  /* empty→record, record→loop, loop→overdub, overdub→loop */
+    SC_CMD_PLAY,        /* toggle play/stop (ends a recording) */
+    SC_CMD_CLEAR,
+    SC_CMD_RETRIGGER    /* jump tape head to loop start */
+} SCCommand;
+
+typedef enum {
+    /* ---- per-track parameters ---- */
+    SC_P_MODE = 0,
+    /* tape */
+    SC_P_SPEED,
+    SC_P_START,
+    SC_P_LENGTH,
+    SC_P_DUB_FEEDBACK,
+    SC_P_WOBBLE,
+    SC_P_BRAKE,
+    /* chop */
+    SC_P_SLICES,
+    SC_P_PULSES,
+    SC_P_ORDER,
+    SC_P_GATE,
+    SC_P_CHANCE,
+    SC_P_SHIFT,
+    /* grain */
+    SC_P_GRAIN_POS,
+    SC_P_GRAIN_SIZE,
+    SC_P_GRAIN_DENSITY,
+    SC_P_GRAIN_SPRAY,
+    SC_P_GRAIN_PITCH,
+    SC_P_GRAIN_SPREAD,
+    SC_P_GRAIN_SCAN,
+    /* tone / output */
+    SC_P_FILTER,
+    SC_P_RESONANCE,
+    SC_P_DRIVE,
+    SC_P_LEVEL,
+    SC_P_PAN,
+    SC_P_SEND_DELAY,
+    SC_P_SEND_REVERB,
+    SC_P_REC_SOURCE,
+    /* modulators: SC_MOD_FIELDS params per slot, see sc_mod_param() */
+    SC_P_MOD1_SHAPE, SC_P_MOD1_RATE, SC_P_MOD1_DEPTH, SC_P_MOD1_SYNC, SC_P_MOD1_DEST,
+    SC_P_MOD2_SHAPE, SC_P_MOD2_RATE, SC_P_MOD2_DEPTH, SC_P_MOD2_SYNC, SC_P_MOD2_DEST,
+    SC_P_MOD3_SHAPE, SC_P_MOD3_RATE, SC_P_MOD3_DEPTH, SC_P_MOD3_SYNC, SC_P_MOD3_DEST,
+    SC_P_MOD4_SHAPE, SC_P_MOD4_RATE, SC_P_MOD4_DEPTH, SC_P_MOD4_SYNC, SC_P_MOD4_DEST,
+    SC_TRACK_PARAM_COUNT,
+
+    /* ---- global parameters (track argument ignored) ---- */
+    SC_G_DELAY_TIME = SC_TRACK_PARAM_COUNT,
+    SC_G_DELAY_FEEDBACK,
+    SC_G_DELAY_TONE,
+    SC_G_DELAY_LEVEL,
+    SC_G_REVERB_DECAY,
+    SC_G_REVERB_DAMP,
+    SC_G_SHIMMER,
+    SC_G_REVERB_LEVEL,
+    SC_G_FREEZE,
+    SC_G_FREEZE_LEVEL,
+    SC_G_MONITOR,
+    SC_G_MASTER,
+    SC_PARAM_COUNT
+} SCParamID;
+
+typedef enum {
+    SC_MOD_SHAPE = 0,
+    SC_MOD_RATE,
+    SC_MOD_DEPTH,
+    SC_MOD_SYNC,
+    SC_MOD_DEST
+} SCModField;
+
+typedef enum {
+    SC_UNIT_PLAIN = 0,
+    SC_UNIT_PERCENT,
+    SC_UNIT_BIPOLAR,
+    SC_UNIT_SPEED,      /* multiplier, e.g. 1.00x */
+    SC_UNIT_SEMITONES,
+    SC_UNIT_MS,
+    SC_UNIT_SECONDS,
+    SC_UNIT_PER_SECOND,
+    SC_UNIT_INTEGER,
+    SC_UNIT_CHOICE,     /* labels via sc_param_choice_label */
+    SC_UNIT_MOD_RATE,   /* text via sc_describe_mod_rate */
+    SC_UNIT_FILTER,     /* -1 LP … 0 off … +1 HP */
+    SC_UNIT_PAN
+} SCUnit;
+
+typedef struct {
+    const char *name;
+    const char *shortName;
+    float minValue;
+    float maxValue;
+    float defaultValue;
+    SCUnit unit;
+    int32_t isGlobal;
+    int32_t isModulatable;
+    int32_t isDiscrete;
+} SCParamInfo;
+
+typedef struct {
+    SCTrackStatus status;
+    SCPlayMode mode;
+    float playhead;       /* 0..1 of recorded length */
+    float loopStart;      /* 0..1 */
+    float loopLength;     /* 0..1, start+length may exceed 1 (window wraps) */
+    float lengthSeconds;  /* recorded length (grows while recording) */
+    float peak;           /* output peak, decaying */
+    int32_t currentSlice;
+    int32_t numSlices;
+    float modValues[SC_NUM_MODS]; /* -1..1 */
+} SCTrackState;
+
+/* lifecycle */
+SCEngine *sc_create(double sampleRate, double maxSecondsPerTrack);
+void sc_destroy(SCEngine *engine);
+void sc_set_sample_rate(SCEngine *engine, double sampleRate); /* clears loops */
+double sc_sample_rate(const SCEngine *engine);
+
+/* audio thread */
+void sc_process_input(SCEngine *engine, const float *left, const float *right /* nullable */, int32_t frames);
+void sc_render(SCEngine *engine, float *left, float *right /* nullable */, int32_t frames);
+
+/* control */
+void sc_send_command(SCEngine *engine, int32_t track, SCCommand command);
+float sc_set_param(SCEngine *engine, int32_t track, SCParamID param, float value); /* returns clamped value */
+float sc_get_param(const SCEngine *engine, int32_t track, SCParamID param);
+
+/* metadata */
+SCParamInfo sc_param_info(SCParamID param);
+float sc_param_to_norm(SCParamID param, float value);
+float sc_norm_to_param(SCParamID param, float norm);
+const char *sc_param_choice_label(SCParamID param, int32_t index); /* NULL if none */
+SCParamID sc_mod_param(int32_t slot, SCModField field);
+int32_t sc_mod_dest_count(void);                 /* destinations are 1...count, 0 = none */
+SCParamID sc_mod_dest_param(int32_t destIndex);  /* SC_P_MODE for 0/invalid */
+void sc_describe_mod_rate(float rate, int32_t synced, char *out, int32_t maxLen);
+
+/* telemetry */
+SCTrackState sc_track_state(const SCEngine *engine, int32_t track);
+float sc_effective_param(const SCEngine *engine, int32_t track, SCParamID param);
+void sc_effective_params(const SCEngine *engine, int32_t track, float *out, int32_t count);
+int32_t sc_waveform(const SCEngine *engine, int32_t track, float *out, int32_t bins);
+int32_t sc_grain_positions(const SCEngine *engine, int32_t track, float *out, int32_t maxCount);
+float sc_master_peak(const SCEngine *engine);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif /* SAMPLER_CORE_H */

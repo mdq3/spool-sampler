@@ -1,0 +1,78 @@
+import Foundation
+import SamplerCore
+
+/// Parameter metadata, read once from the core.
+struct ParamSpec: Identifiable, Sendable {
+    let id: SCParamID
+    let name: String
+    let shortName: String
+    let minValue: Float
+    let maxValue: Float
+    let defaultValue: Float
+    let unit: SCUnit
+    let isGlobal: Bool
+    let isModulatable: Bool
+    let isDiscrete: Bool
+
+    init(_ id: SCParamID) {
+        let info = sc_param_info(id)
+        self.id = id
+        name = info.name.map { String(cString: $0) } ?? "?"
+        shortName = info.shortName.map { String(cString: $0) } ?? "?"
+        minValue = info.minValue
+        maxValue = info.maxValue
+        defaultValue = info.defaultValue
+        unit = info.unit
+        isGlobal = info.isGlobal != 0
+        isModulatable = info.isModulatable != 0
+        isDiscrete = info.isDiscrete != 0
+    }
+
+    var index: Int { Int(id.rawValue) }
+    var isBipolar: Bool { minValue < 0 && maxValue > 0 }
+
+    func toNorm(_ v: Float) -> Float { sc_param_to_norm(id, v) }
+    func fromNorm(_ n: Float) -> Float { sc_norm_to_param(id, n) }
+
+    func choiceLabel(_ index: Int) -> String? {
+        sc_param_choice_label(id, Int32(index)).map { String(cString: $0) }
+    }
+
+    /// Human readable value. `synced` is only used for LFO rate params.
+    func format(_ v: Float, synced: Bool = false) -> String {
+        switch unit {
+        case SC_UNIT_PERCENT:
+            return "\(Int((v * 100).rounded()))%"
+        case SC_UNIT_BIPOLAR:
+            return String(format: "%+.0f%%", v * 100)
+        case SC_UNIT_SPEED:
+            return String(format: "%.2fx", v)
+        case SC_UNIT_SEMITONES:
+            return String(format: "%+.1fst", v)
+        case SC_UNIT_MS:
+            return v >= 1000 ? String(format: "%.2fs", v / 1000) : "\(Int(v.rounded()))ms"
+        case SC_UNIT_SECONDS:
+            return String(format: "%.2fs", v)
+        case SC_UNIT_PER_SECOND:
+            return String(format: "%.0f/s", v)
+        case SC_UNIT_INTEGER:
+            return "\(Int(v.rounded()))"
+        case SC_UNIT_CHOICE:
+            return choiceLabel(Int(v.rounded())) ?? "\(Int(v))"
+        case SC_UNIT_MOD_RATE:
+            var buf = [CChar](repeating: 0, count: 32)
+            return buf.withUnsafeMutableBufferPointer { ptr in
+                sc_describe_mod_rate(v, synced ? 1 : 0, ptr.baseAddress, Int32(ptr.count))
+                return String(cString: ptr.baseAddress!)
+            }
+        case SC_UNIT_FILTER:
+            if abs(v) < 0.01 { return "OPEN" }
+            return v < 0 ? "LP \(Int((-v * 100).rounded()))" : "HP \(Int((v * 100).rounded()))"
+        case SC_UNIT_PAN:
+            if abs(v) < 0.01 { return "C" }
+            return v < 0 ? "L\(Int((-v * 100).rounded()))" : "R\(Int((v * 100).rounded()))"
+        default:
+            return String(format: "%.2f", v)
+        }
+    }
+}

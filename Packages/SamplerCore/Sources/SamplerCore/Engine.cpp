@@ -1,0 +1,147 @@
+#include "Engine.hpp"
+
+#include "Params.hpp"
+
+#include <algorithm>
+#include <cmath>
+#include <cstring>
+
+namespace sc {
+
+// ---------------------------------------------------------------- input ring
+
+void InputRing::write(const float *l, const float *r, int n) {
+    if (!l || n <= 0) return;
+    const uint64_t w = write_.load(std::memory_order_relaxed);
+    const uint64_t rd = read_.load(std::memory_order_acquire);
+    const uint64_t space = kSize - (w - rd);
+    const uint64_t count = std::min<uint64_t>(space, (uint64_t)n);
+    for (uint64_t i = 0; i < count; ++i) {
+        l_[(w + i) & kMask] = l[i];
+        r_[(w + i) & kMask] = r ? r[i] : l[i];
+    }
+    write_.store(w + count, std::memory_order_release);
+}
+
+void InputRing::read(float *l, float *r, int n) {
+    uint64_t rd = read_.load(std::memory_order_relaxed);
+    const uint64_t w = write_.load(std::memory_order_acquire);
+    uint64_t avail = w - rd;
+    if (avail > (uint64_t)n + 2048) { // drifted behind: drop stale input to keep latency low
+        rd = w - (uint64_t)n;
+        avail = (uint64_t)n;
+    }
+    const int take = (int)std::min<uint64_t>(avail, (uint64_t)n);
+    for (int i = 0; i < take; ++i) {
+        l[i] = l_[(rd + i) & kMask];
+        r[i] = r_[(rd + i) & kMask];
+    }
+    for (int i = take; i < n; ++i) l[i] = r[i] = 0.0f;
+    read_.store(rd + take, std::memory_order_release);
+}
+
+// ---------------------------------------------------------------- engine
+
+Engine::Engine(double sampleRate, double maxSeconds) : sr_(sampleRate), maxSeconds_(maxSeconds) {
+    (void)hannTable(); // build static tables off the audio thread
+    (void)paramDef(0);
+    for (int i = 0; i < kGlobalCount; ++i) globals_[i].store(paramDef(SC_TRACK_PARAM_COUNT + i).defaultValue);
+    prepare(true);
+}
+
+void Engine::setSampleRate(double sampleRate) {
+    sr_ = sampleRate;
+    prepare(false);
+}
+
+void Engine::prepare(bool resetParams) {
+    const float sr = (float)sr_;
+    const size_t cap = (size_t)(maxSeconds_ * sr_);
+    for (int t = 0; t < SC_NUM_TRACKS; ++t) tracks_[t].prepare(sr, cap, 0x1234u + 977u * (uint32_t)t, resetParams);
+    delay_.prepare(sr);
+    reverb_.prepare(sr);
+    freeze_.prepare(sr);
+    masterGain_.set(0);
+    std::memset(resL_, 0, sizeof(resL_));
+    std::memset(resR_, 0, sizeof(resR_));
+}
+
+float Engine::setParam(int track, int id, float value) {
+    if (!isValidParam(id)) return 0;
+    const float v = clampParam(id, value);
+    if (id >= SC_TRACK_PARAM_COUNT) {
+        globals_[id - SC_TRACK_PARAM_COUNT].store(v, std::memory_order_relaxed);
+    } else if (track >= 0 && track < SC_NUM_TRACKS) {
+        tracks_[track].params[id].store(v, std::memory_order_relaxed);
+    }
+    return v;
+}
+
+float Engine::getParam(int track, int id) const {
+    if (!isValidParam(id)) return 0;
+    if (id >= SC_TRACK_PARAM_COUNT) return global(id);
+    if (track < 0 || track >= SC_NUM_TRACKS) return 0;
+    return tracks_[track].params[id].load(std::memory_order_relaxed);
+}
+
+void Engine::render(float *outL, float *outR, int frames) {
+    if (!outL || frames <= 0) return;
+    Command c;
+    while (commands_.pop(c))
+        if (c.track >= 0 && c.track < SC_NUM_TRACKS) tracks_[c.track].handleCommand(c.cmd);
+
+    float inL[kBlock], inR[kBlock], scratchR[kBlock];
+    int done = 0;
+    while (done < frames) {
+        const int n = std::min(kBlock, frames - done);
+        input_.read(inL, inR, n);
+        float *dstR = outR ? outR + done : scratchR;
+        processBlock(inL, inR, outL + done, dstR, n);
+        if (!outR)
+            for (int i = 0; i < n; ++i) outL[done + i] = 0.5f * (outL[done + i] + scratchR[i]);
+        done += n;
+    }
+}
+
+void Engine::processBlock(const float *inL, const float *inR, float *outL, float *outR, int n) {
+    float dryL[kBlock] = {}, dryR[kBlock] = {};
+    float dlyL[kBlock] = {}, dlyR[kBlock] = {};
+    float revL[kBlock] = {}, revR[kBlock] = {};
+    const BusSet bus{dryL, dryR, dlyL, dlyR, revL, revR};
+    for (auto &t : tracks_) t.process(inL, inR, resL_, resR_, bus, n);
+
+    float frzL[kBlock], frzR[kBlock];
+    freeze_.process(dryL, dryR, frzL, frzR, n, global(SC_G_FREEZE) > 0.5f, global(SC_G_FREEZE_LEVEL));
+
+    float dOutL[kBlock], dOutR[kBlock];
+    delay_.process(dlyL, dlyR, dOutL, dOutR, n, global(SC_G_DELAY_TIME), global(SC_G_DELAY_FEEDBACK),
+                   global(SC_G_DELAY_TONE));
+
+    float rOutL[kBlock], rOutR[kBlock];
+    reverb_.process(revL, revR, rOutL, rOutR, n, global(SC_G_REVERB_DECAY), global(SC_G_REVERB_DAMP),
+                    global(SC_G_SHIMMER));
+
+    const float dl = global(SC_G_DELAY_LEVEL), rl = global(SC_G_REVERB_LEVEL);
+    const float mon = global(SC_G_MONITOR);
+    const float monitor = mon * mon;
+    const float master = global(SC_G_MASTER);
+    masterGain_.target(master * master, n);
+
+    float blockPeak = 0;
+    for (int i = 0; i < n; ++i) {
+        const float g = masterGain_.next();
+        float l = (dryL[i] + dOutL[i] * dl + rOutL[i] * rl + frzL[i] + inL[i] * monitor) * g;
+        float r = (dryR[i] + dOutR[i] * dl + rOutR[i] * rl + frzR[i] + inR[i] * monitor) * g;
+        if (!std::isfinite(l)) l = 0;
+        if (!std::isfinite(r)) r = 0;
+        l = softLimit(l);
+        r = softLimit(r);
+        outL[i] = resL_[i] = l;
+        outR[i] = resR_[i] = r;
+        blockPeak = std::max(blockPeak, std::max(std::fabs(l), std::fabs(r)));
+    }
+    peakHold_ = std::max(blockPeak, peakHold_ * std::exp(-(float)n / (0.3f * (float)sr_)));
+    masterPeak_.store(peakHold_, std::memory_order_relaxed);
+}
+
+} // namespace sc

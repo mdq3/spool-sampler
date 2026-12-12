@@ -1,0 +1,66 @@
+# Spool roadmap
+
+## Vision
+
+A pocket tape-loop instrument: capture anything (mic, line in, the app's own output), then
+mangle it with tape varispeed, chopping, granular clouds and lots of loop-locked modulation.
+No sequencer: rhythm emerges from **loops, slices triggered by pulses, and LFOs**.
+
+Design pillars
+1. **Capture is instant.** One button records; the first loop defines its own length.
+2. **Everything is a tape.** Every track has a moving tape head; chop pulses and synced LFOs
+   are locked to it, so speed/brake/wobble bend the rhythm too.
+3. **Modulate anything.** Each track has LFOs that can target almost every parameter.
+4. **Few controls, deep pages.** S4-style: select a track, page through its devices, 4×N knobs.
+
+## Phase 1 — first playable iteration (this commit)
+
+- [x] C++ DSP core in a Swift package with a C API, offline tests (`swift test`)
+- [x] AVAudioEngine host: mic in (sink node) → core → out (source node), low-latency session
+- [x] 4 tracks, 30 s stereo loop buffer each
+- [x] Looper: record → loop → overdub (feedback/decay), play/stop with tape brake, clear, retrigger
+- [x] Record source: input or **resample** the master output
+- [x] Tape mode: varispeed −2…+2 (reverse), loop window start/length (wrapping), wow/flutter
+- [x] Chop mode: N slices, M pulses per loop, order (fwd/rev/random/pendulum), gate, chance, shift
+- [x] Grain mode: position, size, density, spray, pitch, stereo spread, scan
+- [x] Per track: DJ filter + resonance, drive, level, pan, delay & reverb sends
+- [x] 4 LFOs per track: 8 shapes, free (Hz) or loop-synced, depth, any modulatable destination
+- [x] Master FX: ping-pong tape delay, FDN reverb with **shimmer**, **freeze**, input monitor, limiter
+- [x] SwiftUI UI: track pads, live waveform (loop window, playhead, slices, grains), transport,
+      device pages with knobs showing live modulation
+
+## Phase 2 — make it a usable instrument
+
+- [ ] Persist projects: loops to CAF, params to JSON; autosave on background
+- [ ] Import audio from Files; export loops / master recording
+- [ ] Overdub undo (one level, snapshot on overdub start)
+- [ ] Loop-length quantization: lock later loops to multiples/divisions of the first loop
+      (a global "tape clock" so tracks stay in phase)
+- [ ] Waveform gestures: drag loop window, pinch to zoom, tap to set grain position
+- [ ] Better varispeed overdub (interpolated write head) and loop-seam crossfade on record end
+- [ ] Handle sample-rate changes on route change without wiping loops (resample buffers)
+- [ ] Haptics, accessibility labels, landscape/iPad layout
+
+## Phase 3 — deeper modulation & performance
+
+- [ ] More modulators: envelope follower (input or another track), random walk, step-shape "pattern"
+      LFO, per-slice envelopes
+- [ ] Mod-of-mod (LFO → LFO rate/depth), macro knobs, per-mod smoothing/slew
+- [ ] Per-track insert FX (bit/sample-rate crush, tape saturation model, comb/resonator)
+- [ ] Freeze per track; reverb freeze/infinite; freeze → record into a track
+- [ ] Scenes/snapshots of all params with morphing
+- [ ] Slice editing: transient detection, manual slice points
+
+## Phase 4 — integration
+
+- [ ] MIDI: clock in/out, CC learn, note → slice/grain pitch (playable "poly" mode)
+- [ ] Ableton Link
+- [ ] AUv3 version of the engine
+- [ ] Inter-app/AirPlay routing polish, Bluetooth latency compensation
+
+## Known limitations of the first iteration
+
+- Changing the hardware sample rate (e.g. plugging in an interface) clears loops.
+- Overdub at speeds far from 1× writes sample-and-hold style (slight aliasing).
+- No persistence: loops are lost when the app is killed.
+- iPhone UI is portrait-only.
