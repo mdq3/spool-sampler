@@ -8,7 +8,6 @@ enum Theme {
     static let line = Color(white: 0.24)
     static let dim = Color(white: 0.5)
     static let record = Color(red: 1.0, green: 0.27, blue: 0.23)
-    static let freeze = Color(red: 0.45, green: 0.85, blue: 1.0)
     static let global = Color(white: 0.92)
 
     static let tracks: [Color] = [

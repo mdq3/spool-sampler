@@ -31,7 +31,7 @@ enum Page: String, CaseIterable, Identifiable {
         case .source:
             switch mode {
             case SC_MODE_CHOP:
-                [SC_P_SLICES, SC_P_ORDER, SC_P_GATE, SC_P_CHANCE, SC_P_SHIFT]
+                [SC_P_SLICES, SC_P_ORDER, SC_P_GATE, SC_P_CHANCE, SC_P_ATTACK]
             case SC_MODE_GRAIN:
                 [SC_P_GRAIN_POS, SC_P_GRAIN_SIZE, SC_P_GRAIN_DENSITY, SC_P_GRAIN_SPRAY,
                  SC_P_GRAIN_PITCH, SC_P_GRAIN_SPREAD, SC_P_GRAIN_SCAN]
@@ -45,7 +45,7 @@ enum Page: String, CaseIterable, Identifiable {
         case .fx:
             [SC_G_DELAY_TIME, SC_G_DELAY_FEEDBACK, SC_G_DELAY_TONE, SC_G_DELAY_LEVEL,
              SC_G_REVERB_DECAY, SC_G_REVERB_DAMP, SC_G_SHIMMER, SC_G_REVERB_LEVEL,
-             SC_G_FREEZE_LEVEL, SC_G_MONITOR, SC_G_MASTER]
+             SC_G_MONITOR, SC_G_MASTER]
         }
     }
 }

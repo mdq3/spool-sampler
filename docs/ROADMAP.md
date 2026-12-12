@@ -22,11 +22,11 @@ Design pillars
 - [x] Record source: input or **resample** the master output
 - [x] Tape (shared by all modes): varispeed −2…+2 (reverse), loop window set by draggable start/end calipers on the waveform, wow/flutter, brake
 - [x] Loop mode: plays straight from the tape head
-- [x] Chop mode: N slices (each triggered as the tape head reaches it), order (fwd/rev/random/pendulum), gate, chance, shift
+- [x] Chop mode: N slices (each triggered as the tape head reaches it), order (fwd/rev/random/pendulum), gate, chance, attack
 - [x] Grain mode: position, size, density, spray, pitch, stereo spread, scan (pitch and scan follow the tape speed)
 - [x] Per track: DJ filter + resonance, drive, level, pan, delay & reverb sends
 - [x] 4 LFOs per track: 8 shapes, free (Hz) or loop-synced, depth, any modulatable destination
-- [x] Master FX: ping-pong tape delay, FDN reverb with **shimmer**, **freeze**, input monitor, limiter
+- [x] Master FX: ping-pong tape delay, FDN reverb with **shimmer**, input monitor, limiter
 - [x] SwiftUI UI: track pads, live waveform (loop window, playhead, slices, grains), transport,
       device pages with knobs showing live modulation (TAPE → LOOP/CHOP/GRAIN → TONE → MOD → FX)
 
@@ -49,7 +49,6 @@ Design pillars
       LFO, per-slice envelopes
 - [ ] Mod-of-mod (LFO → LFO rate/depth), macro knobs, per-mod smoothing/slew
 - [ ] Per-track insert FX (bit/sample-rate crush, tape saturation model, comb/resonator)
-- [ ] Freeze per track; reverb freeze/infinite; freeze → record into a track
 - [ ] Scenes/snapshots of all params with morphing
 - [ ] Slice editing: transient detection, manual slice points
 

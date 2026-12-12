@@ -169,11 +169,6 @@ struct WaveformView: View {
         }
         .overlay(alignment: .topTrailing) {
             HStack(spacing: 8) {
-                if model.isFrozen {
-                    Text("FREEZE")
-                        .font(Theme.mono(9, weight: .bold))
-                        .foregroundStyle(Theme.freeze)
-                }
                 if !st.isEmpty && st.status != SC_TRACK_RECORDING {
                     Button { model.toggleScrubMode() } label: {
                         Label("SCRUB", systemImage: "hand.draw")

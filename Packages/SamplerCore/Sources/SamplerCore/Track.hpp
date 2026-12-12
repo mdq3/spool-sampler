@@ -64,7 +64,8 @@ private:
         bool active = false, releasing = false;
         double pos = 0;
         int remaining = 0;
-        float env = 0;
+        float env = 0;        // attack ramp / release (linear, so crossfades sum to unity)
+        float attackInc = 0;
         float releaseInc = 0;
     };
     struct Grain {
@@ -128,7 +129,8 @@ private:
 
     // chop
     int64_t lastTrigger_ = INT64_MIN;
-    ChopVoice voices_[2];
+    static constexpr int kChopVoices = 4; // headroom for overlapping releases of very short slices
+    ChopVoice voices_[kChopVoices];
     int voiceIdx_ = 0;
 
     // grain

@@ -67,25 +67,4 @@ private:
     float shimmerSignal_ = 0, shimmerLp_ = 0;
 };
 
-/// Captures the recent dry mix; when engaged loops it as an endless granular hold.
-class Freeze {
-public:
-    void prepare(float sr);
-    void process(const float *inL, const float *inR, float *outL, float *outR, int n, bool on, float level);
-
-private:
-    struct Voice {
-        size_t start = 0;
-        size_t age = 0;
-    };
-    void respawn(Voice &v);
-    std::vector<float> l_, r_;
-    size_t cap_ = 0, w_ = 0, filled_ = 0, span_ = 0, grainLen_ = 0;
-    bool frozen_ = false;
-    float fade_ = 0, sr_ = 48000;
-    size_t frozenEnd_ = 0;
-    Voice voices_[2];
-    Rng rng_{0xC0FFEEu};
-};
-
 } // namespace sc

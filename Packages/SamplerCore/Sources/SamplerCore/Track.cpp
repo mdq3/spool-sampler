@@ -322,6 +322,7 @@ void Track::writeOverdub(float inL, float inR, float feedback) {
 
 static constexpr float kChopAttack = 0.0015f;  // s
 static constexpr float kChopRelease = 0.004f;  // s, end of gate
+static constexpr double kChopAttackMaxSlices = 1.5; // fade-in length at full ATTACK
 
 // A trigger fires each time the tape head crosses into a new slice, so the rhythm follows
 // the tape speed and the slice count.
@@ -360,7 +361,6 @@ void Track::triggerSlice(int N, float spd) {
         break;
     default: break;
     }
-    s = (s + (int)(eff_[SC_P_SHIFT] * (float)N)) % N;
 
     // Start at the head's offset within the chosen slice; the sample sounding this frame is
     // one step behind the head.
@@ -373,19 +373,41 @@ void Track::triggerSlice(int N, float spd) {
     const int gateFrames = gate >= 0.999f ? INT_MAX
                                           : (int)std::clamp((double)gate * sliceFrames, 64.0, 10.0 * sr_);
 
-    // Hand over with a linear crossfade the same length as the new voice's attack: when the
-    // two voices read contiguous audio the sum stays at unity (no bump at slice boundaries).
-    const float attackInc = 1.0f / (kChopAttack * sr_);
+    // ATTACK: fade-in relative to the slice (follows the tape speed via sliceFrames), never
+    // shorter than the click-free minimum. Full ATTACK spans 1.5 slices, so slices swell in
+    // without ever quite peaking.
+    const float attackFrames = std::max(kChopAttack * sr_, (float)(eff_[SC_P_ATTACK] * kChopAttackMaxSlices * sliceFrames));
+    const float attackInc = 1.0f / attackFrames;
+
+    // The previous slice hands over with the click-free minimum: at the default ATTACK that is
+    // a linear crossfade matching the new voice's fade-in, so contiguous audio sums to unity
+    // (no bump at slice boundaries). Longer attacks then swell in audibly instead of being
+    // masked by the outgoing slice.
     ChopVoice &old = voices_[voiceIdx_];
     if (old.active && !old.releasing) {
         old.releasing = true;
-        old.releaseInc = old.env * attackInc;
+        old.releaseInc = old.env / (kChopAttack * sr_);
     }
-    voiceIdx_ ^= 1;
+    // Take a free voice, else steal the quietest.
+    int next = -1;
+    float quietest = 2.0f;
+    for (int i = 1; i <= kChopVoices; ++i) {
+        const int c = (voiceIdx_ + i) % kChopVoices;
+        if (!voices_[c].active) {
+            next = c;
+            break;
+        }
+        if (c != voiceIdx_ && voices_[c].env < quietest) {
+            quietest = voices_[c].env;
+            next = c;
+        }
+    }
+    voiceIdx_ = next;
     ChopVoice &v = voices_[voiceIdx_];
     v.active = true;
     v.releasing = false;
     v.env = 0;
+    v.attackInc = attackInc;
     v.pos = wrapd(start, (double)len_);
     v.remaining = gateFrames;
     v.releaseInc = 1.0f / (kChopRelease * sr_);
@@ -393,12 +415,11 @@ void Track::triggerSlice(int N, float spd) {
 }
 
 void Track::renderChop(float &l, float &r, float spd) {
-    const float attackInc = 1.0f / (kChopAttack * sr_);
     const double len = (double)len_;
     for (auto &v : voices_) {
         if (!v.active) continue;
         if (!v.releasing) {
-            v.env = std::min(1.0f, v.env + attackInc);
+            v.env = std::min(1.0f, v.env + v.attackInc);
             if (--v.remaining <= 0) v.releasing = true;
         } else {
             v.env -= v.releaseInc;

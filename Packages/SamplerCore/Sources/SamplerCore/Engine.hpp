@@ -82,7 +82,6 @@ private:
     std::atomic<float> globals_[kGlobalCount];
     PingPongDelay delay_;
     Reverb reverb_;
-    Freeze freeze_;
     Ramp masterGain_;
     float resL_[kBlock] = {}, resR_[kBlock] = {};
     float peakHold_ = 0;

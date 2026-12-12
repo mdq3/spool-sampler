@@ -39,7 +39,7 @@ struct Table {
         set(SC_P_ORDER, "Order", "ORDER", 0, 3, 0, SC_UNIT_CHOICE, false, D);
         set(SC_P_GATE, "Gate", "GATE", 0.05f, 1, 1, SC_UNIT_PERCENT, M);
         set(SC_P_CHANCE, "Chance", "CHANCE", 0, 1, 1, SC_UNIT_PERCENT, M);
-        set(SC_P_SHIFT, "Shift", "SHIFT", 0, 1, 0, SC_UNIT_PERCENT, M);
+        set(SC_P_ATTACK, "Attack", "ATTACK", 0, 1, 0, SC_UNIT_PERCENT, M, false, 2.0f);
 
         set(SC_P_GRAIN_POS, "Position", "POS", 0, 1, 0, SC_UNIT_PERCENT, M);
         set(SC_P_GRAIN_SIZE, "Grain Size", "SIZE", 10, 1000, 120, SC_UNIT_MS, M, false, 2.5f);
@@ -79,8 +79,6 @@ struct Table {
         set(SC_G_REVERB_DAMP, "Damping", "DAMP", 0, 1, 0.4f, SC_UNIT_PERCENT);
         set(SC_G_SHIMMER, "Shimmer", "SHIMMER", 0, 1, 0, SC_UNIT_PERCENT);
         set(SC_G_REVERB_LEVEL, "Reverb Level", "VRB LVL", 0, 1, 0.8f, SC_UNIT_PERCENT);
-        set(SC_G_FREEZE, "Freeze", "FREEZE", 0, 1, 0, SC_UNIT_CHOICE, false, D);
-        set(SC_G_FREEZE_LEVEL, "Freeze Level", "FRZ LVL", 0, 1, 0.8f, SC_UNIT_PERCENT);
         set(SC_G_MONITOR, "Input Monitor", "MONITOR", 0, 1, 0, SC_UNIT_PERCENT);
         set(SC_G_MASTER, "Master", "MASTER", 0, 1, 0.85f, SC_UNIT_PERCENT);
 
@@ -149,7 +147,7 @@ const char *choiceLabel(int id, int index) {
     if (id == SC_P_MODE) return pick(modes, 3);
     if (id == SC_P_ORDER) return pick(orders, 4);
     if (id == SC_P_REC_SOURCE) return pick(sources, 2);
-    if (id == SC_G_FREEZE || id == SC_P_SCRUB) return pick(offOn, 2);
+    if (id == SC_P_SCRUB) return pick(offOn, 2);
     if (id >= SC_P_MOD1_SHAPE && id <= SC_P_MOD4_DEST) {
         const int field = (id - SC_P_MOD1_SHAPE) % SC_MOD_FIELDS;
         if (field == SC_MOD_SHAPE) return pick(shapes, 8);

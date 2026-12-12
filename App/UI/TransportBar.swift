@@ -1,7 +1,7 @@
 import SamplerCore
 import SwiftUI
 
-/// Record/overdub, play/stop, retrigger, clear (hold), freeze; plus the record-source selector.
+/// Record/overdub, play/stop, retrigger, clear (hold); plus the record-source selector.
 /// (The source mode is chosen from the mode row on the source page.)
 struct TransportBar: View {
     @Environment(AppModel.self) private var model
@@ -25,9 +25,6 @@ struct TransportBar: View {
                     model.command(SC_CMD_RETRIGGER)
                 }
                 .disabled(st.isEmpty)
-                PadButton(title: "FREEZE", systemImage: "snowflake", tint: Theme.freeze, lit: model.isFrozen) {
-                    model.toggleFreeze()
-                }
             }
             HStack(spacing: 8) {
                 Segmented(options: ["IN", "RESAMPLE"], selected: model.resampling ? 1 : 0, accent: Theme.record) { _ in

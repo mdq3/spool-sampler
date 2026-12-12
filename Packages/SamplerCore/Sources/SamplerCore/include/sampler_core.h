@@ -61,7 +61,7 @@ typedef enum {
     SC_P_ORDER,
     SC_P_GATE,
     SC_P_CHANCE,
-    SC_P_SHIFT,
+    SC_P_ATTACK,        /* slice fade-in 0..1 (0 = click-free minimum, 1 = over 1.5 slices) */
     /* grain */
     SC_P_GRAIN_POS,
     SC_P_GRAIN_SIZE,
@@ -95,8 +95,6 @@ typedef enum {
     SC_G_REVERB_DAMP,
     SC_G_SHIMMER,
     SC_G_REVERB_LEVEL,
-    SC_G_FREEZE,
-    SC_G_FREEZE_LEVEL,
     SC_G_MONITOR,
     SC_G_MASTER,
     SC_PARAM_COUNT

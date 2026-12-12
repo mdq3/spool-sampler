@@ -103,10 +103,6 @@ final class AppModel {
         core.send(c, track: track ?? selectedTrack)
     }
 
-    var isFrozen: Bool { value(SC_G_FREEZE) > 0.5 }
-
-    func toggleFreeze() { set(SC_G_FREEZE, isFrozen ? 0 : 1) }
-
     var mode: SCPlayMode { SCPlayMode(rawValue: UInt32(value(SC_P_MODE))) }
 
     func setMode(_ m: SCPlayMode) { set(SC_P_MODE, Float(m.rawValue)) }

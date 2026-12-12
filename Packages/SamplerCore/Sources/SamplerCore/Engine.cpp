@@ -60,7 +60,6 @@ void Engine::prepare(bool resetParams) {
     for (int t = 0; t < SC_NUM_TRACKS; ++t) tracks_[t].prepare(sr, cap, 0x1234u + 977u * (uint32_t)t, resetParams);
     delay_.prepare(sr);
     reverb_.prepare(sr);
-    freeze_.prepare(sr);
     masterGain_.set(0);
     std::memset(resL_, 0, sizeof(resL_));
     std::memset(resR_, 0, sizeof(resR_));
@@ -110,9 +109,6 @@ void Engine::processBlock(const float *inL, const float *inR, float *outL, float
     const BusSet bus{dryL, dryR, dlyL, dlyR, revL, revR};
     for (auto &t : tracks_) t.process(inL, inR, resL_, resR_, bus, n);
 
-    float frzL[kBlock], frzR[kBlock];
-    freeze_.process(dryL, dryR, frzL, frzR, n, global(SC_G_FREEZE) > 0.5f, global(SC_G_FREEZE_LEVEL));
-
     float dOutL[kBlock], dOutR[kBlock];
     delay_.process(dlyL, dlyR, dOutL, dOutR, n, global(SC_G_DELAY_TIME), global(SC_G_DELAY_FEEDBACK),
                    global(SC_G_DELAY_TONE));
@@ -130,8 +126,8 @@ void Engine::processBlock(const float *inL, const float *inR, float *outL, float
     float blockPeak = 0;
     for (int i = 0; i < n; ++i) {
         const float g = masterGain_.next();
-        float l = (dryL[i] + dOutL[i] * dl + rOutL[i] * rl + frzL[i] + inL[i] * monitor) * g;
-        float r = (dryR[i] + dOutR[i] * dl + rOutR[i] * rl + frzR[i] + inR[i] * monitor) * g;
+        float l = (dryL[i] + dOutL[i] * dl + rOutL[i] * rl + inL[i] * monitor) * g;
+        float r = (dryR[i] + dOutR[i] * dl + rOutR[i] * rl + inR[i] * monitor) * g;
         if (!std::isfinite(l)) l = 0;
         if (!std::isfinite(r)) r = 0;
         l = softLimit(l);

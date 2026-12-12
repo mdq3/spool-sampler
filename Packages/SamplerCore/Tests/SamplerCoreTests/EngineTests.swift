@@ -420,6 +420,34 @@ func destIndex(of p: SCParamID) -> Float {
         #expect(rms(energy) > 0.03)
     }
 
+    /// RMS of each of the 8 slices of the second loop pass (1 s loop at 1x, default 8 slices).
+    private func chopSliceEnvelope(attack: Float = 0) -> [[Float]] {
+        let h = Harness()
+        h.dryOnly()
+        h.set(SC_P_MODE, Float(SC_MODE_CHOP.rawValue))
+        h.set(SC_P_ATTACK, attack)
+        h.recordSine(seconds: 1.0)
+        h.run(seconds: 1.0)
+        let out = h.run(seconds: 1.0).l
+        let slice = out.count / 8
+        return (0..<8).map { i in
+            let s = Array(out[(i * slice)..<((i + 1) * slice)])
+            let q = s.count / 4
+            return (0..<4).map { rms(s[($0 * q)..<(($0 + 1) * q)]) }
+        }
+    }
+
+    @Test func chopAttackFadesSlicesIn() {
+        let quarters = chopSliceEnvelope(attack: 1)
+        for q in quarters.dropFirst() {
+            #expect(q[0] < q[1] && q[1] < q[2] && q[2] < q[3])
+        }
+        // Defaults stay flat across the slice.
+        for q in chopSliceEnvelope().dropFirst() {
+            #expect(abs(q[0] - q[3]) < 0.02)
+        }
+    }
+
     @Test func grainModeSpawnsGrains() {
         let h = Harness()
         h.dryOnly()
@@ -494,21 +522,6 @@ func destIndex(of p: SCParamID) -> Float {
 }
 
 @Suite struct EffectTests {
-    @Test func freezeHoldsSoundAfterSourceIsCleared() {
-        let h = Harness()
-        h.dryOnly()
-        h.recordSine(seconds: 0.5)
-        h.run(seconds: 0.6)
-        h.set(SC_G_FREEZE, 1)
-        h.run(seconds: 0.05)
-        h.command(SC_CMD_CLEAR)
-        let frozen = h.run(seconds: 0.5)
-        #expect(rms(frozen.l) > 0.02)
-        h.set(SC_G_FREEZE, 0)
-        let released = h.run(seconds: 0.3)
-        #expect(rms(released.l.suffix(4800)) < 1e-4)
-    }
-
     @Test func delayAndShimmerReverbProduceTails() {
         let h = Harness()
         h.set(SC_P_SEND_DELAY, 1)
