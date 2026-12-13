@@ -11,16 +11,16 @@ struct TransportBar: View {
         let accent = Theme.ui
         HStack(spacing: 8) {
             PadButton(title: recordTitle(st), systemImage: "circle.fill",
-                      tint: Theme.record, lit: st.isWriting) {
+                      tint: Theme.record, lit: st.isWriting, height: 64) {
                 model.command(SC_CMD_RECORD)
             }
             PadButton(title: st.isRunning ? "PAUSE" : "PLAY",
                       systemImage: st.isRunning ? "pause.fill" : "play.fill",
-                      tint: accent, lit: st.isRunning) {
+                      tint: accent, lit: st.isRunning, height: 64) {
                 model.command(SC_CMD_PLAY)
             }
             .disabled(st.isEmpty)
-            PadButton(title: "STOP", systemImage: "stop.fill", tint: accent, lit: false) {
+            PadButton(title: "STOP", systemImage: "stop.fill", tint: accent, lit: false, height: 64) {
                 model.command(SC_CMD_STOP)
             }
             .disabled(st.isEmpty)
@@ -31,8 +31,7 @@ struct TransportBar: View {
 
     private func recordTitle(_ st: SCTrackState) -> String {
         switch st.status {
-        case SC_TRACK_EMPTY: "REC"
-        case SC_TRACK_RECORDING: "LOOP"
+        case SC_TRACK_EMPTY, SC_TRACK_RECORDING: "REC"
         default: "DUB"
         }
     }
@@ -43,6 +42,7 @@ struct PadButton: View {
     let systemImage: String
     let tint: Color
     let lit: Bool
+    var height: CGFloat = 52
     let action: () -> Void
     @Environment(\.isEnabled) private var isEnabled
 
@@ -52,7 +52,7 @@ struct PadButton: View {
                 Image(systemName: systemImage).font(.system(size: 14, weight: .semibold))
                 Text(title).font(Theme.mono(10, weight: .semibold))
             }
-            .frame(maxWidth: .infinity, minHeight: 52)
+            .frame(maxWidth: .infinity, minHeight: height)
             .foregroundStyle(lit ? Color.black : (isEnabled ? tint : Theme.dim.opacity(0.5)))
             .background(lit ? tint : Theme.panel, in: RoundedRectangle(cornerRadius: 10))
         }
@@ -73,7 +73,7 @@ struct ClearButton: View {
         } label: {
             Image(systemName: "trash")
                 .font(.system(size: 14, weight: .semibold))
-                .frame(width: 56, height: 52)
+                .frame(width: 56, height: 64)
                 .foregroundStyle(isEnabled ? Theme.record : Theme.dim.opacity(0.5))
                 .background(Theme.panel, in: RoundedRectangle(cornerRadius: 10))
         }
