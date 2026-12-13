@@ -191,11 +191,11 @@ struct WaveformView: View {
                 if !st.isEmpty && st.status != SC_TRACK_RECORDING {
                     Button { model.toggleScrubMode() } label: {
                         Label("SCRUB", systemImage: "hand.draw")
-                            .font(Theme.mono(9, weight: .bold))
-                            .padding(.horizontal, 7)
-                            .padding(.vertical, 4)
+                            .font(Theme.mono(12, weight: .bold))
+                            .padding(.horizontal, 11)
+                            .padding(.vertical, 7)
                             .foregroundStyle(scrubMode ? Theme.background : Theme.ui)
-                            .background(RoundedRectangle(cornerRadius: 5).fill(scrubMode ? Theme.ui : Theme.panelHi))
+                            .background(RoundedRectangle(cornerRadius: 7).fill(scrubMode ? Theme.ui : Theme.panelHi))
                     }
                     .buttonStyle(.plain)
                 }
