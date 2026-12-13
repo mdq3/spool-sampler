@@ -26,7 +26,8 @@ private struct FXRail: View {
     @GestureState private var pressing = false
 
     private static let blockHeight: CGFloat = 50
-    private static let pitch: CGFloat = blockHeight + 6
+    private static let gap: CGFloat = 10
+    private static let pitch: CGFloat = blockHeight + gap
 
     var body: some View {
         let order = model.fxOrder
@@ -37,10 +38,18 @@ private struct FXRail: View {
                 .fill(Theme.line)
                 .frame(width: 2)
                 .padding(.vertical, 14)
+            // Arrowheads on the line between blocks: the signal runs down, so the order matters.
+            ForEach(0..<max(0, order.count - 1), id: \.self) { i in
+                FlowArrow()
+                    .fill(Theme.line)
+                    .frame(width: 8, height: 5)
+                    .offset(y: CGFloat(i) * Self.pitch + Self.blockHeight + (Self.gap - 5) / 2)
+            }
             ForEach(order) { fx in
                 let lifted = dragging == fx
                 let slot = CGFloat(lifted ? order.firstIndex(of: fx)! : shown.firstIndex(of: fx)!)
                 block(fx)
+                    .shadow(color: .black.opacity(lifted ? 0.18 : 0.07), radius: lifted ? 6 : 1.5, y: lifted ? 3 : 1)
                     .scaleEffect(lifted ? 1.05 : 1)
                     .offset(y: slot * Self.pitch + (lifted ? dragY : 0))
                     .zIndex(lifted ? 1 : 0)
@@ -56,7 +65,7 @@ private struct FXRail: View {
                     .accessibilityAction(named: "Move down") { move(fx, by: 1, in: order) }
             }
         }
-        .frame(height: CGFloat(order.count) * Self.pitch - 6, alignment: .top)
+        .frame(height: CGFloat(order.count) * Self.pitch - Self.gap, alignment: .top)
         .sensoryFeedback(.impact(weight: .medium), trigger: dragging) { _, new in new != nil }
         .sensoryFeedback(.selection, trigger: target)
         .onChange(of: pressing) { _, now in
@@ -68,7 +77,21 @@ private struct FXRail: View {
         let selected = model.fxSlot == fx
         let mix = model.effectiveValue(fx.mixParam) ?? model.value(fx.mixParam)
         let on = model.fxIsOn(fx)
-        return VStack(alignment: .leading, spacing: 7) {
+        return HStack(spacing: 6) {
+            GripDots()
+                .fill(Theme.dim.opacity(selected ? 0.8 : 0.5))
+                .frame(width: 5, height: 12)
+            content(fx, selected: selected, mix: mix, on: on)
+        }
+        .padding(.leading, 6)
+        .padding(.trailing, 10)
+        .frame(maxWidth: .infinity, minHeight: Self.blockHeight, maxHeight: Self.blockHeight)
+        .background(selected ? Theme.selectedControl : Theme.panel, in: RoundedRectangle(cornerRadius: 9))
+        .contentShape(Rectangle())
+    }
+
+    private func content(_ fx: SCInsert, selected: Bool, mix: Float, on: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 7) {
             HStack(spacing: 4) {
                 Text(fx.title)
                     .font(Theme.mono(9, weight: .bold))
@@ -92,10 +115,6 @@ private struct FXRail: View {
             }
             .frame(height: 4)
         }
-        .padding(.horizontal, 10)
-        .frame(maxWidth: .infinity, minHeight: Self.blockHeight, maxHeight: Self.blockHeight)
-        .background(selected ? Theme.selectedControl : Theme.panel, in: RoundedRectangle(cornerRadius: 9))
-        .contentShape(Rectangle())
     }
 
     /// Hold, then drag: the block follows the finger and the others close up around its new slot.
@@ -152,6 +171,34 @@ private struct FXRail: View {
     private func mixText(_ fx: SCInsert) -> String {
         let mix = model.value(fx.mixParam)
         return model.fxIsOn(fx) ? "Mix \(model.display(fx.mixParam, mix))" : "Off"
+    }
+}
+
+/// A 2 × 3 grid of dots: the usual "grab here" mark, saying the block can be held and moved.
+private struct GripDots: Shape {
+    func path(in rect: CGRect) -> Path {
+        var p = Path()
+        let d = min(rect.width / 2, rect.height / 3) * 0.75
+        for col in 0..<2 {
+            for row in 0..<3 {
+                let cx = rect.minX + rect.width * (CGFloat(col) + 0.5) / 2
+                let cy = rect.minY + rect.height * (CGFloat(row) + 0.5) / 3
+                p.addEllipse(in: CGRect(x: cx - d / 2, y: cy - d / 2, width: d, height: d))
+            }
+        }
+        return p
+    }
+}
+
+/// A small downward arrowhead on the signal line.
+private struct FlowArrow: Shape {
+    func path(in rect: CGRect) -> Path {
+        var p = Path()
+        p.move(to: CGPoint(x: rect.minX, y: rect.minY))
+        p.addLine(to: CGPoint(x: rect.maxX, y: rect.minY))
+        p.addLine(to: CGPoint(x: rect.midX, y: rect.maxY))
+        p.closeSubpath()
+        return p
     }
 }
 
