@@ -1169,6 +1169,31 @@ func destIndex(of p: SCParamID) -> Float {
         return zip(wet, dry).map { $0 - $1 }
     }
 
+    /// Mute silences a track; while any track is soloed only soloed tracks are heard.
+    @Test func muteAndSoloGateTrackOutput() {
+        let h = Harness()
+        for t: Int32 in 0..<2 {
+            h.dryOnly(track: t)
+            h.recordSine(seconds: 0.3, track: t)
+        }
+        func level(_ setup: () -> Void) -> Float {
+            setup()
+            _ = h.run(seconds: 0.05) // let the 5 ms fade settle
+            return rms(h.run(seconds: 0.2).l)
+        }
+        func reset() { for t: Int32 in 0..<2 { h.set(SC_P_MUTE, 0, track: t); h.set(SC_P_SOLO, 0, track: t) } }
+        let both = level(reset)
+        let oneMuted = level { reset(); h.set(SC_P_MUTE, 1, track: 0) }
+        let allMuted = level { h.set(SC_P_MUTE, 1, track: 1) }
+        let soloed = level { reset(); h.set(SC_P_SOLO, 1, track: 1) }
+        let soloedButMuted = level { h.set(SC_P_MUTE, 1, track: 1) }
+        #expect(both > 0.05)
+        #expect(oneMuted > 0.01 && oneMuted < 0.9 * both)
+        #expect(allMuted < 1e-5)
+        #expect(abs(soloed - oneMuted) < 0.01 * both) // solo T2 == mute T1 with two tracks
+        #expect(soloedButMuted < 1e-5)
+    }
+
     /// Width 0 keeps the repeats centred (left == right); width 1 ping-pongs, so the first repeat is left only.
     @Test func delayWidthCentresOrPingPongs() {
         func wet(width: Float) -> (l: [Float], r: [Float]) {

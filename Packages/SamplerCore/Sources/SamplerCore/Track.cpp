@@ -127,6 +127,7 @@ void Track::prepare(float sampleRate, size_t capacityFrames, uint32_t seed, bool
     gainR_.set(0);
     sendDelay_.set(0);
     sendReverb_.set(0);
+    muteGain_ = audible ? 1.0f : 0.0f;
     clear();
 }
 
@@ -1109,6 +1110,8 @@ void Track::process(const float *inL, const float *inR, const float *rsL, const 
     gainR_.target(amp * std::min(1.0f, 1.0f + pan), n);
     sendDelay_.target(eff_[SC_P_SEND_DELAY], n);
     sendReverb_.target(eff_[SC_P_SEND_REVERB], n);
+    const float muteTarget = audible ? 1.0f : 0.0f;
+    const float muteStep = 1.0f / (0.005f * sr_);
 
     float blockPeak = 0;
     const uint32_t scopeW = scopeWrite.load(std::memory_order_relaxed);
@@ -1117,8 +1120,10 @@ void Track::process(const float *inL, const float *inR, const float *rsL, const 
         if (drive > 0.001f) {
             for (float &v : x) v = std::tanh(v * driveGain) * driveNorm;
         }
-        const float l = x[0] * gainL_.next();
-        const float r = x[1] * gainR_.next();
+        muteGain_ = muteTarget > muteGain_ ? std::min(muteTarget, muteGain_ + muteStep)
+                                           : std::max(muteTarget, muteGain_ - muteStep);
+        const float l = x[0] * gainL_.next() * muteGain_;
+        const float r = x[1] * gainR_.next() * muteGain_;
         const float sd = sendDelay_.next(), sv = sendReverb_.next();
         bus.dryL[i] += l;
         bus.dryR[i] += r;

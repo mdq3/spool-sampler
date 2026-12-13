@@ -81,6 +81,8 @@ struct Table {
         set(SC_P_DRIVE, "Drive", "DRIVE", 0, 1, 0, SC_UNIT_PERCENT, M);
         set(SC_P_LEVEL, "Level", "LEVEL", 0, 1, 0.8f, SC_UNIT_PERCENT, M);
         set(SC_P_PAN, "Pan", "PAN", -1, 1, 0, SC_UNIT_PAN, M);
+        set(SC_P_MUTE, "Mute", "MUTE", 0, 1, 0, SC_UNIT_CHOICE, false, D);
+        set(SC_P_SOLO, "Solo", "SOLO", 0, 1, 0, SC_UNIT_CHOICE, false, D);
         set(SC_P_SEND_DELAY, "Delay Send", "DELAY", 0, 1, 0, SC_UNIT_PERCENT, M);
         set(SC_P_SEND_REVERB, "Reverb Send", "REVERB", 0, 1, 0.2f, SC_UNIT_PERCENT, M);
         set(SC_P_REC_SOURCE, "Rec Source", "REC SOURCE", 0, 1, 0, SC_UNIT_CHOICE, false, D);
@@ -179,7 +181,8 @@ const char *choiceLabel(int id, int index) {
     if (id == SC_P_ORDER) return pick(orders, 4);
     if (id == SC_P_REC_SOURCE) return pick(sources, 2);
     if (id == SC_P_PITCH_DIRECTION) return pick(directions, 3);
-    if (id == SC_P_SCRUB || id == SC_P_BOUNCE || id == SC_P_HEAD2 || id == SC_G_DELAY_REVERSE)
+    if (id == SC_P_SCRUB || id == SC_P_BOUNCE || id == SC_P_HEAD2 || id == SC_G_DELAY_REVERSE || id == SC_P_MUTE ||
+        id == SC_P_SOLO)
         return pick(offOn, 2);
     if (id >= SC_P_MOD1_SHAPE && id <= SC_P_MOD4_DEST) {
         const int field = (id - SC_P_MOD1_SHAPE) % SC_MOD_FIELDS;

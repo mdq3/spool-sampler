@@ -118,6 +118,8 @@ typedef enum {
     SC_P_DRIVE,
     SC_P_LEVEL,
     SC_P_PAN,
+    SC_P_MUTE,          /* 0/1: silence the track's output (dry and sends) */
+    SC_P_SOLO,          /* 0/1: while any track is soloed, only soloed tracks are heard */
     SC_P_SEND_DELAY,
     SC_P_SEND_REVERB,
     SC_P_REC_SOURCE,

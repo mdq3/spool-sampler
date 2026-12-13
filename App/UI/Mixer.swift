@@ -1,8 +1,8 @@
 import SamplerCore
 import SwiftUI
 
-/// One strip per track on the MIX page: a level fader beside the track's output meter, then
-/// pan and drive below (the reverb/delay sends are on the REVERB / DELAY tab). A fifth strip holds the master
+/// One strip per track on the MIX page: a level fader beside the track's output meter, mute / solo
+/// buttons, then pan and drive below (the reverb/delay sends are on the REVERB / DELAY tab). A fifth strip holds the master
 /// level and, under it, the input monitor.
 struct Mixer: View {
     var body: some View {
@@ -20,7 +20,7 @@ private struct MasterStrip: View {
 
     var body: some View {
         let color = Theme.global
-        VStack(spacing: 8) {
+        VStack(spacing: 14) {
             Text("M")
                 .font(Theme.mono(13, weight: .bold))
                 .foregroundStyle(Theme.dim)
@@ -43,6 +43,7 @@ private struct MasterStrip: View {
                 .foregroundStyle(Theme.dim)
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
+            Color.clear.frame(height: MuteSoloButtons.height) // lines the monitor knob up with pan
             let spec = model.spec(SC_G_MONITOR)
             let value = model.value(SC_G_MONITOR)
             Knob(spec: spec,
@@ -65,7 +66,9 @@ private struct MixerStrip: View {
 
     var body: some View {
         let color = Theme.tracks[track]
-        VStack(spacing: 8) {
+        // Silenced by its own mute or by another track's solo: the fader and meter fade back.
+        let silenced = !model.isAudible(track: track)
+        VStack(spacing: 14) {
             Text("T\(track + 1)")
                 .font(Theme.mono(13, weight: .bold))
                 .foregroundStyle(model.selectedTrack == track ? Theme.ui : Theme.dim)
@@ -82,12 +85,16 @@ private struct MixerStrip: View {
                     .frame(width: 8)
             }
             .frame(height: 120)
+            // Flattened first so the fader cap stays opaque over its fill instead of each layer fading separately.
+            .compositingGroup()
+            .opacity(silenced ? 0.4 : 1)
             .accessibilityElement(children: .contain)
             Text(model.display(SC_P_LEVEL, model.value(SC_P_LEVEL, track: track)))
                 .font(Theme.mono(9))
                 .foregroundStyle(Theme.dim)
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
+            MuteSoloButtons(track: track)
             knob(SC_P_PAN)
             knob(SC_P_DRIVE)
         }
@@ -106,6 +113,38 @@ private struct MixerStrip: View {
                     label: spec.shortName,
                     valueText: model.display(p, value),
                     size: 58) { model.set(p, $0, track: track) }
+    }
+}
+
+/// A track's MUTE and SOLO toggles, side by side: mute lights warm sand, solo the track colour.
+private struct MuteSoloButtons: View {
+    @Environment(AppModel.self) private var model
+    let track: Int
+
+    static let height: CGFloat = 26
+
+    var body: some View {
+        HStack(spacing: 4) {
+            button(SC_P_MUTE, "M", lit: Theme.transportLit, onLit: Theme.onTransportLit)
+            button(SC_P_SOLO, "S", lit: Theme.tracks[track], onLit: Theme.onAccent)
+        }
+        .frame(height: Self.height)
+    }
+
+    private func button(_ p: SCParamID, _ title: String, lit: Color, onLit: Color) -> some View {
+        let on = model.value(p, track: track) > 0.5
+        return Button {
+            model.set(p, on ? 0 : 1, track: track)
+        } label: {
+            Text(title)
+                .font(Theme.mono(11, weight: .bold))
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .foregroundStyle(on ? onLit : Theme.dim)
+                .background(on ? lit : Theme.panel, in: RoundedRectangle(cornerRadius: 5))
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Track \(track + 1) \(model.spec(p).name)")
+        .accessibilityAddTraits(on ? .isSelected : [])
     }
 }
 

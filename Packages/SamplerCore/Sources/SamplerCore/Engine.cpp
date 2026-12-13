@@ -141,6 +141,12 @@ void Engine::processBlock(const float *inL, const float *inR, float *outL, float
     const float defLevel = paramDef(SC_P_LEVEL).defaultValue;
     const float resGain = 1.0f / (defLevel * defLevel);
 
+    bool anySolo = false;
+    for (const auto &t : tracks_) anySolo |= t.params[SC_P_SOLO].load(std::memory_order_relaxed) > 0.5f;
+    for (auto &t : tracks_)
+        t.audible = t.params[SC_P_MUTE].load(std::memory_order_relaxed) < 0.5f &&
+                    (!anySolo || t.params[SC_P_SOLO].load(std::memory_order_relaxed) > 0.5f);
+
     for (int t = 0; t < SC_NUM_TRACKS; ++t) {
         // What this track resamples: the mix one block ago, without its own dry output.
         float rsL[kBlock], rsR[kBlock];

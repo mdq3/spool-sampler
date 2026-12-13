@@ -120,6 +120,17 @@ import Testing
         #expect(m.value(SC_P_LEVEL, track: 0) == ParamSpec(SC_P_LEVEL).defaultValue)
     }
 
+    @Test func muteAndSoloDecideWhichTracksAreAudible() {
+        let m = AppModel()
+        #expect((0..<CoreEngine.trackCount).allSatisfy { m.isAudible(track: $0) })
+        m.set(SC_P_MUTE, 1, track: 0)
+        #expect(!m.isAudible(track: 0) && m.isAudible(track: 1))
+        m.set(SC_P_SOLO, 1, track: 2)
+        #expect(m.isAudible(track: 2) && !m.isAudible(track: 1))
+        m.set(SC_P_SOLO, 1, track: 0) // soloed but muted: mute wins
+        #expect(!m.isAudible(track: 0))
+    }
+
     @Test func globalsAreSharedByAllTracks() {
         let m = AppModel()
         m.set(SC_G_DELAY_LEVEL, 0.33, track: 2)

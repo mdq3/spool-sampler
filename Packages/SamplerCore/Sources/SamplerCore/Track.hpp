@@ -64,6 +64,8 @@ public:
     // Output scope ring (sc_scope): sample i lives at i % SC_SCOPE_SAMPLES; scopeWrite = samples written.
     std::atomic<float> scope[SC_SCOPE_SAMPLES];
     std::atomic<uint32_t> scopeWrite{0};
+    // Audio thread only: set by the engine before each process() from every track's mute/solo.
+    bool audible = true;
     // Scrub input (sc_scrub): target is 0..1 of the recording.
     std::atomic<bool> scrubActive{false};
     std::atomic<float> scrubTarget{0};
@@ -217,6 +219,7 @@ private:
 
     SVF lp_[2], hp_[2];
     Ramp gainL_, gainR_, sendDelay_, sendReverb_;
+    float muteGain_ = 1; // fades over 5 ms toward 0 (muted) or 1 (audible)
     Rng rng_;
     float peakHold_ = 0;
 };

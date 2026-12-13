@@ -119,6 +119,12 @@ final class AppModel {
         return i < e.count ? e[i] : nil
     }
 
+    /// Whether a track is heard: not muted, and either no track is soloed or this one is (mirrors the core).
+    func isAudible(track: Int) -> Bool {
+        let anySolo = (0..<CoreEngine.trackCount).contains { value(SC_P_SOLO, track: $0) > 0.5 }
+        return value(SC_P_MUTE, track: track) < 0.5 && (!anySolo || value(SC_P_SOLO, track: track) > 0.5)
+    }
+
     func set(_ p: SCParamID, _ v: Float, track: Int? = nil) {
         let t = track ?? selectedTrack
         let stored = core.set(p, v, track: t)
