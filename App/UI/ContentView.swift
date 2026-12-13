@@ -7,6 +7,8 @@ struct ContentView: View {
     @State private var trayExpanded = false
     /// Bottom of the track pads in the content area: the tall tray stops just under them.
     @State private var padsBottom: CGFloat = 0
+    /// Height of the transport rows under the waveform: the half tray covers them.
+    @State private var transportHeight: CGFloat = 0
     /// The tray's drag in progress. Kept here rather than in the tray: a tray dismissed by a
     /// swipe can be revived mid-transition when reopened, still carrying the old offset.
     @State private var trayDrag: CGFloat = 0
@@ -17,7 +19,8 @@ struct ContentView: View {
             let half = (full * 0.5).rounded()
             let tall = max(half, full - padsBottom - 12)
             ZStack(alignment: .bottom) {
-                // The recorder keeps its layout whatever the tray does; the tray opens over it.
+                // The recorder shrinks the waveform so it stays in view above the half tray, which
+                // covers the transport rows; pulled up tall, the tray covers all up to the pads.
                 VStack(spacing: 12) {
                     HeaderBar()
                     TrackPads()
@@ -25,15 +28,29 @@ struct ContentView: View {
                             padsBottom = $0
                         }
                     WaveformView()
-                        .frame(minHeight: 140, maxHeight: .infinity)
-                    TransportBar()
-                    // Below the selected track's transport: play/stop for every track.
-                    Rectangle()
-                        .fill(Theme.line.opacity(0.3))
-                        .frame(height: 1)
-                    MasterTransport()
+                        .frame(minHeight: 60, maxHeight: .infinity) // squeezed by the half tray
+                        // Covered by the tall tray, so hidden: its calipers' square corners would
+                        // show past the tray's rounded top corners.
+                        .opacity(model.trayOpen && trayExpanded ? 0 : 1)
+                    VStack(spacing: 12) {
+                        TransportBar()
+                        // Below the selected track's transport: play/stop for every track.
+                        Rectangle()
+                            .fill(Theme.line.opacity(0.3))
+                            .frame(height: 1)
+                        MasterTransport()
+                    }
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: {
+                        transportHeight = $0
+                    }
+                    // Under the tray, so hidden: their tops would show in the gap above it.
+                    .opacity(model.trayOpen ? 0 : 1)
                 }
                 .padding(.bottom, 12) // same as the gap above the transport
+                // Lifts the waveform's bottom to 12pt above the half tray's top edge, the same as the
+                // gap above it (the recorder's 12pt bottom padding and 12pt spacing sit under the
+                // tray too, hence the 12).
+                .padding(.bottom, model.trayOpen ? max(0, half - transportHeight - 12) : 0)
                 // Tapping off the tray (anywhere on the recorder that isn't a control) folds it.
                 .contentShape(Rectangle())
                 .onTapGesture { model.closeTray() }

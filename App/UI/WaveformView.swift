@@ -94,14 +94,14 @@ struct WaveformView: View {
                 }
 
                 // The tape head runs in every mode and is the clock for chop slice triggers and synced
-                // LFOs. In Chop and Grain it is drawn faintly underneath what you actually hear; in
-                // scrub mode it only appears while the finger is actually holding it.
-                if !recording && st.mode != SC_MODE_LOOP && (!scrubMode || scrubbing) {
+                // LFOs, but in Chop and Grain it isn't what you hear, so it stays hidden there unless
+                // the finger is holding it in scrub mode. (Loop draws it as its position marker below.)
+                if !recording && st.mode != SC_MODE_LOOP && scrubbing {
                     var p = Path()
                     let x = CGFloat(st.playhead) * w
                     p.move(to: CGPoint(x: x, y: 0))
                     p.addLine(to: CGPoint(x: x, y: h))
-                    ctx.stroke(p, with: .color(.white.opacity(scrubbing ? 1 : 0.3)), lineWidth: scrubbing ? 3 : 1)
+                    ctx.stroke(p, with: .color(.white), lineWidth: 3)
                 }
 
                 // Loop with HEAD 2 on: the second read head, dashed white.
