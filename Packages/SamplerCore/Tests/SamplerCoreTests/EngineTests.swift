@@ -216,6 +216,23 @@ func destIndex(of p: SCParamID) -> Float {
         #expect(Int(sc_sample_frames(h.engine, 0)) == frames)
     }
 
+    @Test func pastedTapeStartsFromStartCaliper() {
+        // Restoring a project sets the calipers, then loads the tape: the first PLAY must start
+        // from START, not from the beginning of the recording.
+        let h = Harness()
+        let frames = 48_000
+        let ramp = (0..<frames).map { Float($0) / Float(frames) }
+        h.set(SC_P_START, 0.5)
+        h.run(seconds: 0.01) // audio already running: the calipers are current when the tape lands
+        #expect(sc_paste_sample(h.engine, 0, ramp, nil, Int32(frames)) == 1)
+        h.run(seconds: 0.01)
+        #expect(abs(h.state().playhead - 0.5) < 0.01)
+        h.command(SC_CMD_PLAY)
+        h.run(seconds: 0.01)
+        let p = h.state().playhead
+        #expect(p >= 0.5 && p < 0.53)
+    }
+
     @Test func pasteClipsToCapacityAndIgnoresTinySamples() {
         let h = Harness(maxSeconds: 1)
         let cap = Int(sc_sample_capacity(h.engine))

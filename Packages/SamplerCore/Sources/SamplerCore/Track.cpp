@@ -216,6 +216,11 @@ void Track::swapIn(std::vector<float> &l, std::vector<float> &r, size_t len) {
     }
     // finishRecording's setup (no seam fades: the tape is taken as it is), then park the head.
     updateWindow(1);
+    // The calipers may have been set just before this (restoring a project), so eff_ can still
+    // hold last block's values: snap the window to the params on the next control block, and
+    // park the head at the loop start once it has (rewind runs at the end of that render).
+    snapWindow_ = true;
+    rewindPending_ = true;
     status_ = SC_TRACK_STOPPED;
     playing_ = false;
     transport_ = 0;

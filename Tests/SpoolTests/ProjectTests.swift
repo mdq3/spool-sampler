@@ -68,6 +68,27 @@ import Testing
         #expect(b.projectName == "Tape study")
     }
 
+    @Test func reopenedProjectPlaysFromStartCaliper() async throws {
+        let store = tempStore()
+        let a = AppModel(projectStore: store)
+        a.recordSine(track: 0, seconds: 1)
+        a.set(SC_P_START, 0.5, track: 0)
+        a.settle()
+        try await a.saveProject(name: "Calipers", asNew: true)
+
+        // Like a fresh launch: a new model reopens the last project, then PLAY.
+        // The audio is running before the load, so the calipers are current when the tape lands.
+        let b = AppModel(projectStore: store)
+        b.settle()
+        await b.reopenLastProject()
+        settleLoad(b)
+        #expect(b.status(0) == SC_TRACK_STOPPED)
+        b.command(SC_CMD_PLAY, track: 0)
+        b.render(seconds: 0.05)
+        let p = b.states[0].playhead
+        #expect(p >= 0.5 && p < 0.6, "playhead \(p)")
+    }
+
     @Test func saveOverwritesCurrentAndSaveAsNewAdds() async throws {
         let m = AppModel(projectStore: tempStore())
         m.recordSine(track: 0)
@@ -204,7 +225,9 @@ import Testing
         let a = AppModel(projectStore: store)
         try await a.saveProject(name: "A", asNew: true)
         a.newProject()
+        // The audio is running before the load, so the calipers are current when the tape lands.
         let b = AppModel(projectStore: store)
+        b.settle()
         await b.reopenLastProject()
         #expect(b.currentProject == nil)
 
