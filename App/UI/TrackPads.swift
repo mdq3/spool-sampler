@@ -56,9 +56,10 @@ private struct TrackPad: View {
         case SC_TRACK_PLAYING:
             Image(systemName: "play.fill").font(.system(size: 9))
         case SC_TRACK_STOPPED:
-            Image(systemName: "stop.fill").font(.system(size: 8)).foregroundStyle(Theme.dim)
+            // Coloured like the STOP button's icon: the track colour.
+            Image(systemName: "stop.fill").font(.system(size: 8)).foregroundStyle(Theme.tracks[index])
         default:
-            Circle().stroke(Theme.dim, lineWidth: 1).frame(width: 8, height: 8)
+            EmptyView() // nothing recorded: no status to show
         }
     }
 }
