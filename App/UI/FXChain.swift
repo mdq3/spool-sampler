@@ -25,8 +25,8 @@ private struct FXRail: View {
     /// Resets if the system takes the touch (e.g. the tray scrolls), so no block stays lifted.
     @GestureState private var pressing = false
 
-    private static let blockHeight: CGFloat = 50
-    private static let gap: CGFloat = 10
+    private static let blockHeight: CGFloat = 54
+    private static let gap: CGFloat = 14
     private static let pitch: CGFloat = blockHeight + gap
 
     var body: some View {
