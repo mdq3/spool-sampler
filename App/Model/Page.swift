@@ -96,7 +96,7 @@ extension SCPlayMode {
         }
     }
 
-    /// Template icon in Assets.xcassets: reel-to-reel tape, a slanted-cut strip, scattered grains.
+    /// Template icon in Assets.xcassets: reel-to-reel tape, a waveform split by slice markers, scattered grains.
     var iconName: String {
         switch self {
         case SC_MODE_CHOP: "ModeChop"
