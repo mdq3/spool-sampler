@@ -235,7 +235,8 @@ struct ParamControl: View {
                 value: value,
                 accent: accent,
                 label: spec.shortName,
-                optionLabel: { model.display(p, Float($0)) }
+                optionLabel: { model.display(p, Float($0)) },
+                groups: Page.isModDestParam(p) ? Page.modDestGroups : nil
             ) { model.set(p, $0) }
         } else {
             let eff = spec.isModulatable ? model.effectiveValue(p) : nil

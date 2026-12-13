@@ -103,3 +103,68 @@ extension SCPlayMode {
         }
     }
 }
+
+/// A titled group of options in a choice dropdown (`title == nil`: no header).
+struct ChoiceGroup: Identifiable, Sendable {
+    struct Option: Sendable {
+        let value: Int
+        let label: String
+    }
+
+    let title: String?
+    let options: [Option]
+
+    var id: String { title ?? "" }
+}
+
+extension Page {
+    /// LFO destinations grouped by the page section each param sits on, in page order, so the
+    /// dropdown can say what a param belongs to. Inside a group the section name is dropped from
+    /// the label ("Delay Send" under DELAY reads "Send").
+    static let modDestGroups: [ChoiceGroup] = {
+        let dests = Array(stride(from: 1, through: Int(sc_mod_dest_count()), by: 1))
+        var destIndex: [UInt32: Int] = [:]
+        for i in dests { destIndex[sc_mod_dest_param(Int32(i)).rawValue] = i }
+        var placed = Set<Int>()
+        var groups = [ChoiceGroup(title: nil, options: [.init(value: 0, label: "None")])]
+
+        func add(_ title: String, _ params: [SCParamID]) {
+            let options: [ChoiceGroup.Option] = params.compactMap { p in
+                guard let i = destIndex[p.rawValue], placed.insert(i).inserted else { return nil }
+                return .init(value: i, label: groupLabel(ParamSpec(p).name, in: title))
+            }
+            guard !options.isEmpty else { return }
+            if let k = groups.firstIndex(where: { $0.title == title }) {
+                groups[k] = ChoiceGroup(title: title, options: groups[k].options + options)
+            } else {
+                groups.append(ChoiceGroup(title: title, options: options))
+            }
+        }
+
+        for page in Page.allCases where page != .mod {
+            let modes: [SCPlayMode] = page == .source ? SCPlayMode.all : [SC_MODE_LOOP]
+            for mode in modes {
+                for section in page.sections(mode: mode, modSlot: 0) {
+                    add(section.title ?? page.title(mode: mode), section.params)
+                }
+            }
+            // START/END are set on the waveform, not the tape knobs.
+            if page == .tape { add(page.title(mode: SC_MODE_LOOP), [SC_P_START, SC_P_END]) }
+        }
+        // Anything modulatable that isn't on a page yet.
+        add("OTHER", dests.filter { !placed.contains($0) }.map { sc_mod_dest_param(Int32($0)) })
+        return groups
+    }()
+
+    private static func groupLabel(_ name: String, in title: String) -> String {
+        let prefix = title + " "
+        guard name.uppercased().hasPrefix(prefix.uppercased()), name.count > prefix.count else { return name }
+        return String(name.dropFirst(prefix.count))
+    }
+
+    static func isModDestParam(_ id: SCParamID) -> Bool {
+        let first = Int(SC_P_MOD1_SHAPE.rawValue), raw = Int(id.rawValue)
+        guard raw >= first, raw < first + Int(SC_NUM_MODS) * Int(SC_MOD_FIELDS) else { return false }
+        return (raw - first) % Int(SC_MOD_FIELDS) == Int(SC_MOD_DEST.rawValue)
+    }
+}

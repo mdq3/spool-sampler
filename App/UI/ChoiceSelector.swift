@@ -12,6 +12,9 @@ struct ChoiceSelector: View {
     let accent: Color
     let label: String
     let optionLabel: (Int) -> String
+    /// Dropdown sections (e.g. LFO destinations by device). The closed menu still shows
+    /// `optionLabel`, so the selection keeps its full name.
+    var groups: [ChoiceGroup]? = nil
     let onChange: (Float) -> Void
 
     private static let radioLimit = 4
@@ -75,15 +78,30 @@ struct ChoiceSelector: View {
 
     private var dropdown: some View {
         Menu {
-            Picker(spec.name, selection: Binding(
-                get: { selected },
-                set: { onChange(Float($0)) }
-            )) {
-                ForEach(options, id: \.self) { i in
-                    if isLFOShape {
-                        Label { Text(optionLabel(i)) } icon: { LFOShapeIcon.image(i) }.tag(i)
-                    } else {
-                        Text(optionLabel(i)).tag(i)
+            if let groups {
+                // A Picker inside a Menu flattens its sections, so grouped lists are built from
+                // menu sections of toggles (which still show the checkmark).
+                ForEach(groups) { group in
+                    Section(group.title ?? "") {
+                        ForEach(group.options, id: \.value) { option in
+                            Toggle(option.label, isOn: Binding(
+                                get: { selected == option.value },
+                                set: { _ in onChange(Float(option.value)) }
+                            ))
+                        }
+                    }
+                }
+            } else {
+                Picker(spec.name, selection: Binding(
+                    get: { selected },
+                    set: { onChange(Float($0)) }
+                )) {
+                    ForEach(options, id: \.self) { i in
+                        if isLFOShape {
+                            Label { Text(optionLabel(i)) } icon: { LFOShapeIcon.image(i) }.tag(i)
+                        } else {
+                            Text(optionLabel(i)).tag(i)
+                        }
                     }
                 }
             }
