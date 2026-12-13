@@ -179,6 +179,7 @@ struct HeaderBar: View {
                     .lineLimit(1)
             }
             Spacer()
+            ProjectButton()
             LevelMeter(level: model.masterPeak, color: Theme.global)
                 .frame(width: 70, height: 6)
         }

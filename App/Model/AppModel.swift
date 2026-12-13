@@ -11,6 +11,7 @@ final class AppModel {
     @ObservationIgnored let core: CoreEngine
     @ObservationIgnored let audio: AudioEngine
     @ObservationIgnored let specs: [ParamSpec]
+    @ObservationIgnored let projectStore: ProjectStore
 
     var selectedTrack = 0 {
         didSet { if oldValue != selectedTrack { refreshWaveform(force: true) } }
@@ -62,7 +63,19 @@ final class AppModel {
     @ObservationIgnored private var lastLengths = [Float](repeating: -1, count: CoreEngine.trackCount)
     @ObservationIgnored private var pollTask: Task<Void, Never>?
 
-    init() {
+    // MARK: - Projects (see Project.swift)
+
+    /// Saved projects, most recent first.
+    var projects: [ProjectInfo] = []
+    /// The project last loaded or saved (nil until then, or once it is deleted).
+    var currentProject: ProjectInfo?
+    /// True while a project is being written or read.
+    var projectBusy = false
+    /// Samples of a loading project still waiting for the core's paste slot (see `pumpPastes`).
+    @ObservationIgnored var pendingPastes: [(Int, SampleClip)] = []
+
+    init(projectStore: ProjectStore = .standard) {
+        self.projectStore = projectStore
         let core = CoreEngine()
         self.core = core
         audio = AudioEngine(core: core)
@@ -75,6 +88,7 @@ final class AppModel {
         }
         states = (0..<CoreEngine.trackCount).map { core.state(track: $0) }
         effective = (0..<CoreEngine.trackCount).map { core.effectiveParams(track: $0) }
+        projects = projectStore.list()
     }
 
     func start() async {
@@ -160,7 +174,7 @@ final class AppModel {
     /// The sample copied with a track pad's Copy, for Paste.
     private(set) var clipboard: SampleClip?
     /// Tracks whose waveform must be redrawn once their pending paste lands.
-    @ObservationIgnored private var pastedTracks: Set<Int> = []
+    @ObservationIgnored var pastedTracks: Set<Int> = []
 
     func copySample(_ track: Int) {
         clipboard = core.copySample(track: track)
@@ -323,9 +337,12 @@ final class AppModel {
             if pastedTracks.contains(selectedTrack) { refreshWaveform(force: true) }
             pastedTracks.removeAll()
         }
+        pumpPastes()
         grains = selectedState.mode == SC_MODE_GRAIN ? core.grainPositions(track: selectedTrack) : []
         refreshWaveform(force: false)
     }
+
+    func refreshWaveformNow() { refreshWaveform(force: true) }
 
     private func refreshWaveform(force: Bool) {
         let t = selectedTrack

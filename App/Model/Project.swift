@@ -1,0 +1,310 @@
+import AVFoundation
+import Foundation
+import SamplerCore
+
+/// A saved project as listed: its folder's id, name and when it was last saved.
+struct ProjectInfo: Identifiable, Hashable, Sendable {
+    let id: UUID
+    let name: String
+    let modified: Date
+}
+
+/// Everything a project holds except the audio: every parameter of every track and the globals.
+/// Params are stored by name (not by enum index), so projects survive params being added or
+/// reordered in the core; a param missing from the file loads at its default.
+struct ProjectData: Codable, Sendable, Equatable {
+    static let currentVersion = 1
+
+    struct Track: Codable, Sendable, Equatable {
+        /// Plain-unit values by param name (all track params except the FX order and LFO destinations).
+        var params: [String: Float]
+        /// Each LFO slot's destination, by the destination param's name ("" = none).
+        var modDestinations: [String]
+        /// The insert chain as SCInsert raw values, first effect first.
+        var fxOrder: [Int]
+        /// Whether a sample file was saved for this track.
+        var hasSample: Bool
+    }
+
+    var version = Self.currentVersion
+    var name: String
+    var modified: Date
+    var tracks: [Track]
+    /// Global params by name.
+    var globals: [String: Float]
+}
+
+/// Projects on disk: one folder per project, named by its id, holding `project.json` and a
+/// `trackN.caf` (32-bit float, stereo) for each track that has a sample.
+struct ProjectStore: Sendable {
+    let directory: URL
+
+    static var standard: ProjectStore {
+        let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        return ProjectStore(directory: docs.appendingPathComponent("Projects", isDirectory: true))
+    }
+
+    private static let dataFile = "project.json"
+    private static func sampleFile(_ track: Int) -> String { "track\(track + 1).caf" }
+
+    private func folder(_ id: UUID) -> URL { directory.appendingPathComponent(id.uuidString, isDirectory: true) }
+
+    /// Saved projects, most recently saved first. Unreadable folders are skipped.
+    func list() -> [ProjectInfo] {
+        let fm = FileManager.default
+        guard let items = try? fm.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil) else { return [] }
+        return items.compactMap { url -> ProjectInfo? in
+            guard let id = UUID(uuidString: url.lastPathComponent),
+                  let json = try? Data(contentsOf: url.appendingPathComponent(Self.dataFile)),
+                  let data = try? Self.decoder.decode(ProjectData.self, from: json) else { return nil }
+            return ProjectInfo(id: id, name: data.name, modified: data.modified)
+        }
+        .sorted { $0.modified > $1.modified }
+    }
+
+    /// Writes the project (replacing any saved under the same id). `samples` has one entry per track,
+    /// nil for an empty one. The new copy is written beside the old and swapped in only when complete.
+    func save(_ data: ProjectData, samples: [SampleClip?], sampleRate: Double, id: UUID) throws {
+        let fm = FileManager.default
+        try fm.createDirectory(at: directory, withIntermediateDirectories: true)
+        let staging = directory.appendingPathComponent(".saving-\(UUID().uuidString)", isDirectory: true)
+        try fm.createDirectory(at: staging, withIntermediateDirectories: true)
+        do {
+            for (t, clip) in samples.enumerated() {
+                guard let clip, !clip.left.isEmpty else { continue }
+                try Self.write(clip, sampleRate: sampleRate, to: staging.appendingPathComponent(Self.sampleFile(t)))
+            }
+            try Self.encoder.encode(data).write(to: staging.appendingPathComponent(Self.dataFile), options: .atomic)
+            let dest = folder(id)
+            if fm.fileExists(atPath: dest.path) {
+                _ = try fm.replaceItemAt(dest, withItemAt: staging)
+            } else {
+                try fm.moveItem(at: staging, to: dest)
+            }
+        } catch {
+            try? fm.removeItem(at: staging)
+            throw error
+        }
+    }
+
+    /// The project's data and its samples, each with the sample rate it was saved at.
+    func load(_ id: UUID) throws -> (ProjectData, [(clip: SampleClip, sampleRate: Double)?]) {
+        let dir = folder(id)
+        let data = try Self.decoder.decode(ProjectData.self, from: Data(contentsOf: dir.appendingPathComponent(Self.dataFile)))
+        let samples = try data.tracks.indices.map { t -> (clip: SampleClip, sampleRate: Double)? in
+            guard data.tracks[t].hasSample else { return nil }
+            return try Self.read(dir.appendingPathComponent(Self.sampleFile(t)))
+        }
+        return (data, samples)
+    }
+
+    func delete(_ id: UUID) throws {
+        try FileManager.default.removeItem(at: folder(id))
+    }
+
+    // MARK: - Audio files
+
+    private static func write(_ clip: SampleClip, sampleRate: Double, to url: URL) throws {
+        let n = clip.left.count
+        guard let format = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: sampleRate, channels: 2, interleaved: false),
+              let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(n)),
+              let ch = buffer.floatChannelData else { throw ProjectError.audio }
+        buffer.frameLength = AVAudioFrameCount(n)
+        clip.left.withUnsafeBufferPointer { ch[0].update(from: $0.baseAddress!, count: n) }
+        let right = clip.right.count == n ? clip.right : clip.left
+        right.withUnsafeBufferPointer { ch[1].update(from: $0.baseAddress!, count: n) }
+        let file = try AVAudioFile(forWriting: url, settings: format.settings,
+                                   commonFormat: .pcmFormatFloat32, interleaved: false)
+        try file.write(from: buffer)
+        file.close()
+    }
+
+    private static func read(_ url: URL) throws -> (clip: SampleClip, sampleRate: Double) {
+        let file = try AVAudioFile(forReading: url, commonFormat: .pcmFormatFloat32, interleaved: false)
+        let format = file.processingFormat
+        let n = Int(file.length)
+        guard n > 0, let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(n)) else {
+            throw ProjectError.audio
+        }
+        try file.read(into: buffer)
+        guard let ch = buffer.floatChannelData else { throw ProjectError.audio }
+        let got = Int(buffer.frameLength)
+        let left = Array(UnsafeBufferPointer(start: ch[0], count: got))
+        let right = format.channelCount > 1 ? Array(UnsafeBufferPointer(start: ch[1], count: got)) : left
+        return (SampleClip(left: left, right: right), format.sampleRate)
+    }
+
+    private static let encoder: JSONEncoder = {
+        let e = JSONEncoder()
+        e.outputFormatting = [.prettyPrinted, .sortedKeys]
+        e.dateEncodingStrategy = .iso8601
+        return e
+    }()
+
+    private static let decoder: JSONDecoder = {
+        let d = JSONDecoder()
+        d.dateDecodingStrategy = .iso8601
+        return d
+    }()
+}
+
+enum ProjectError: LocalizedError {
+    case audio
+
+    var errorDescription: String? {
+        switch self {
+        case .audio: "A track's audio couldn't be read or written."
+        }
+    }
+}
+
+extension SampleClip {
+    /// The clip resampled (linear interpolation) from one sample rate to another.
+    func resampled(from source: Double, to target: Double) -> SampleClip {
+        guard source > 0, target > 0, abs(source - target) > 0.5, left.count > 1 else { return self }
+        let n = max(1, Int((Double(left.count) * target / source).rounded()))
+        let step = source / target
+        func convert(_ x: [Float]) -> [Float] {
+            (0..<n).map { i in
+                let pos = Double(i) * step
+                let j = min(Int(pos), x.count - 1), k = min(j + 1, x.count - 1)
+                let f = Float(pos - Double(j))
+                return x[j] + (x[k] - x[j]) * f
+            }
+        }
+        return SampleClip(left: convert(left), right: convert(right.count == left.count ? right : left))
+    }
+}
+
+// MARK: - Saving and loading the model's state
+
+extension AppModel {
+    /// The project name to show: the loaded or last saved project's, or nil for unsaved work.
+    var projectName: String? { currentProject?.name }
+
+    func refreshProjects() {
+        projects = projectStore.list()
+    }
+
+    /// Saves the current tracks and settings: over `target` if given, else over the current project
+    /// when `asNew` is false and there is one, otherwise as a new project called `name`.
+    func saveProject(name: String? = nil, asNew: Bool = false, over target: ProjectInfo? = nil) async throws {
+        let existing = target ?? (asNew ? nil : currentProject)
+        let trimmed = name?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let title = (trimmed?.isEmpty == false ? trimmed : nil) ?? existing?.name ?? "Untitled"
+        let id = existing?.id ?? UUID()
+        let data = snapshot(name: title)
+        let samples = (0..<CoreEngine.trackCount).map { t in
+            data.tracks[t].hasSample ? core.copySample(track: t) : nil
+        }
+        let rate = core.sampleRate
+        let store = projectStore
+        projectBusy = true
+        defer { projectBusy = false }
+        try await Task.detached { try store.save(data, samples: samples, sampleRate: rate, id: id) }.value
+        currentProject = ProjectInfo(id: id, name: title, modified: data.modified)
+        refreshProjects()
+    }
+
+    /// Replaces every track's sample and every setting with the project's. Tracks arrive stopped.
+    func loadProject(_ info: ProjectInfo) async throws {
+        let store = projectStore
+        projectBusy = true
+        defer { projectBusy = false }
+        let (data, samples) = try await Task.detached { try store.load(info.id) }.value
+        apply(data, samples: samples.map { $0.map { $0.clip.resampled(from: $0.sampleRate, to: core.sampleRate) } })
+        currentProject = ProjectInfo(id: info.id, name: data.name, modified: data.modified)
+    }
+
+    func deleteProject(_ info: ProjectInfo) throws {
+        try projectStore.delete(info.id)
+        if currentProject?.id == info.id { currentProject = nil }
+        refreshProjects()
+    }
+
+    // MARK: Snapshot
+
+    private static var modDestParams: Set<Int> {
+        Set((0..<Int(SC_NUM_MODS)).map { Int(sc_mod_param(Int32($0), SC_MOD_DEST).rawValue) })
+    }
+
+    /// Params saved under their name (the rest are saved in their own form).
+    private static func isPlainTrackParam(_ i: Int) -> Bool {
+        i != Int(SC_P_FX_ORDER.rawValue) && !modDestParams.contains(i)
+    }
+
+    func snapshot(name: String) -> ProjectData {
+        let tracks = (0..<CoreEngine.trackCount).map { t -> ProjectData.Track in
+            var params: [String: Float] = [:]
+            for i in 0..<CoreEngine.trackParamCount where Self.isPlainTrackParam(i) {
+                params[specs[i].name] = core.get(specs[i].id, track: t)
+            }
+            let dests = (0..<Int(SC_NUM_MODS)).map { slot -> String in
+                let idx = Int32(core.get(sc_mod_param(Int32(slot), SC_MOD_DEST), track: t).rounded())
+                return idx > 0 ? spec(sc_mod_dest_param(idx)).name : ""
+            }
+            var order = [Int32](repeating: 0, count: Int(SC_NUM_INSERTS))
+            sc_fx_order_decode(Int32(core.get(SC_P_FX_ORDER, track: t)), &order)
+            let status = core.state(track: t).status
+            return ProjectData.Track(params: params, modDestinations: dests, fxOrder: order.map { Int($0) },
+                                     hasSample: status != SC_TRACK_EMPTY && core.copySampleFrames(track: t) > 0)
+        }
+        var globals: [String: Float] = [:]
+        for i in CoreEngine.trackParamCount..<CoreEngine.paramCount { globals[specs[i].name] = core.get(specs[i].id, track: 0) }
+        return ProjectData(name: name, modified: Date(), tracks: tracks, globals: globals)
+    }
+
+    // MARK: Apply
+
+    private func apply(_ data: ProjectData, samples: [SampleClip?]) {
+        endScrub()
+        pendingPastes.removeAll()
+        for t in 0..<CoreEngine.trackCount {
+            let track = t < data.tracks.count ? data.tracks[t] : nil
+            let clip = t < samples.count ? samples[t] : nil
+            let status = core.state(track: t).status
+            if clip == nil {
+                if status != SC_TRACK_EMPTY { command(SC_CMD_CLEAR, track: t) }
+            } else if status != SC_TRACK_EMPTY {
+                // Ends a recording (it would keep writing to the old tape) and lines the tracks up.
+                command(SC_CMD_STOP, track: t)
+            }
+            for i in 0..<CoreEngine.trackParamCount where Self.isPlainTrackParam(i) {
+                let s = specs[i]
+                set(s.id, track?.params[s.name] ?? s.defaultValue, track: t)
+            }
+            for slot in 0..<Int(SC_NUM_MODS) {
+                let name = track.flatMap { slot < $0.modDestinations.count ? $0.modDestinations[slot] : nil } ?? ""
+                set(sc_mod_param(Int32(slot), SC_MOD_DEST), Float(modDestIndex(named: name)), track: t)
+            }
+            let order = (track?.fxOrder ?? []).map { Int32($0) }
+            let code = order.count == Int(SC_NUM_INSERTS) ? sc_fx_order_encode(order) : -1
+            set(SC_P_FX_ORDER, Float(max(0, code)), track: t)
+            if let clip { pendingPastes.append((t, clip)) }
+        }
+        for i in CoreEngine.trackParamCount..<CoreEngine.paramCount {
+            let s = specs[i]
+            set(s.id, data.globals[s.name] ?? s.defaultValue)
+        }
+        pumpPastes()
+        refreshWaveformNow()
+    }
+
+    private func modDestIndex(named name: String) -> Int {
+        guard !name.isEmpty else { return 0 }
+        let count = Int(sc_mod_dest_count())
+        return (1...max(1, count)).first { spec(sc_mod_dest_param(Int32($0))).name == name } ?? 0
+    }
+
+    /// The core stages one paste at a time: hands it the next queued sample once the last has landed.
+    func pumpPastes() {
+        guard !pendingPastes.isEmpty, !core.pastePending else { return }
+        let (t, clip) = pendingPastes.removeFirst()
+        if core.pasteSample(clip, track: t) { pastedTracks.insert(t) }
+    }
+}
+
+extension CoreEngine {
+    /// Frames on the track's tape (0 when empty).
+    func copySampleFrames(track: Int) -> Int { Int(sc_sample_frames(handle, Int32(track))) }
+}

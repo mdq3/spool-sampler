@@ -33,7 +33,8 @@ Design pillars
 
 ## Phase 2 — make it a usable instrument
 
-- [ ] Persist projects: loops to CAF, params to JSON; autosave on background
+- [x] Projects: save / save as / load / delete (loops to CAF, params to JSON by name)
+- [ ] Autosave on background
 - [ ] Import audio from Files; export loops / master recording
 - [ ] Overdub undo (one level, snapshot on overdub start)
 - [ ] Loop-length quantization: lock later loops to multiples/divisions of the first loop
@@ -73,5 +74,5 @@ Design pillars
 
 - Changing the hardware sample rate (e.g. plugging in an interface) clears loops.
 - Overdub at speeds far from 1× writes sample-and-hold style (slight aliasing).
-- No persistence: loops are lost when the app is killed.
+- No autosave: unsaved work is lost when the app is killed.
 - iPhone UI is portrait-only.

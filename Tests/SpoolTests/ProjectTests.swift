@@ -1,0 +1,146 @@
+import Foundation
+import SamplerCore
+import Testing
+@testable import Spool
+
+/// Saving, loading and deleting projects (all four tapes + every param).
+@MainActor
+@Suite struct ProjectTests {
+    private func tempStore() -> ProjectStore {
+        ProjectStore(directory: FileManager.default.temporaryDirectory
+            .appendingPathComponent("spool-projects-\(UUID().uuidString)", isDirectory: true))
+    }
+
+    /// Loads queue their pastes one at a time: render until all have landed.
+    private func settleLoad(_ m: AppModel) {
+        for _ in 0..<10 { m.settle() }
+        #expect(m.pendingPastes.isEmpty)
+        #expect(!m.core.pastePending)
+    }
+
+    @Test func paramNamesAreUnique() {
+        let m = AppModel(projectStore: tempStore())
+        let names = m.specs.map(\.name)
+        #expect(Set(names).count == names.count)
+    }
+
+    @Test func roundTripRestoresSamplesAndParams() async throws {
+        let store = tempStore()
+        let a = AppModel(projectStore: store)
+        a.recordSine(track: 0, seconds: 0.3)
+        a.recordSine(track: 2, seconds: 0.5, amp: 0.25)
+        a.set(SC_P_SPEED, 0.5, track: 0)
+        a.set(SC_P_END, 0.7, track: 2)
+        a.set(SC_P_LEVEL, 0.4, track: 3)
+        a.set(SC_P_MODE, Float(SC_MODE_GRAIN.rawValue), track: 1)
+        a.set(sc_mod_param(1, SC_MOD_DEST), 3, track: 1)
+        a.set(SC_P_FX_ORDER, 123, track: 2)
+        a.set(SC_G_REVERB_DECAY, 0.9)
+        a.set(SC_G_MASTER, 0.6)
+        try await a.saveProject(name: "Tape study", asNew: true)
+        #expect(a.projects.map(\.name) == ["Tape study"])
+        #expect(a.projectName == "Tape study")
+        let tape0 = try #require(a.core.copySample(track: 0))
+        let tape2 = try #require(a.core.copySample(track: 2))
+
+        // A fresh model with different work loaded over it.
+        let b = AppModel(projectStore: store)
+        b.recordSine(track: 1)
+        b.command(SC_CMD_RECORD, track: 3)
+        b.render(seconds: 0.1) // track 3 still recording when the project loads
+        b.set(SC_P_SPEED, 1.5, track: 0)
+        #expect(b.projects.count == 1)
+        try await b.loadProject(b.projects[0])
+        settleLoad(b)
+
+        #expect(b.core.copySample(track: 0)?.left == tape0.left)
+        #expect(b.core.copySample(track: 2)?.right == tape2.right)
+        #expect(b.status(0) == SC_TRACK_STOPPED)
+        #expect(b.status(2) == SC_TRACK_STOPPED)
+        #expect(b.status(1) == SC_TRACK_EMPTY)
+        #expect(b.status(3) == SC_TRACK_EMPTY)
+        for t in 0..<CoreEngine.trackCount {
+            for i in 0..<CoreEngine.paramCount {
+                let p = SCParamID(rawValue: UInt32(i))
+                #expect(b.value(p, track: t) == a.value(p, track: t), "\(b.spec(p).name) on track \(t + 1)")
+            }
+        }
+        #expect(b.projectName == "Tape study")
+    }
+
+    @Test func saveOverwritesCurrentAndSaveAsNewAdds() async throws {
+        let m = AppModel(projectStore: tempStore())
+        m.recordSine(track: 0)
+        try await m.saveProject(name: "One", asNew: true)
+        let first = try #require(m.currentProject)
+        m.set(SC_P_LEVEL, 0.3, track: 0)
+        try await m.saveProject()
+        #expect(m.projects.count == 1)
+        #expect(m.currentProject?.id == first.id)
+
+        try await m.saveProject(name: "Two", asNew: true)
+        #expect(Set(m.projects.map(\.name)) == ["One", "Two"])
+        #expect(m.projects.first?.name == "Two") // most recent first
+
+        // The overwrite kept the later level.
+        m.set(SC_P_LEVEL, 1, track: 0)
+        try await m.loadProject(try #require(m.projects.first { $0.name == "One" }))
+        settleLoad(m)
+        #expect(approxEqual(m.value(SC_P_LEVEL, track: 0), 0.3))
+    }
+
+    @Test func saveOverAnotherProjectReplacesItAndMakesItCurrent() async throws {
+        let m = AppModel(projectStore: tempStore())
+        m.recordSine(track: 0)
+        try await m.saveProject(name: "A", asNew: true)
+        let a = try #require(m.currentProject)
+        try await m.saveProject(name: "B", asNew: true)
+        m.set(SC_P_LEVEL, 0.2, track: 0)
+        try await m.saveProject(over: a)
+        #expect(m.projects.count == 2)
+        #expect(m.currentProject?.id == a.id)
+        #expect(m.currentProject?.name == "A")
+
+        m.set(SC_P_LEVEL, 1, track: 0)
+        try await m.loadProject(try #require(m.projects.first { $0.id == a.id }))
+        settleLoad(m)
+        #expect(approxEqual(m.value(SC_P_LEVEL, track: 0), 0.2))
+    }
+
+    @Test func deleteRemovesProjectAndForgetsCurrent() async throws {
+        let store = tempStore()
+        let m = AppModel(projectStore: store)
+        m.recordSine(track: 0)
+        try await m.saveProject(name: "Gone", asNew: true)
+        let p = try #require(m.currentProject)
+        try m.deleteProject(p)
+        #expect(m.projects.isEmpty)
+        #expect(m.currentProject == nil)
+        #expect(store.list().isEmpty)
+        #expect(!FileManager.default.fileExists(atPath: store.directory.appendingPathComponent(p.id.uuidString).path))
+    }
+
+    @Test func missingParamsLoadAtDefaults() async throws {
+        let store = tempStore()
+        let m = AppModel(projectStore: store)
+        var data = m.snapshot(name: "Old")
+        data.tracks[0].params.removeValue(forKey: m.spec(SC_P_LEVEL).name)
+        data.globals.removeValue(forKey: m.spec(SC_G_MASTER).name)
+        let id = UUID()
+        try store.save(data, samples: [nil, nil, nil, nil], sampleRate: m.core.sampleRate, id: id)
+        m.set(SC_P_LEVEL, 0.1, track: 0)
+        m.set(SC_G_MASTER, 0.1)
+        try await m.loadProject(ProjectInfo(id: id, name: "Old", modified: data.modified))
+        #expect(m.value(SC_P_LEVEL, track: 0) == m.spec(SC_P_LEVEL).defaultValue)
+        #expect(m.value(SC_G_MASTER) == m.spec(SC_G_MASTER).defaultValue)
+    }
+
+    @Test func resamplingKeepsDuration() {
+        let clip = SampleClip(left: (0..<44_100).map { Float($0) }, right: [Float](repeating: 1, count: 44_100))
+        let out = clip.resampled(from: 44_100, to: 48_000)
+        #expect(out.left.count == 48_000)
+        #expect(out.right.count == 48_000)
+        #expect(out.left.first == 0)
+        #expect(abs(out.left[24_000] - 22_050) < 1)
+    }
+}
