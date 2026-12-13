@@ -128,7 +128,6 @@ struct PageTray: View {
                 .frame(maxWidth: .infinity, minHeight: 40, alignment: .top)
                 .allowsHitTesting(false) // dragged by the tray's own gesture, below
         }
-        .shadow(color: Theme.shadow, radius: 16, y: -4)
         .contentShape(Rectangle())
         // Controls keep their own gestures; a vertical drag anywhere else moves the tray.
         .gesture(resize(rest: rest))
@@ -207,7 +206,7 @@ struct LevelMeter: View {
 
 /// Page selector docked at the bottom of the screen, in the thumb zone: an icon and a name per
 /// page. A tab opens its page in the tray (or folds the tray if that page is up); the shown page's
-/// tab is filled with the track colour (white for the global MIX page).
+/// tab is filled like a lit PLAY button (deep sand in light mode, bone in dark mode).
 struct PageTabs: View {
     @Environment(AppModel.self) private var model
 
@@ -241,8 +240,8 @@ struct PageTabs: View {
                 .tracking(1)
         }
         .frame(maxWidth: .infinity, minHeight: 60)
-        .foregroundStyle(selected ? Theme.onAccent : Theme.dim)
-        .background(selected ? accent(page) : Color.clear, in: RoundedRectangle(cornerRadius: 18))
+        .foregroundStyle(selected ? Theme.onTransportLit : Theme.dim)
+        .background(selected ? Theme.transportLit : Color.clear, in: RoundedRectangle(cornerRadius: 18))
         .contentShape(Rectangle())
     }
 
@@ -264,10 +263,6 @@ struct PageTabs: View {
             Image(systemName: page.systemImage)
                 .font(.system(size: 19, weight: .semibold))
         }
-    }
-
-    private func accent(_ page: Page) -> Color {
-        page.isGlobal ? Theme.global : Theme.ui
     }
 }
 

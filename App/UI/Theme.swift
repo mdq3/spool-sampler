@@ -14,7 +14,7 @@ enum Theme {
     /// Primary text and marks drawn over panels (playhead, mod dots).
     static let text = dyn(light: 0x1C1A18, dark: 0xF5F5F5)
     static let record = dyn(light: 0xD63C41, dark: 0xE5484D)
-    /// Selection and chrome: tabs, selected pad, lit transport buttons.
+    /// Selection and chrome.
     static let ui = dyn(light: 0x736C64, dark: 0xECE8E1)
     /// Parameters shared by all tracks.
     static let global = dyn(light: 0x736C64, dark: 0xECE8E1)
@@ -24,7 +24,7 @@ enum Theme {
     /// warm sand block, deep enough to stand out from the tray as well as the page.
     static let padSelected = dyn(light: 0xD3C1A4, dark: 0x373634)
     static let selectedControl = dyn(light: 0xD3C1A4, dark: 0x2A2A2A)
-    /// Lit PLAY / PLAY ALL: deep sand with dark text in light mode, bone in dark mode.
+    /// Lit PLAY / PLAY ALL and the shown page's tab: deep sand with dark text in light mode, bone in dark mode.
     static let transportLit = dyn(light: 0xD3C1A4, dark: 0xECE8E1)
     static let onTransportLit = dyn(light: 0x1C1A18, dark: 0x111111)
     /// Meter track and scope baseline inside the selected pad: lighter than the sand fill so they
@@ -36,7 +36,6 @@ enum Theme {
     static let playhead = dyn(light: 0x736C64, dark: 0xF5F5F5)
     /// Fader caps.
     static let thumb = dyn(light: 0xFFFFFF, dark: 0xECE8E1)
-    static let shadow = Color(UIColor { $0.userInterfaceStyle == .dark ? UIColor(white: 0, alpha: 0.5) : UIColor(white: 0, alpha: 0.12) })
 
     static let tracks: [Color] = [
         dyn(light: 0xD1B236, dark: 0xE0AB5C), // light: yellow, dark: amber
