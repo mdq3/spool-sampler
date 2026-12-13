@@ -171,6 +171,7 @@ private struct FXDevice: View {
                 .font(Theme.mono(12, weight: .bold))
                 .tracking(2)
                 .foregroundStyle(Theme.text)
+                .frame(maxWidth: .infinity)
             if params.count >= 3 {
                 LazyVGrid(columns: columns, spacing: 14) {
                     ForEach(params + [insert.mixParam], id: \.rawValue) { ParamControl(param: $0, size: Self.knobSize) }

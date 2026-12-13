@@ -10,13 +10,27 @@ struct MixPage: View {
         switch model.mixTab {
         case .mixer:
             VStack(spacing: 8) {
-                KnobGrid(params: MixTab.outputParams)
+                outputKnobs
                 Mixer()
             }
         case .buses:
             VStack(alignment: .leading, spacing: 20) {
                 bus("REVERB", MixTab.reverbParams)
                 bus("DELAY", MixTab.delayParams)
+            }
+        }
+    }
+
+    /// MASTER and MONITOR in the middle two of four grid columns, so they line up with the
+    /// knob grids elsewhere but sit centred.
+    private var outputKnobs: some View {
+        Grid(horizontalSpacing: 8) {
+            GridRow {
+                Color.clear.frame(maxWidth: .infinity, maxHeight: 0)
+                ForEach(MixTab.outputParams, id: \.rawValue) { p in
+                    ParamControl(param: p).frame(maxWidth: .infinity)
+                }
+                Color.clear.frame(maxWidth: .infinity, maxHeight: 0)
             }
         }
     }
