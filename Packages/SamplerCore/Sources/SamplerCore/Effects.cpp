@@ -171,6 +171,140 @@ void Chorus::process(float *l, float *r, int n, float rateHz, float depth, float
     if (mix <= 0.0f && mix_.cur < 1e-6f) mix_.set(0); // ramp rounding: really off
 }
 
+// ---------------------------------------------------------------- pitch shifter
+
+namespace {
+constexpr float kPitchWindowMs = 45.0f;   // sweep length of each tap: longer is smoother, shorter is tighter
+constexpr float kPitchMinDelay = 4.0f;    // taps never read closer to the write head than this (samples)
+constexpr float kUnisonDetuneCents = 9.0f; // doubler at a unison interval: L sharp, R flat by this much
+constexpr float kSpreadCents = 4.0f;       // doubler at other intervals: a little L/R detune for width
+constexpr float kShiftedGlideMs = 15.0f;   // crossfade between dry and pitched main voice
+} // namespace
+
+void PitchShifter::prepare(float sr) {
+    sr_ = sr;
+    window_ = kPitchWindowMs * 0.001f * sr;
+    const size_t size = nextPow2((size_t)(window_ + kPitchMinDelay) + 8);
+    l_.assign(size, 0.0f);
+    r_.assign(size, 0.0f);
+    mask_ = size - 1;
+    reset();
+}
+
+void PitchShifter::reset() {
+    std::fill(l_.begin(), l_.end(), 0.0f);
+    std::fill(r_.begin(), r_.end(), 0.0f);
+    w_ = 0;
+    mainPhase_ = 0;
+    // Heads spread apart, so their splices don't land together.
+    dblPhase_[0][0] = 0;
+    dblPhase_[0][1] = 0.25f;
+    dblPhase_[1][0] = 0.5f;
+    dblPhase_[1][1] = 0.75f;
+    shifted_ = 0;
+    mix_.set(0);
+    dbl_[0].set(0);
+    dbl_[1].set(0);
+}
+
+float PitchShifter::read(const std::vector<float> &buf, float delay) const {
+    const double rp = (double)w_ + (double)(mask_ + 1) - (double)delay;
+    const size_t i = (size_t)rp;
+    const float f = (float)(rp - (double)i);
+    const float a = buf[i & mask_], b = buf[(i + 1) & mask_];
+    return a + (b - a) * f;
+}
+
+float PitchShifter::voice(const std::vector<float> &buf, float phase) const {
+    float pb = phase + 0.5f;
+    if (pb >= 1.0f) pb -= 1.0f;
+    // hann(p) is 0 where a tap's delay wraps (p = 0 / 1), and hann(p) + hann(p + 0.5) = 1.
+    const float wa = hann(phase);
+    return wa * read(buf, kPitchMinDelay + phase * window_) + (1.0f - wa) * read(buf, kPitchMinDelay + pb * window_);
+}
+
+namespace {
+inline float wrapPhase(float p) {
+    if (p >= 1.0f) return p - 1.0f;
+    if (p < 0.0f) return p + 1.0f;
+    return p;
+}
+
+/// Phase step per sample of a voice at `semis`: the tap delay grows by (1 - ratio) samples per sample.
+inline float phaseStep(float semis, float window) {
+    const float ratio = std::exp2(clampf(semis, -36.0f, 36.0f) / 12.0f);
+    // At most just under a window per sample, so a sweep always spans a few samples.
+    return clampf((1.0f - ratio) / window, -0.45f, 0.45f);
+}
+} // namespace
+
+void PitchShifter::process(float *l, float *r, int n, float semis, float interval, int direction, float doubleLevel,
+                           float mix) {
+    mix = clampf(mix, 0, 1);
+    mix_.target(mix, n);
+    const bool active = mix > 0.0f || mix_.cur > 0.0f;
+    if (!active) {
+        // Keep the delay line current, so turning the mix up never replays stale audio.
+        for (int i = 0; i < n; ++i) {
+            l_[w_] = l[i];
+            r_[w_] = r[i];
+            w_ = (w_ + 1) & mask_;
+        }
+        return;
+    }
+
+    const float mainStep = phaseStep(semis, window_);
+    interval = std::fabs(interval);
+    const float spread = (interval < 0.5f ? kUnisonDetuneCents : kSpreadCents) * 0.01f;
+    // [up, down][L, R]. L runs sharp of R on the upper voice and flat of it on the lower one, so at a
+    // unison interval the two voices detune opposite ways.
+    const float dblStep[2][2] = {
+        {phaseStep(semis + interval + spread, window_), phaseStep(semis + interval - spread, window_)},
+        {phaseStep(semis - interval - spread, window_), phaseStep(semis - interval + spread, window_)}};
+    const float shiftedTarget = std::fabs(semis) >= 0.5f ? 1.0f : 0.0f;
+    const float shiftedGlide = 1.0f / (kShiftedGlideMs * 0.001f * sr_);
+    const float level = clampf(doubleLevel, 0, 1);
+    dbl_[0].target(direction != 1 ? level : 0.0f, n);
+    dbl_[1].target(direction != 0 ? level : 0.0f, n);
+
+    for (int i = 0; i < n; ++i) {
+        l_[w_] = l[i];
+        r_[w_] = r[i];
+        const float m = mix_.next();
+        const float d[2] = {dbl_[0].next(), dbl_[1].next()};
+
+        shifted_ = shiftedTarget > shifted_ ? std::min(shiftedTarget, shifted_ + shiftedGlide)
+                                            : std::max(shiftedTarget, shifted_ - shiftedGlide);
+        float mainL = l[i], mainR = r[i];
+        if (shifted_ > 0.0f) {
+            mainPhase_ = wrapPhase(mainPhase_ + mainStep);
+            mainL += shifted_ * (voice(l_, mainPhase_) - mainL);
+            mainR += shifted_ * (voice(r_, mainPhase_) - mainR);
+        }
+
+        float wetL = mainL, wetR = mainR, power = 1.0f;
+        for (int v = 0; v < 2; ++v) {
+            dblPhase_[v][0] = wrapPhase(dblPhase_[v][0] + dblStep[v][0]);
+            dblPhase_[v][1] = wrapPhase(dblPhase_[v][1] + dblStep[v][1]);
+            if (d[v] <= 0.0f) continue;
+            wetL += d[v] * voice(l_, dblPhase_[v][0]);
+            wetR += d[v] * voice(r_, dblPhase_[v][1]);
+            power += d[v] * d[v];
+        }
+        if (power > 1.0f) {
+            // Unrelated voices add in power: keep the wet level about that of one voice.
+            const float norm = 1.0f / std::sqrt(power);
+            wetL *= norm;
+            wetR *= norm;
+        }
+
+        l[i] += m * (wetL - l[i]);
+        r[i] += m * (wetR - r[i]);
+        w_ = (w_ + 1) & mask_;
+    }
+    if (mix <= 0.0f && mix_.cur < 1e-6f) mix_.set(0); // ramp rounding: really off
+}
+
 // ---------------------------------------------------------------- phaser
 
 namespace {

@@ -74,7 +74,7 @@ extension Page {
     /// are two dials wide, chop ORDER a full row. Off/On switches take one, like a dial.
     static func columnSpan(_ id: SCParamID) -> Int {
         if id == SC_P_ORDER { return 4 }
-        if id == SC_P_REC_SOURCE || isModField(id, SC_MOD_SYNC) { return 2 }
+        if id == SC_P_REC_SOURCE || id == SC_P_PITCH_DIRECTION || isModField(id, SC_MOD_SYNC) { return 2 }
         return 1
     }
 
@@ -104,6 +104,7 @@ extension SCInsert: @retroactive Identifiable {
         switch self {
         case SC_FX_CRUSH: "BITCRUSH"
         case SC_FX_RING: "RINGMOD"
+        case SC_FX_PITCH: "PITCH"
         case SC_FX_PHASER: "PHASER"
         case SC_FX_CHORUS: "CHORUS"
         default: "FILTER"
@@ -115,10 +116,29 @@ extension SCInsert: @retroactive Identifiable {
         switch self {
         case SC_FX_CRUSH: [SC_P_CRUSH_BITS, SC_P_CRUSH_RATE]
         case SC_FX_RING: [SC_P_RING_FREQ]
+        case SC_FX_PITCH: [SC_P_PITCH_SHIFT, SC_P_PITCH_INTERVAL, SC_P_PITCH_DIRECTION, SC_P_PITCH_DOUBLE]
         case SC_FX_PHASER: [SC_P_PHASER_RATE, SC_P_PHASER_DEPTH, SC_P_PHASER_FEEDBACK]
         case SC_FX_CHORUS: [SC_P_CHORUS_RATE, SC_P_CHORUS_DEPTH]
         default: [SC_P_FILTER, SC_P_RESONANCE]
         }
+    }
+
+    /// The FX panel's grid with three or more settings: settings then MIX, two to a row, except that a
+    /// wide control (`Page.columnSpan` > 1) takes a row of its own.
+    var rows: [[SCParamID]] {
+        var rows: [[SCParamID]] = []
+        var row: [SCParamID] = []
+        for p in params + [mixParam] {
+            if Page.columnSpan(p) > 1 {
+                if !row.isEmpty { rows.append(row); row = [] }
+                rows.append([p])
+            } else {
+                row.append(p)
+                if row.count == 2 { rows.append(row); row = [] }
+            }
+        }
+        if !row.isEmpty { rows.append(row) }
+        return rows
     }
 
     /// Dry → wet; 0 is off.
@@ -126,6 +146,7 @@ extension SCInsert: @retroactive Identifiable {
         switch self {
         case SC_FX_CRUSH: SC_P_CRUSH_MIX
         case SC_FX_RING: SC_P_RING_MIX
+        case SC_FX_PITCH: SC_P_PITCH_MIX
         case SC_FX_PHASER: SC_P_PHASER_MIX
         case SC_FX_CHORUS: SC_P_CHORUS_MIX
         default: SC_P_FILTER_MIX

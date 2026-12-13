@@ -55,8 +55,8 @@ Design pillars
 - [ ] Scenes/snapshots of all params with morphing
 - [ ] Slice editing: transient detection, manual slice points
 - [ ] More fx
-  - [ ] Reverse delay
-  - [ ] Pitch shifter
+  - [x] Reverse delay
+  - [x] Pitch shifter (with doubler)
   - [ ] Comb filter
   - [ ] Time stretch
   - [ ] Grain delay

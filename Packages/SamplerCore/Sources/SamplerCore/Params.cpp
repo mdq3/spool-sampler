@@ -61,6 +61,11 @@ struct Table {
         set(SC_P_CRUSH_MIX, "Bitcrush Mix", "MIX", 0, 1, 0, SC_UNIT_PERCENT, M);
         set(SC_P_RING_FREQ, "Ringmod Freq", "FREQ", 1, 5000, 220, SC_UNIT_HZ, M, false, 3.0f);
         set(SC_P_RING_MIX, "Ringmod Mix", "MIX", 0, 1, 0, SC_UNIT_PERCENT, M);
+        set(SC_P_PITCH_SHIFT, "Pitch Shift", "SHIFT", -24, 24, 0, SC_UNIT_SEMITONES, M, D);
+        set(SC_P_PITCH_INTERVAL, "Doubler Interval", "INTERVAL", 0, 12, 7, SC_UNIT_SEMITONES, M, D);
+        set(SC_P_PITCH_DIRECTION, "Doubler Direction", "DIRECTION", 0, 2, 0, SC_UNIT_CHOICE, false, D);
+        set(SC_P_PITCH_DOUBLE, "Doubler Level", "DOUBLE", 0, 1, 0.6f, SC_UNIT_PERCENT, M);
+        set(SC_P_PITCH_MIX, "Pitch Mix", "MIX", 0, 1, 0, SC_UNIT_PERCENT, M);
         set(SC_P_PHASER_RATE, "Phaser Rate", "RATE", 0.02f, 5, 0.3f, SC_UNIT_HZ, M, false, 2.5f);
         set(SC_P_PHASER_DEPTH, "Phaser Depth", "DEPTH", 0, 1, 0.7f, SC_UNIT_PERCENT, M);
         set(SC_P_PHASER_FEEDBACK, "Phaser Feedback", "FDBK", 0, 1, 0.5f, SC_UNIT_PERCENT, M);
@@ -164,6 +169,7 @@ const char *choiceLabel(int id, int index) {
     static const char *syncs[] = {"Free", "Loop"};
     static const char *sources[] = {"Input", "Resample"};
     static const char *offOn[] = {"Off", "On"};
+    static const char *directions[] = {"Up", "Down", "Both"};
 
     auto pick = [index](const char *const *arr, int count) -> const char * {
         return (index >= 0 && index < count) ? arr[index] : nullptr;
@@ -171,6 +177,7 @@ const char *choiceLabel(int id, int index) {
     if (id == SC_P_MODE) return pick(modes, 3);
     if (id == SC_P_ORDER) return pick(orders, 4);
     if (id == SC_P_REC_SOURCE) return pick(sources, 2);
+    if (id == SC_P_PITCH_DIRECTION) return pick(directions, 3);
     if (id == SC_P_SCRUB || id == SC_P_BOUNCE || id == SC_P_HEAD2 || id == SC_G_DELAY_REVERSE)
         return pick(offOn, 2);
     if (id >= SC_P_MOD1_SHAPE && id <= SC_P_MOD4_DEST) {

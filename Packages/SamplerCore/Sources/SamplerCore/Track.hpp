@@ -202,16 +202,18 @@ private:
     double ringPhase_ = 0;
     Ramp ringMix_, crushMix_, filterMix_;
     // chain order as applied (SC_P_FX_ORDER), and the duck that hides a change of order
-    int32_t order_[SC_NUM_INSERTS] = {SC_FX_CRUSH, SC_FX_RING, SC_FX_PHASER, SC_FX_CHORUS, SC_FX_FILTER};
+    int32_t order_[SC_NUM_INSERTS] = {SC_FX_CRUSH, SC_FX_RING, SC_FX_PITCH, SC_FX_PHASER, SC_FX_CHORUS, SC_FX_FILTER};
     int orderCode_ = 0;
     float duckGain_ = 1;
     int duckHold_ = 0; // samples left at silence after a swap
     static constexpr float kOrderDuckSeconds = 0.004f;
-    // Longer than the chorus's longest tap (15 ms): its delay line holds only new-order audio by
-    // the time the sound returns, so reading across the old/new boundary can't step.
-    static constexpr float kOrderHoldSeconds = 0.016f;
+    // Longer than the longest delay tap of any insert (the pitch shifter's, 45 ms): every delay line
+    // holds only new-order audio by the time the sound returns, so reading across the old/new boundary
+    // can't step.
+    static constexpr float kOrderHoldSeconds = 0.048f;
     Phaser phaser_;
     Chorus chorus_;
+    PitchShifter pitch_;
 
     SVF lp_[2], hp_[2];
     Ramp gainL_, gainR_, sendDelay_, sendReverb_;

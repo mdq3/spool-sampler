@@ -10,6 +10,9 @@ enum Theme {
     static let panel = dyn(light: 0xFFFFFF, dark: 0x1E1E1E)
     static let panelHi = dyn(light: 0xE4E0DA, dark: 0x2A2A2A)
     static let line = dyn(light: 0xD3CFC8, dark: 0x3A3A3A)
+    /// Dividing rules (`Rule`): between the transport rows, between the FX rail and its settings.
+    static let rule = dyn(light: 0xD3CFC8, dark: 0x222222)
+    static let ruleThickness: CGFloat = 1
     static let dim = dyn(light: 0x6F6B65, dark: 0x868686)
     /// Primary text and marks drawn over panels (playhead, mod dots).
     static let text = dyn(light: 0x1C1A18, dark: 0xF5F5F5)
@@ -72,4 +75,16 @@ extension SCTrackState {
     var isWriting: Bool { status == SC_TRACK_RECORDING || status == SC_TRACK_OVERDUBBING }
     var isEmpty: Bool { status == SC_TRACK_EMPTY }
     var isRunning: Bool { status == SC_TRACK_PLAYING || status == SC_TRACK_OVERDUBBING }
+}
+
+/// A thin dividing line, the same everywhere: a horizontal one fills the width, a vertical one the height.
+struct Rule: View {
+    var axis: Axis = .horizontal
+
+    var body: some View {
+        Rectangle()
+            .fill(Theme.rule)
+            .frame(width: axis == .vertical ? Theme.ruleThickness : nil,
+                   height: axis == .horizontal ? Theme.ruleThickness : nil)
+    }
 }

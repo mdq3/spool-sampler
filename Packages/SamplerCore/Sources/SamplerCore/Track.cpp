@@ -122,6 +122,7 @@ void Track::prepare(float sampleRate, size_t capacityFrames, uint32_t seed, bool
     duckHold_ = 0;
     phaser_.prepare(sr_);
     chorus_.prepare(sr_);
+    pitch_.prepare(sr_);
     gainL_.set(0);
     gainR_.set(0);
     sendDelay_.set(0);
@@ -845,6 +846,10 @@ void Track::runInserts(float *sigL, float *sigR, int n) {
         switch (order_[k]) {
         case SC_FX_CRUSH: fxCrush(sigL, sigR, n); break;
         case SC_FX_RING: fxRing(sigL, sigR, n); break;
+        case SC_FX_PITCH:
+            pitch_.process(sigL, sigR, n, eff_[SC_P_PITCH_SHIFT], eff_[SC_P_PITCH_INTERVAL],
+                           (int)base_[SC_P_PITCH_DIRECTION], eff_[SC_P_PITCH_DOUBLE], eff_[SC_P_PITCH_MIX]);
+            break;
         case SC_FX_PHASER:
             phaser_.process(sigL, sigR, n, eff_[SC_P_PHASER_RATE], eff_[SC_P_PHASER_DEPTH],
                             eff_[SC_P_PHASER_FEEDBACK], eff_[SC_P_PHASER_MIX]);

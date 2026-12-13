@@ -35,9 +35,7 @@ struct ContentView: View {
                     VStack(spacing: 12) {
                         TransportBar()
                         // Below the selected track's transport: play/stop for every track.
-                        Rectangle()
-                            .fill(Theme.line.opacity(0.3))
-                            .frame(height: 1)
+                        Rule()
                         MasterTransport()
                     }
                     .onGeometryChange(for: CGFloat.self) { $0.size.height } action: {
@@ -105,13 +103,20 @@ struct PageTray: View {
             if model.page == .source { ModeBar() }
             if model.page == .mod { ModSlotBar() }
             if model.page == .master { MixTabBar() }
-            // Scrolls when a page (e.g. FX) is taller than the tray; knobs keep their drags.
-            ScrollView {
-                PageControls()
-                    .padding(.bottom, 12)
+            if model.page == .fx {
+                // Its effect rail and settings each scroll on their own. A drag on the tray would
+                // win over their scrolling, so a column only moves the tray while it has nothing
+                // to scroll; the top strip always does.
+                FXChain(trayDrag: AnyGesture(resize(rest: rest)))
+            } else {
+                // Scrolls when a page is taller than the tray; knobs keep their drags.
+                ScrollView {
+                    PageControls()
+                        .padding(.bottom, 12)
+                }
+                .scrollBounceBehavior(.basedOnSize)
+                .scrollIndicators(.hidden)
             }
-            .scrollBounceBehavior(.basedOnSize)
-            .scrollIndicators(.hidden)
         }
         .padding(.horizontal, 14)
         .padding(.top, 40) // room for the grab handle
@@ -126,15 +131,17 @@ struct PageTray: View {
                 .frame(width: 40, height: 5)
                 .padding(.top, 12)
                 .frame(maxWidth: .infinity, minHeight: 40, alignment: .top)
-                .allowsHitTesting(false) // dragged by the tray's own gesture, below
+                .contentShape(Rectangle())
+                .gesture(resize(rest: rest))
         }
         .contentShape(Rectangle())
-        // Controls keep their own gestures; a vertical drag anywhere else moves the tray.
-        .gesture(resize(rest: rest))
+        // Controls keep their own gestures; a vertical drag anywhere else moves the tray. The FX
+        // page routes the drag itself (see above), so here it is left to the tray's contents.
+        .gesture(resize(rest: rest), including: model.page == .fx ? .subviews : .all)
         .padding(.horizontal, -14) // edge to edge, past the screen's side padding
     }
 
-    private func resize(rest: CGFloat) -> some Gesture {
+    private func resize(rest: CGFloat) -> some Gesture<DragGesture.Value> {
         // Measured on screen: the tray's own frame moves with the finger as it resizes.
         DragGesture(minimumDistance: 10, coordinateSpace: .global)
             .onChanged { drag = $0.translation.height }
@@ -272,7 +279,7 @@ struct PageControls: View {
 
     var body: some View {
         switch model.page {
-        case .fx: FXChain().padding(.top, 4)
+        case .fx: EmptyView() // shown by the tray itself, outside this page's scroll view
         case .master: MixPage().padding(.top, 4)
         default: knobs
         }

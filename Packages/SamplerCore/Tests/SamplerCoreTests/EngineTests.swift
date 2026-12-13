@@ -71,6 +71,11 @@ final class Harness {
     }
 }
 
+/// Strongest power within `width` Hz of `freq` (for slightly detuned tones).
+func bandPower(_ x: [Float], _ freq: Double, _ sr: Double, width: Double = 4) -> Double {
+    stride(from: freq - width, through: freq + width, by: 0.25).map { power(x, $0, sr) }.max()!
+}
+
 /// Power of `x` at `freq` (single-bin DFT).
 func power(_ x: [Float], _ freq: Double, _ sr: Double) -> Double {
     var re = 0.0, im = 0.0
@@ -803,6 +808,97 @@ func destIndex(of p: SCParamID) -> Float {
         #expect(rms(diff) > 0.1 * rms(wet.l))
     }
 
+    func renderPitch(shift: Float, interval: Float = 7, direction: Float = 0, double: Float, mix: Float)
+        -> (l: [Float], r: [Float])
+    {
+        let h = Harness()
+        h.dryOnly()
+        h.recordSine(seconds: 1.0)
+        h.set(SC_P_PITCH_SHIFT, shift)
+        h.set(SC_P_PITCH_INTERVAL, interval)
+        h.set(SC_P_PITCH_DIRECTION, direction)
+        h.set(SC_P_PITCH_DOUBLE, double)
+        h.set(SC_P_PITCH_MIX, mix)
+        _ = h.run(seconds: 0.1)
+        return h.run(seconds: 0.5)
+    }
+
+    @Test func pitchShiftMovesTheTone() {
+        let semitone = pow(2.0, 1.0 / 12.0)
+        let dry = rms(renderPitch(shift: 0, double: 0, mix: 0).l)
+        for shift in [12, 7, -5, -12] {
+            let out = renderPitch(shift: Float(shift), double: 0, mix: 1).l
+            // A pure tone comes out as lines a grain rate apart (up to ~25 Hz) around the shifted pitch.
+            let shifted = bandPower(out, 440 * pow(semitone, Double(shift)), 48_000, width: 14)
+            #expect(shifted > 50 * power(out, 440, 48_000), "shift \(shift)")
+            #expect(rms(out) > 0.8 * dry && rms(out) < 1.2 * dry, "shift \(shift)")
+        }
+    }
+
+    @Test func pitchShiftAtZeroIsDryAndMixZeroIsOff() {
+        let h = Harness()
+        h.dryOnly()
+        h.recordSine(seconds: 1.0)
+        _ = h.run(seconds: 0.1)
+        let plain = h.run(seconds: 0.3).l
+        for (shift, mix) in [(Float(0), Float(1)), (12, 0)] {
+            let out = renderPitch(shift: shift, double: 0, mix: mix)
+            #expect(rms(out.l) > 0.95 * rms(plain) && rms(out.l) < 1.05 * rms(plain), "shift \(shift) mix \(mix)")
+            #expect(power(out.l, 440, 48_000) > 1_000 * power(out.l, 880, 48_000))
+        }
+    }
+
+    @Test func doublerAddsTheIntervalWithStereoWidth() {
+        let fifth = 440 * pow(2.0, 7.0 / 12.0)
+        let out = renderPitch(shift: 0, interval: 7, double: 1, mix: 1)
+        // The input itself plus a fifth above, about as loud as each other.
+        let root = power(out.l, 440, 48_000), harmony = bandPower(out.l, fifth, 48_000)
+        #expect(harmony > 0.2 * root && harmony < 5 * root)
+        #expect(harmony > 50 * power(out.l, 550, 48_000))
+        // L and R doublers are detuned apart.
+        let diff = zip(out.l, out.r).map { $0 - $1 }
+        #expect(rms(diff) > 0.05 * rms(out.l))
+
+        let octaveDown = renderPitch(shift: 12, interval: 12, direction: 1, double: 1, mix: 1).l
+        let up = bandPower(octaveDown, 880, 48_000, width: 14), down = bandPower(octaveDown, 440, 48_000)
+        #expect(up > 0.2 * down && down > 0.2 * up)
+    }
+
+    @Test func doublerDirectionPicksVoicesAboveBelowOrBoth() {
+        let fifthUp = 440 * pow(2.0, 7.0 / 12.0), fifthDown = 440 * pow(2.0, -7.0 / 12.0)
+        func voices(_ direction: Float) -> (up: Double, down: Double, root: Double) {
+            let out = renderPitch(shift: 0, interval: 7, direction: direction, double: 1, mix: 1).l
+            // The lower voice's splices come half as often: its lines sit closer together.
+            return (bandPower(out, fifthUp, 48_000, width: 14), bandPower(out, fifthDown, 48_000, width: 8),
+                    power(out, 440, 48_000))
+        }
+        let up = voices(0), down = voices(1), both = voices(2)
+        #expect(up.up > 20 * up.down)
+        #expect(down.down > 20 * down.up)
+        #expect(both.up > 0.2 * both.root && both.down > 0.2 * both.root)
+        // Voices are normalised to about one voice's level: the root's power goes from 1/2 (with
+        // one doubler) to 1/3 (with two).
+        #expect(both.root > 0.55 * up.root && both.root < 0.8 * up.root)
+    }
+
+    @Test func pitchShiftHasNoClicksWhenShiftChanges() {
+        let h = Harness()
+        h.dryOnly()
+        h.recordSine(seconds: 1.0)
+        h.set(SC_P_PITCH_MIX, 1)
+        h.set(SC_P_PITCH_DOUBLE, 0)
+        let before = h.run(seconds: 0.2).l
+        let steady = zip(before.dropFirst(), before).map { abs($0 - $1) }.max()!
+        var outs: [Float] = []
+        for shift: Float in [0, 7, 7, -12, 0, 24] {
+            h.set(SC_P_PITCH_SHIFT, shift)
+            outs += h.run(seconds: 0.15).l
+        }
+        let jump = zip(outs.dropFirst(), outs).map { abs($0 - $1) }.max()!
+        // Two octaves up moves 4x as fast per sample as the dry tone; anything far beyond that is a step.
+        #expect(jump < 5 * steady)
+    }
+
     @Test func fxOrderRoundTrips() {
         var seen = Set<[Int32]>()
         for code in 0..<Int32(SC_FX_ORDER_COUNT) {
@@ -815,7 +911,7 @@ func destIndex(of p: SCParamID) -> Float {
         #expect(seen.count == Int(SC_FX_ORDER_COUNT))
         var first = [Int32](repeating: -1, count: Int(SC_NUM_INSERTS))
         sc_fx_order_decode(0, &first)
-        #expect(first == [SC_FX_CRUSH, SC_FX_RING, SC_FX_PHASER, SC_FX_CHORUS, SC_FX_FILTER].map { Int32($0.rawValue) })
+        #expect(first == [SC_FX_CRUSH, SC_FX_RING, SC_FX_PITCH, SC_FX_PHASER, SC_FX_CHORUS, SC_FX_FILTER].map { Int32($0.rawValue) })
         #expect(sc_fx_order_encode([0, 0, 1, 2, 3]) == -1)
         #expect(sc_fx_order_encode([0, 1, 2, 3, 9]) == -1)
     }

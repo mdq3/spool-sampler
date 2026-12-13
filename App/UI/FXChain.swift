@@ -4,15 +4,55 @@ import SwiftUI
 /// FX page: the selected track's insert chain as a rail down the left, in the order the sound runs
 /// through it (tap a block to edit it, hold and drag it to reorder), and the chosen effect's
 /// controls beside it. Every effect has the same MIX dial (dry → wet, 0 = off).
+/// The rail and the settings scroll on their own, so in the half tray either can be scrolled
+/// without moving the other out of view. Fills the height it is given (the tray's).
 struct FXChain: View {
     @Environment(AppModel.self) private var model
+    /// The tray's resize drag: a column takes it only while its content fits, since it would
+    /// otherwise beat the column's scrolling.
+    let trayDrag: AnyGesture<DragGesture.Value>
+    @State private var railScrolls = false
+    @State private var deviceScrolls = false
+
+    /// Room around the rail inside its scroll view, so a lifted block's scale and shadow aren't clipped.
+    private static let railInset: CGFloat = 6
+    /// Space either side of the rule between the rail and the settings.
+    private static let ruleGap: CGFloat = 10
 
     var body: some View {
-        HStack(alignment: .top, spacing: 14) {
-            FXRail()
-                .frame(width: 96)
-            FXDevice(insert: model.fxSlot)
+        HStack(alignment: .top, spacing: 0) {
+            column(scrolls: $railScrolls) {
+                FXRail()
+                    .frame(width: 96)
+                    .padding(Self.railInset)
+            }
+            .frame(width: 96 + 2 * Self.railInset)
+            // The inset reaches past the tray margin and the top, so the rail itself stays put.
+            .padding(.leading, -Self.railInset)
+            .padding(.top, 4 - Self.railInset)
+            // Rail | settings, like the rule between the transport rows on the main page.
+            Rule(axis: .vertical)
+                .padding(.vertical, 4)
+                .padding(.leading, Self.ruleGap - Self.railInset)
+                .padding(.trailing, Self.ruleGap)
+            column(scrolls: $deviceScrolls) {
+                FXDevice(insert: model.fxSlot)
+                    .padding(.top, 4)
+                    .padding(.bottom, 12)
+            }
         }
+    }
+
+    private func column<Content: View>(scrolls: Binding<Bool>, @ViewBuilder _ content: () -> Content) -> some View {
+        ScrollView {
+            content()
+        }
+        .scrollBounceBehavior(.basedOnSize)
+        .scrollIndicators(.hidden)
+        .onScrollGeometryChange(for: Bool.self) { $0.contentSize.height > $0.containerSize.height + 0.5 } action: {
+            scrolls.wrappedValue = $1
+        }
+        .gesture(trayDrag, including: scrolls.wrappedValue ? .subviews : .all)
     }
 }
 
@@ -22,8 +62,6 @@ private struct FXRail: View {
     @State private var dragging: SCInsert?
     @State private var target = 0
     @State private var dragY: CGFloat = 0
-    /// Resets if the system takes the touch (e.g. the tray scrolls), so no block stays lifted.
-    @GestureState private var pressing = false
 
     private static let blockHeight: CGFloat = 54
     private static let gap: CGFloat = 14
@@ -53,7 +91,7 @@ private struct FXRail: View {
                     .scaleEffect(lifted ? 1.05 : 1)
                     .offset(y: slot * Self.pitch + (lifted ? dragY : 0))
                     .zIndex(lifted ? 1 : 0)
-                    .highPriorityGesture(reorder(fx, order: order))
+                    .gesture(HoldDrag { phase in reorder(fx, phase, order: order) })
                     // Alongside the hold-to-drag, which would otherwise swallow a quick tap.
                     .simultaneousGesture(TapGesture().onEnded { model.fxSlot = fx })
                     .accessibilityElement(children: .ignore)
@@ -68,9 +106,6 @@ private struct FXRail: View {
         .frame(height: CGFloat(order.count) * Self.pitch - Self.gap, alignment: .top)
         .sensoryFeedback(.impact(weight: .medium), trigger: dragging) { _, new in new != nil }
         .sensoryFeedback(.selection, trigger: target)
-        .onChange(of: pressing) { _, now in
-            if !now { drop(order: model.fxOrder) }
-        }
     }
 
     private func block(_ fx: SCInsert) -> some View {
@@ -118,28 +153,25 @@ private struct FXRail: View {
     }
 
     /// Hold, then drag: the block follows the finger and the others close up around its new slot.
-    private func reorder(_ fx: SCInsert, order: [SCInsert]) -> some Gesture {
-        LongPressGesture(minimumDuration: 0.25)
-            .sequenced(before: DragGesture(minimumDistance: 0))
-            .updating($pressing) { value, state, _ in
-                if case .second(true, _) = value { state = true }
+    private func reorder(_ fx: SCInsert, _ phase: HoldDrag.Phase, order: [SCInsert]) {
+        switch phase {
+        case .lifted:
+            dragging = fx
+            model.fxSlot = fx
+            target = order.firstIndex(of: fx) ?? 0
+            dragY = 0
+        case .moved(let dy):
+            guard dragging == fx else { return }
+            dragY = dy
+            let from = CGFloat(order.firstIndex(of: fx) ?? 0)
+            let slot = Int(((from * Self.pitch + dragY) / Self.pitch).rounded())
+            let clamped = max(0, min(order.count - 1, slot))
+            if clamped != target {
+                withAnimation(.spring(response: 0.25, dampingFraction: 0.85)) { target = clamped }
             }
-            .onChanged { value in
-                guard case .second(true, let drag) = value else { return }
-                if dragging == nil {
-                    dragging = fx
-                    model.fxSlot = fx
-                    target = order.firstIndex(of: fx) ?? 0
-                }
-                dragY = drag?.translation.height ?? 0
-                let from = CGFloat(order.firstIndex(of: fx) ?? 0)
-                let slot = Int(((from * Self.pitch + dragY) / Self.pitch).rounded())
-                let clamped = max(0, min(order.count - 1, slot))
-                if clamped != target {
-                    withAnimation(.spring(response: 0.25, dampingFraction: 0.85)) { target = clamped }
-                }
-            }
-            .onEnded { _ in drop(order: order) }
+        case .dropped:
+            drop(order: order)
+        }
     }
 
     /// The chain as it would be if the lifted block dropped now.
@@ -203,8 +235,9 @@ private struct FlowArrow: Shape {
 }
 
 /// The chosen effect's own controls (two columns, filled from the left) and its MIX dial, straight
-/// on the tray (unboxed). With one or two settings, MIX sits centred underneath them; with three,
-/// it fills the fourth cell of the 2 × 2 grid, next to the lower setting.
+/// on the tray (unboxed). With one or two settings, MIX sits centred underneath them; with three or
+/// more, it takes the next cell of the grid (the fourth of a 2 × 2 one, next to the lower setting).
+/// A wide control (the pitch doubler's direction) takes a full row.
 private struct FXDevice: View {
     let insert: SCInsert
 
@@ -220,8 +253,20 @@ private struct FXDevice: View {
                 .foregroundStyle(Theme.text)
                 .frame(maxWidth: .infinity)
             if params.count >= 3 {
-                LazyVGrid(columns: columns, spacing: 14) {
-                    ForEach(params + [insert.mixParam], id: \.rawValue) { ParamControl(param: $0, size: Self.knobSize) }
+                Grid(horizontalSpacing: 8, verticalSpacing: 14) {
+                    ForEach(insert.rows, id: \.first!.rawValue) { row in
+                        GridRow {
+                            if row.count == 1 && Page.columnSpan(row[0]) > 1 {
+                                ParamControl(param: row[0], size: Self.knobSize)
+                                    .gridCellColumns(2)
+                            } else {
+                                ForEach(row, id: \.rawValue) { p in
+                                    ParamControl(param: p, size: Self.knobSize)
+                                        .frame(maxWidth: .infinity)
+                                }
+                            }
+                        }
+                    }
                 }
             } else {
                 VStack(spacing: 14) {
@@ -234,5 +279,45 @@ private struct FXDevice: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+/// Hold a moment, then drag. A UIKit long press rather than SwiftUI's LongPressGesture + DragGesture,
+/// which would stop the rail's scroll view from scrolling when a swipe starts on a block: this one
+/// lets a quick swipe go to the scroll view and only takes the touch once the hold is recognised.
+private struct HoldDrag: UIGestureRecognizerRepresentable {
+    enum Phase {
+        case lifted
+        case moved(CGFloat) // vertical distance from where the hold began, in points
+        case dropped        // released, or the system took the touch
+    }
+
+    let onPhase: (Phase) -> Void
+
+    func makeCoordinator(converter: CoordinateSpaceConverter) -> Coordinator { Coordinator() }
+
+    func makeUIGestureRecognizer(context: Context) -> UILongPressGestureRecognizer {
+        let g = UILongPressGestureRecognizer()
+        g.minimumPressDuration = 0.25
+        return g
+    }
+
+    func handleUIGestureRecognizerAction(_ recognizer: UILongPressGestureRecognizer, context: Context) {
+        let y = context.converter.location(in: .global).y
+        switch recognizer.state {
+        case .began:
+            context.coordinator.startY = y
+            onPhase(.lifted)
+        case .changed:
+            onPhase(.moved(y - context.coordinator.startY))
+        case .ended, .cancelled, .failed:
+            onPhase(.dropped)
+        default:
+            break
+        }
+    }
+
+    final class Coordinator {
+        var startY: CGFloat = 0
     }
 }

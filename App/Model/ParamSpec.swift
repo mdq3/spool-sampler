@@ -42,6 +42,13 @@ struct ParamSpec: Identifiable, Sendable {
         sc_param_choice_label(id, Int32(index)).map { String(cString: $0) }
     }
 
+    /// A musical interval of `semitones` (0...12): "UNISON", "m3", "5th", "OCT".
+    static func intervalName(_ semitones: Int) -> String {
+        let names = ["UNISON", "m2", "M2", "m3", "M3", "4th", "TT", "5th", "m6", "M6", "m7", "M7", "OCT"]
+        let n = abs(semitones)
+        return n < names.count ? names[n] : "\(n)st"
+    }
+
     /// Human readable value. `synced` is only used for LFO rate params.
     func format(_ v: Float, synced: Bool = false) -> String {
         switch unit {
@@ -52,6 +59,8 @@ struct ParamSpec: Identifiable, Sendable {
         case SC_UNIT_SPEED:
             return String(format: "%.2fx", v)
         case SC_UNIT_SEMITONES:
+            if id == SC_P_PITCH_INTERVAL { return Self.intervalName(Int(v.rounded())) }
+            if isDiscrete { return String(format: "%+dst", Int(v.rounded())) }
             return String(format: "%+.1fst", v)
         case SC_UNIT_MS:
             return v >= 1000 ? String(format: "%.2fs", v / 1000) : "\(Int(v.rounded()))ms"

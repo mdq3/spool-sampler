@@ -22,8 +22,8 @@ extern "C" {
 #define SC_MAX_GRAINS 32
 #define SC_MOD_FIELDS 5
 #define SC_SCOPE_SAMPLES 2048 /* live output history per track, see sc_scope */
-#define SC_NUM_INSERTS 5       /* effects in each track's reorderable insert chain */
-#define SC_FX_ORDER_COUNT 120  /* SC_NUM_INSERTS! orders, see SC_P_FX_ORDER */
+#define SC_NUM_INSERTS 6       /* effects in each track's reorderable insert chain */
+#define SC_FX_ORDER_COUNT 720  /* SC_NUM_INSERTS! orders, see SC_P_FX_ORDER */
 
 typedef struct SCEngine SCEngine;
 
@@ -45,6 +45,7 @@ typedef enum {
 typedef enum {
     SC_FX_CRUSH = 0,
     SC_FX_RING,
+    SC_FX_PITCH,
     SC_FX_PHASER,
     SC_FX_CHORUS,
     SC_FX_FILTER
@@ -96,6 +97,11 @@ typedef enum {
     SC_P_CRUSH_MIX,     /* wet/dry crossfade (0 = off, the default; 1 = fully crushed) */
     SC_P_RING_FREQ,     /* ring modulator carrier, Hz */
     SC_P_RING_MIX,      /* ring modulator wet amount (0 = off) */
+    SC_P_PITCH_SHIFT,   /* pitch shifter main voice, whole semitones -24..24 */
+    SC_P_PITCH_INTERVAL,/* doubler interval from the main voice, whole semitones 0..12 (0 = detuned unison) */
+    SC_P_PITCH_DIRECTION,/* doubler voice above (0), below (1) or both (2) the main voice */
+    SC_P_PITCH_DOUBLE,  /* doubler voice level, 0..1 (0 = no doubler) */
+    SC_P_PITCH_MIX,     /* wet/dry crossfade (0 = off) */
     SC_P_PHASER_RATE,   /* phaser sweep rate, Hz */
     SC_P_PHASER_DEPTH,  /* sweep width, 0..1 (up to 6 octaves) */
     SC_P_PHASER_FEEDBACK,
@@ -108,7 +114,7 @@ typedef enum {
     SC_P_RESONANCE,
     SC_P_FILTER_MIX,    /* wet/dry crossfade (0 = off, the default; 1 = fully filtered) */
     SC_P_FX_ORDER,      /* order of the insert chain, 0..SC_FX_ORDER_COUNT-1: see sc_fx_order_decode.
-                           0 = crush → ring → phaser → chorus → filter. Changes duck the track briefly. */
+                           0 = crush → ring → pitch → phaser → chorus → filter. Changes duck the track briefly. */
     SC_P_DRIVE,
     SC_P_LEVEL,
     SC_P_PAN,

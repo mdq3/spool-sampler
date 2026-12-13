@@ -58,6 +58,33 @@ private:
     Ramp mix_;
 };
 
+/// Stereo pitch shifter with a doubler voice. Each voice reads the input through a delay line with two taps
+/// whose delay sweeps at (1 - ratio) samples per sample, half a sweep apart and Hann-windowed so they sum to
+/// unity: the windows hide each tap's jump back. The main voice is `semis` away from the input (at 0 it is the
+/// input itself, with no delay). The doubler voices sit `interval` semitones above and/or below the main voice
+/// (`direction`: 0 = above, 1 = below, 2 = both), detuned a few cents apart on L and R for width (more at a
+/// unison interval: the classic doubled-voice thickening; the two unison voices detune opposite ways).
+/// In place. mix is a wet/dry crossfade; at 0 the signal is untouched once the mix ramp has settled.
+class PitchShifter {
+public:
+    void prepare(float sr);
+    void reset();
+    void process(float *l, float *r, int n, float semis, float interval, int direction, float doubleLevel,
+                 float mix);
+
+private:
+    float read(const std::vector<float> &buf, float delay) const;
+    /// The two-tap read of one voice at `phase` (advanced by the caller).
+    float voice(const std::vector<float> &buf, float phase) const;
+    std::vector<float> l_, r_;
+    size_t mask_ = 0, w_ = 0;
+    float sr_ = 48000, window_ = 2160;
+    float mainPhase_ = 0;
+    float dblPhase_[2][2] = {}; // [up, down][L, R]
+    float shifted_ = 0; // 0 = main voice is the dry input, 1 = pitched (crossfades when SHIFT leaves/reaches 0)
+    Ramp mix_, dbl_[2]; // doubler levels, up and down: a change of direction fades voices in and out
+};
+
 /// Stereo phaser: a chain of first-order allpasses swept by an LFO (L/R a quarter cycle apart),
 /// with feedback around the chain. In place. mix 0 = untouched … 1 = dry + wet summed equally
 /// (deepest notches).

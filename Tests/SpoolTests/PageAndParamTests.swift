@@ -128,4 +128,23 @@ import Testing
             }
         }
     }
+
+    @Test func pitchParamsReadAsSemitonesAndIntervals() {
+        #expect(ParamSpec(SC_P_PITCH_SHIFT).format(12) == "+12st")
+        #expect(ParamSpec(SC_P_PITCH_SHIFT).format(-5) == "-5st")
+        #expect(ParamSpec(SC_P_GRAIN_PITCH).format(3.5) == "+3.5st")
+        #expect(ParamSpec(SC_P_PITCH_INTERVAL).format(7) == "5th")
+        #expect(ParamSpec(SC_P_PITCH_INTERVAL).format(10) == "m7")
+        #expect(ParamSpec(SC_P_PITCH_INTERVAL).format(12) == "OCT")
+        #expect(ParamSpec(SC_P_PITCH_INTERVAL).format(0) == "UNISON")
+        #expect((0...2).map { ParamSpec(SC_P_PITCH_DIRECTION).format(Float($0)) } == ["Up", "Down", "Both"])
+        #expect(SC_FX_PITCH.mixParam == SC_P_PITCH_MIX)
+    }
+
+    @Test func fxPanelRowsGiveWideControlsARowOfTheirOwn() {
+        // The doubler's direction split sits under SHIFT / INTERVAL, across both columns.
+        #expect(SC_FX_PITCH.rows == [[SC_P_PITCH_SHIFT, SC_P_PITCH_INTERVAL], [SC_P_PITCH_DIRECTION],
+                                     [SC_P_PITCH_DOUBLE, SC_P_PITCH_MIX]])
+        #expect(SC_FX_PHASER.rows == [[SC_P_PHASER_RATE, SC_P_PHASER_DEPTH], [SC_P_PHASER_FEEDBACK, SC_P_PHASER_MIX]])
+    }
 }

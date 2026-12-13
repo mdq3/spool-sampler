@@ -129,11 +129,11 @@ import Testing
 
     @Test func fxOrderRoundTripsAndRejectsBadChains() {
         let m = AppModel()
-        #expect(m.fxOrder == [SC_FX_CRUSH, SC_FX_RING, SC_FX_PHASER, SC_FX_CHORUS, SC_FX_FILTER])
-        let reordered = [SC_FX_FILTER, SC_FX_CHORUS, SC_FX_CRUSH, SC_FX_PHASER, SC_FX_RING]
+        #expect(m.fxOrder == [SC_FX_CRUSH, SC_FX_RING, SC_FX_PITCH, SC_FX_PHASER, SC_FX_CHORUS, SC_FX_FILTER])
+        let reordered = [SC_FX_FILTER, SC_FX_CHORUS, SC_FX_PITCH, SC_FX_CRUSH, SC_FX_PHASER, SC_FX_RING]
         m.setFXOrder(reordered)
         #expect(m.fxOrder == reordered)
-        m.setFXOrder([SC_FX_CRUSH, SC_FX_CRUSH, SC_FX_PHASER, SC_FX_CHORUS, SC_FX_FILTER])
+        m.setFXOrder([SC_FX_CRUSH, SC_FX_CRUSH, SC_FX_PITCH, SC_FX_PHASER, SC_FX_CHORUS, SC_FX_FILTER])
         #expect(m.fxOrder == reordered)
     }
 
