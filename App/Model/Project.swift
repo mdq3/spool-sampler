@@ -229,6 +229,13 @@ extension AppModel {
         currentProject = ProjectInfo(id: info.id, name: data.name, modified: data.modified)
     }
 
+    /// Starts an empty, untitled project: every track cleared and every setting at its default.
+    /// Nothing is written to disk until it is saved.
+    func newProject() {
+        apply(ProjectData(name: "Untitled", modified: Date(), tracks: [], globals: [:]), samples: [])
+        currentProject = nil
+    }
+
     func deleteProject(_ info: ProjectInfo) throws {
         try projectStore.delete(info.id)
         if currentProject?.id == info.id { currentProject = nil }

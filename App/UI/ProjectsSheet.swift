@@ -38,6 +38,7 @@ struct ProjectsSheet: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
 
+    @State private var confirmingNew = false
     @State private var naming = false
     @State private var newName = ""
     @State private var saveTarget: ProjectInfo?
@@ -49,17 +50,13 @@ struct ProjectsSheet: View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: 12) {
-                    Button {
-                        newName = model.currentProject.map { "\($0.name) copy" } ?? ""
-                        naming = true
-                    } label: {
-                        Label("Save As New Project…", systemImage: "plus")
-                            .font(Theme.mono(13, weight: .semibold))
-                            .foregroundStyle(Theme.text)
-                            .frame(maxWidth: .infinity, minHeight: 56)
-                            .background(Theme.panel, in: RoundedRectangle(cornerRadius: 14))
+                    HStack(spacing: 12) {
+                        topButton("New Project", "doc") { confirmingNew = true }
+                        topButton("Save As New…", "plus") {
+                            newName = model.currentProject.map { "\($0.name) copy" } ?? ""
+                            naming = true
+                        }
                     }
-                    .buttonStyle(.plain)
 
                     Text("PROJECTS")
                         .font(Theme.mono(10, weight: .semibold))
@@ -91,6 +88,15 @@ struct ProjectsSheet: View {
             .navigationTitle("Projects")
             .navigationBarTitleDisplayMode(.inline)
         }
+        .alert("Start a New Project?", isPresented: $confirmingNew) {
+            Button("New Project", role: .destructive) {
+                model.newProject()
+                dismiss()
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("All four tracks will be cleared and every setting reset. Unsaved changes will be lost.")
+        }
         .alert("Save Project", isPresented: $naming) {
             TextField("Name", text: $newName)
             Button("Save") {
@@ -115,7 +121,7 @@ struct ProjectsSheet: View {
             }
             Button("Cancel", role: .cancel) {}
         } message: { _ in
-            Text("The current tracks and settings will be replaced. Anything not saved will be lost.")
+            Text("The current tracks and settings will be replaced. Unsaved changes will be lost.")
         }
         .alert("Delete “\(deleteTarget?.name ?? "")”?", isPresented: present($deleteTarget), presenting: deleteTarget) { p in
             Button("Delete", role: .destructive) {
@@ -130,6 +136,19 @@ struct ProjectsSheet: View {
         } message: {
             Text(errorText ?? "")
         }
+    }
+
+    private func topButton(_ title: String, _ icon: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Label(title, systemImage: icon)
+                .font(Theme.mono(13, weight: .semibold))
+                .foregroundStyle(Theme.text)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+                .frame(maxWidth: .infinity, minHeight: 56)
+                .background(Theme.panel, in: RoundedRectangle(cornerRadius: 14))
+        }
+        .buttonStyle(.plain)
     }
 
     /// Saving over the open project needs no confirmation; over any other project it does.

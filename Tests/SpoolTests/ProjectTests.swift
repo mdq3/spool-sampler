@@ -141,6 +141,31 @@ import Testing
         #expect(!FileManager.default.fileExists(atPath: store.directory.appendingPathComponent(p.id.uuidString).path))
     }
 
+    @Test func newProjectClearsTracksAndResetsSettings() async throws {
+        let m = AppModel(projectStore: tempStore())
+        m.recordSine(track: 0)
+        m.recordSine(track: 2)
+        m.set(SC_P_LEVEL, 0.3, track: 0)
+        m.set(SC_P_SPEED, 0.5, track: 1)
+        m.set(sc_mod_param(0, SC_MOD_DEST), 3, track: 1)
+        m.set(SC_P_FX_ORDER, 123, track: 2)
+        m.set(SC_G_MASTER, 0.2)
+        try await m.saveProject(name: "Kept", asNew: true)
+
+        m.newProject()
+        m.settle()
+        #expect(m.currentProject == nil)
+        #expect(m.projectName == nil)
+        #expect(m.projects.map(\.name) == ["Kept"]) // the saved project is untouched
+        for t in 0..<CoreEngine.trackCount {
+            #expect(m.status(t) == SC_TRACK_EMPTY)
+            for i in 0..<CoreEngine.paramCount {
+                let p = SCParamID(rawValue: UInt32(i))
+                #expect(m.value(p, track: t) == m.spec(p).defaultValue, "\(m.spec(p).name) on track \(t + 1)")
+            }
+        }
+    }
+
     @Test func missingParamsLoadAtDefaults() async throws {
         let store = tempStore()
         let m = AppModel(projectStore: store)
