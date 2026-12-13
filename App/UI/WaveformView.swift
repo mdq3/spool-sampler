@@ -3,11 +3,14 @@ import SwiftUI
 
 /// Loop overview for the selected track: peaks, loop window, tape head, chop slices and live
 /// grains. Two draggable calipers set the loop window (`SC_P_START` / `SC_P_END`); dragging
-/// inside the window moves both together. With the SCRUB button on, the calipers are locked and
-/// a finger on the waveform grabs the tape head anywhere in the recording instead.
+/// inside the window moves both together. A tap (no drag) plays/pauses the track. With the SCRUB
+/// button on, the calipers are locked and a finger on the waveform grabs the tape head anywhere in
+/// the recording instead; a quick tap still plays/pauses there.
 struct WaveformView: View {
     @Environment(AppModel.self) private var model
     @State private var drag: CaliperDrag?
+    /// When the current touch began (for telling a quick tap from a scrub hold).
+    @State private var touchStart: Date?
 
     /// What a drag gesture is moving, and the caliper values when it began.
     private struct CaliperDrag {
@@ -21,6 +24,11 @@ struct WaveformView: View {
     private static let minGap: Float = 0.01
     /// How close (in points) a touch must be to grab a caliper.
     private static let grabRadius: CGFloat = 28
+    /// Movement (in points) below which a touch counts as a tap rather than a caliper drag.
+    private static let tapSlop: CGFloat = 6
+    /// In scrub mode a touch also has to be shorter than this to count as a tap (a longer still
+    /// touch is holding the tape).
+    private static let scrubTapTime: TimeInterval = 0.25
 
     var body: some View {
         let st = model.selectedState
@@ -222,10 +230,12 @@ struct WaveformView: View {
         ctx.fill(Path(roundedRect: tab, cornerRadius: 2), with: .color(color))
     }
 
-    /// Scrub mode: the finger holds the tape head. Otherwise it moves the calipers.
+    /// Scrub mode: the finger holds the tape head. Otherwise it moves the calipers once the finger
+    /// has moved past `tapSlop`; a touch that never does is a tap and toggles play/pause.
     private func dragGesture(width: CGFloat, enabled: Bool) -> some Gesture {
         DragGesture(minimumDistance: 0)
             .onChanged { g in
+                if touchStart == nil { touchStart = g.time }
                 guard enabled, width > 0 else { return }
                 if model.scrubTrack != nil || (drag == nil && model.isScrubMode) {
                     model.scrub(to: Float(min(max(0, g.location.x / width), 1)),
@@ -234,6 +244,7 @@ struct WaveformView: View {
                 }
                 let s = model.value(SC_P_START), e = model.value(SC_P_END)
                 if drag == nil {
+                    guard hypot(g.translation.width, g.translation.height) >= Self.tapSlop else { return }
                     drag = CaliperDrag(target: pickTarget(at: g.startLocation.x, width: width, start: s, end: e),
                                        start: s, end: e)
                 }
@@ -252,14 +263,19 @@ struct WaveformView: View {
                     model.set(SC_P_END, ns + len)
                 }
             }
-            .onEnded { _ in
+            .onEnded { g in
+                let still = hypot(g.translation.width, g.translation.height) < Self.tapSlop
+                let quick = g.time.timeIntervalSince(touchStart ?? g.time) < Self.scrubTapTime
+                let wasTap = enabled && drag == nil && still && (model.isScrubMode ? quick : model.scrubTrack == nil)
                 drag = nil
+                touchStart = nil
                 model.endScrub()
+                if wasTap { model.command(SC_CMD_PLAY) }
             }
     }
 
     /// Nearest caliper within reach; otherwise inside the window moves it, outside grabs the
-    /// nearer caliper (so a tap outside the window snaps that edge to the touch).
+    /// nearer caliper (so a drag starting outside the window snaps that edge to the touch).
     private func pickTarget(at px: CGFloat, width: CGFloat, start: Float, end: Float) -> CaliperDrag.Target {
         let x = Float(px / width)
         let ds = abs(CGFloat(x - start)) * width
