@@ -20,6 +20,10 @@ final class AudioEngine {
     private var sourceNode: AVAudioSourceNode?
     private var sinkNode: AVAudioSinkNode?
     private var micGranted = false
+    /// True while the app is in the background. Playback keeps running there (background audio
+    /// mode), but the microphone is only used while the app is in the foreground.
+    private var inBackground = false
+    private var useInput: Bool { micGranted && !inBackground }
     private var observers: [NSObjectProtocol] = []
 
     init(core: CoreEngine) {
@@ -42,11 +46,11 @@ final class AudioEngine {
 
     private func configureSession() throws {
         let session = AVAudioSession.sharedInstance()
-        if micGranted {
+        if useInput {
             try session.setCategory(.playAndRecord, mode: .default, options: [.defaultToSpeaker, .allowBluetoothA2DP])
         } else {
             // Without mic permission an input-enabled session can stall the IO unit; play back only
-            // (resampling still works).
+            // (resampling still works). Also used in the background, so iOS releases the mic.
             try session.setCategory(.playback, mode: .default)
         }
         try session.setPreferredSampleRate(48_000)
@@ -77,7 +81,7 @@ final class AudioEngine {
         sourceNode = source
 
         var inputEnabled = false
-        if micGranted {
+        if useInput {
             let input = engine.inputNode
             let inputFormat = input.inputFormat(forBus: 0)
             if inputFormat.channelCount > 0, inputFormat.sampleRate > 0 {
@@ -100,6 +104,7 @@ final class AudioEngine {
     private func restart(reconfigure: Bool = false) {
         do {
             if reconfigure {
+                engine.stop() // don't change the session category under a running engine
                 try configureSession()
             } else {
                 try AVAudioSession.sharedInstance().setActive(true)
@@ -113,8 +118,26 @@ final class AudioEngine {
     /// Called when the app comes to the foreground: recover from a failed restart, or from an
     /// interruption whose "ended" notification never arrived (iOS doesn't guarantee one).
     private func resumeIfNeeded() {
+        inBackground = false
         let failed = if case .failed = status { true } else { false }
-        guard failed || !engine.isRunning else { return }
+        let inputMissing = micGranted && AVAudioSession.sharedInstance().category != .playAndRecord
+        guard failed || inputMissing || !engine.isRunning else { return }
+        restart(reconfigure: true)
+    }
+
+    /// Called when the app goes to the background: drop the input node and switch the session to
+    /// playback only, so the mic is released (playback continues).
+    private func enterBackground() {
+        inBackground = true
+        // Finish any recording/overdub (from either source): a new recording becomes a playing loop, an
+        // overdub drops back to playing.
+        for t in 0..<CoreEngine.trackCount {
+            let status = core.state(track: t).status
+            if status == SC_TRACK_RECORDING || status == SC_TRACK_OVERDUBBING {
+                core.send(SC_CMD_RECORD, track: t)
+            }
+        }
+        guard sinkNode != nil || AVAudioSession.sharedInstance().category == .playAndRecord else { return }
         restart(reconfigure: true)
     }
 
@@ -136,6 +159,12 @@ final class AudioEngine {
         })
         observers.append(center.addObserver(forName: AVAudioSession.mediaServicesWereResetNotification, object: nil, queue: .main) { [weak self] _ in
             Task { @MainActor in self?.restart(reconfigure: true) }
+        })
+        observers.append(center.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.enterBackground() }
+        })
+        observers.append(center.addObserver(forName: UIApplication.willEnterForegroundNotification, object: nil, queue: .main) { [weak self] _ in
+            Task { @MainActor in self?.resumeIfNeeded() }
         })
         observers.append(center.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
             Task { @MainActor in self?.resumeIfNeeded() }
