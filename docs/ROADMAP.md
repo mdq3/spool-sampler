@@ -54,6 +54,13 @@ Design pillars
   - [x] Phaser (8-stage, feedback) and stereo chorus, after the ringmod, all modulatable
 - [ ] Scenes/snapshots of all params with morphing
 - [ ] Slice editing: transient detection, manual slice points
+- [ ] More fx
+  - [ ] Reverse delay
+  - [ ] Pitch shifter
+  - [ ] Comb filter
+  - [ ] Time stretch
+  - [ ] Grain delay
+  - [ ] Resonator
 
 ## Phase 4 — integration
 
