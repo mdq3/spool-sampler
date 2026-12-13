@@ -153,4 +153,104 @@ import Testing
         #expect(m.value(SC_P_START, track: 0) == ParamSpec(SC_P_START).defaultValue)
         #expect(m.value(SC_P_END, track: 0) == ParamSpec(SC_P_END).defaultValue)
     }
+
+    // MARK: Undo
+
+    @Test(arguments: ["Trim", "Reverse", "Normalize"])
+    func undoPutsBackTheSampleAndCalipers(edit: String) throws {
+        let m = AppModel()
+        m.recordSine(track: 0, amp: 0.2)
+        m.set(SC_P_START, 0.2, track: 0)
+        m.set(SC_P_END, 0.7, track: 0)
+        let before = try #require(m.core.copySample(track: 0))
+        #expect(m.undoableEdit(0) == nil)
+
+        switch edit {
+        case "Trim": m.trimSample(0)
+        case "Reverse": m.reverseSample(0)
+        default: m.normalizeSample(0)
+        }
+        m.settle()
+        #expect(m.undoableEdit(0) == edit)
+        #expect(m.core.copySample(track: 0)?.left != before.left)
+
+        m.undoSampleEdit(0)
+        m.settle()
+        let after = try #require(m.core.copySample(track: 0))
+        #expect(after.left == before.left)
+        #expect(after.right == before.right)
+        #expect(approxEqual(m.value(SC_P_START, track: 0), 0.2))
+        #expect(approxEqual(m.value(SC_P_END, track: 0), 0.7))
+        #expect(m.status(0) == SC_TRACK_PLAYING)
+        #expect(m.undoableEdit(0) == nil) // one step only
+    }
+
+    @Test func undoTakesBackOnlyTheLastEdit() throws {
+        let m = AppModel()
+        m.recordSine(track: 0, amp: 0.2)
+        m.set(SC_P_END, 0.5, track: 0)
+        m.trimSample(0)
+        m.settle()
+        let trimmed = try #require(m.core.copySample(track: 0))
+        m.normalizeSample(0)
+        m.settle()
+        #expect(m.undoableEdit(0) == "Normalize")
+        m.undoSampleEdit(0)
+        m.settle()
+        #expect(m.core.copySample(track: 0)?.left == trimmed.left)
+    }
+
+    @Test func undoPasteOverASample() throws {
+        let m = AppModel()
+        m.recordSine(track: 0)
+        m.recordSine(track: 1, amp: 0.2)
+        let original = try #require(m.core.copySample(track: 1))
+        m.copySample(0)
+        m.pasteSample(1)
+        m.settle()
+        #expect(m.undoableEdit(1) == "Paste")
+        m.undoSampleEdit(1)
+        m.settle()
+        #expect(m.core.copySample(track: 1)?.left == original.left)
+    }
+
+    @Test func pasteOntoAnEmptyTrackHasNoUndo() {
+        let m = AppModel()
+        m.recordSine(track: 0)
+        m.copySample(0)
+        m.pasteSample(1)
+        m.settle()
+        #expect(m.undoableEdit(1) == nil)
+    }
+
+    @Test func clearingTheTrackDropsTheUndo() {
+        let m = AppModel()
+        m.recordSine(track: 0, amp: 0.2)
+        m.normalizeSample(0)
+        m.settle()
+        #expect(m.undoableEdit(0) != nil)
+        m.clearTrack(0)
+        m.settle()
+        #expect(m.undoableEdit(0) == nil)
+    }
+
+    @Test func recordingOverTheTrackDropsTheUndo() {
+        let m = AppModel()
+        m.recordSine(track: 0, amp: 0.2)
+        m.normalizeSample(0)
+        m.settle()
+        m.command(SC_CMD_RECORD, track: 0) // playing: starts an overdub
+        m.render(seconds: 0.1)
+        #expect(m.undoableEdit(0) == nil)
+    }
+
+    @Test func undoIsPerTrack() {
+        let m = AppModel()
+        m.recordSine(track: 0, amp: 0.2)
+        m.recordSine(track: 1, amp: 0.2)
+        m.normalizeSample(0)
+        m.settle()
+        #expect(m.undoableEdit(0) == "Normalize")
+        #expect(m.undoableEdit(1) == nil)
+    }
 }

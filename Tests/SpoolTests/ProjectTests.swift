@@ -89,6 +89,27 @@ import Testing
         #expect(approxEqual(m.value(SC_P_LEVEL, track: 0), 0.3))
     }
 
+    @Test func savesInTheSameSecondListNewestFirst() async throws {
+        let m = AppModel(projectStore: tempStore())
+        for name in ["A", "B", "C", "D"] { try await m.saveProject(name: name, asNew: true) }
+        #expect(m.projects.map(\.name) == ["D", "C", "B", "A"])
+    }
+
+    @Test func readsDatesSavedWithoutFractionsOfASecond() async throws {
+        let store = tempStore()
+        let m = AppModel(projectStore: store)
+        try await m.saveProject(name: "Old", asNew: true)
+        let id = try #require(m.currentProject?.id)
+        let file = store.directory.appendingPathComponent(id.uuidString).appendingPathComponent("project.json")
+        var json = try #require(try JSONSerialization.jsonObject(with: Data(contentsOf: file)) as? [String: Any])
+        json["modified"] = "2026-01-02T03:04:05Z"
+        try JSONSerialization.data(withJSONObject: json).write(to: file)
+
+        let listed = try #require(store.list().first)
+        #expect(listed.name == "Old")
+        #expect(listed.modified == Date(timeIntervalSince1970: 1_767_323_045))
+    }
+
     @Test func saveOverAnotherProjectReplacesItAndMakesItCurrent() async throws {
         let m = AppModel(projectStore: tempStore())
         m.recordSine(track: 0)

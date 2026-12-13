@@ -185,7 +185,36 @@ final class AppModel {
         guard let clip = clipboard else { return }
         // A recording would keep writing to the old tape: end it first (the paste then replaces it).
         if states[track].status == SC_TRACK_RECORDING { command(SC_CMD_STOP, track: track) }
-        replaceSample(track, with: clip, start: defaultStart, end: defaultEnd, resume: false)
+        replaceSample(track, with: clip, start: defaultStart, end: defaultEnd, resume: false, edit: "Paste")
+    }
+
+    // MARK: - Undo (one step per track)
+
+    /// What a track held before its last trim / reverse / normalize / paste, to put back.
+    struct SampleUndo {
+        let edit: String
+        let clip: SampleClip
+        let start: Float
+        let end: Float
+    }
+
+    /// One step of undo per track. Dropped when the tape changes some other way (a new recording,
+    /// an overdub, a clear or a loaded project), since putting the old tape back would lose that.
+    private(set) var undos: [SampleUndo?] = Array(repeating: nil, count: CoreEngine.trackCount)
+
+    /// The edit the track's Undo would take back ("Trim", "Normalize"…), or nil if there is none.
+    func undoableEdit(_ track: Int) -> String? { undos[track]?.edit }
+
+    /// Puts back the tape and calipers from before the track's last edit.
+    func undoSampleEdit(_ track: Int) {
+        guard let u = undos[track], canEditSample(track) else { return }
+        if replaceSample(track, with: u.clip, start: u.start, end: u.end, resume: states[track].isRunning) {
+            undos[track] = nil
+        }
+    }
+
+    func clearUndos() {
+        for t in undos.indices where undos[t] != nil { undos[t] = nil }
     }
 
     // MARK: - Sample edits (copy the tape, change it here, paste it back)
@@ -217,7 +246,7 @@ final class AppModel {
             l[l.count - 1 - i] *= g; r[r.count - 1 - i] *= g
         }
         replaceSample(track, with: SampleClip(left: l, right: r), start: defaultStart, end: defaultEnd,
-                      resume: states[track].isRunning)
+                      resume: states[track].isRunning, edit: "Trim", before: clip)
     }
 
     /// Plays the sample backwards. The calipers are mirrored so they keep framing the same audio.
@@ -225,7 +254,7 @@ final class AppModel {
         guard canEditSample(track), let clip = core.copySample(track: track) else { return }
         let (a, b) = caliperRange(track)
         replaceSample(track, with: SampleClip(left: clip.left.reversed(), right: clip.right.reversed()),
-                      start: 1 - b, end: 1 - a, resume: states[track].isRunning)
+                      start: 1 - b, end: 1 - a, resume: states[track].isRunning, edit: "Reverse", before: clip)
     }
 
     /// Peak level normalizing aims for: 1 dB below full scale, leaving headroom for the effects.
@@ -240,7 +269,7 @@ final class AppModel {
         let g = Self.normalizePeak / peak
         let (a, b) = caliperRange(track)
         replaceSample(track, with: SampleClip(left: clip.left.map { $0 * g }, right: clip.right.map { $0 * g }),
-                      start: a, end: b, resume: states[track].isRunning)
+                      start: a, end: b, resume: states[track].isRunning, edit: "Normalize", before: clip)
     }
 
     private var defaultStart: Float { ParamSpec(SC_P_START).defaultValue }
@@ -254,12 +283,22 @@ final class AppModel {
 
     /// Swaps in a new tape with the given calipers. The core leaves it stopped at the loop start;
     /// `resume` starts it again (the command is queued behind the paste, so it lands after it).
-    private func replaceSample(_ track: Int, with clip: SampleClip, start: Float, end: Float, resume: Bool) {
-        guard core.pasteSample(clip, track: track) else { return }
+    /// With `edit`, the tape it replaces (`before`, or a fresh copy) is kept for the track's Undo.
+    @discardableResult
+    private func replaceSample(_ track: Int, with clip: SampleClip, start: Float, end: Float, resume: Bool,
+                               edit: String? = nil, before: SampleClip? = nil) -> Bool {
+        // Only a finished sample is worth keeping: an empty or half-recorded tape has nothing to undo to.
+        let old = edit != nil && canEditSample(track) ? before ?? core.copySample(track: track) : nil
+        let (a, b) = (value(SC_P_START, track: track), value(SC_P_END, track: track))
+        guard core.pasteSample(clip, track: track) else { return false }
+        if let edit {
+            undos[track] = old.map { SampleUndo(edit: edit, clip: $0, start: a, end: b) }
+        }
         set(SC_P_START, start, track: track)
         set(SC_P_END, end, track: track)
         pastedTracks.insert(track)
         if resume { command(SC_CMD_PLAY, track: track) }
+        return true
     }
 
     /// MASTER transport: start every stopped track (recordings are left running).
@@ -322,6 +361,11 @@ final class AppModel {
     func tick() {
         states = (0..<CoreEngine.trackCount).map { core.state(track: $0) }
         effective = (0..<CoreEngine.trackCount).map { core.effectiveParams(track: $0) }
+        // The tape changed under the undo (recorded over, overdubbed or cleared): it no longer applies.
+        for t in undos.indices where undos[t] != nil {
+            let s = states[t].status
+            if s == SC_TRACK_EMPTY || s == SC_TRACK_RECORDING || s == SC_TRACK_OVERDUBBING { undos[t] = nil }
+        }
         // SCAN moves POS inside the core; mirror it so the knob and its value follow.
         let pos = Int(SC_P_GRAIN_POS.rawValue)
         for t in states.indices where states[t].mode == SC_MODE_GRAIN {

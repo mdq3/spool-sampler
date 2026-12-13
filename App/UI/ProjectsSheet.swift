@@ -90,11 +90,6 @@ struct ProjectsSheet: View {
             .overlay { if model.projectBusy { ProgressView().tint(Theme.ui) } }
             .navigationTitle("Projects")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") { dismiss() }.tint(Theme.ui)
-                }
-            }
         }
         .alert("Save Project", isPresented: $naming) {
             TextField("Name", text: $newName)
@@ -174,18 +169,10 @@ struct ProjectCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            HStack(alignment: .firstTextBaseline) {
-                Text(project.name)
-                    .font(Theme.mono(16, weight: .semibold))
-                    .foregroundStyle(Theme.text)
-                    .lineLimit(1)
-                Spacer(minLength: 8)
-                if isCurrent {
-                    Text("OPEN")
-                        .font(Theme.mono(10, weight: .semibold))
-                        .foregroundStyle(Theme.dim)
-                }
-            }
+            Text(project.name)
+                .font(Theme.mono(16, weight: .semibold))
+                .foregroundStyle(Theme.text)
+                .lineLimit(1)
             Text(project.modified.formatted(date: .abbreviated, time: .shortened))
                 .font(Theme.mono(11))
                 .foregroundStyle(Theme.dim)

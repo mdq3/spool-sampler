@@ -137,15 +137,28 @@ struct ProjectStore: Sendable {
     private static let encoder: JSONEncoder = {
         let e = JSONEncoder()
         e.outputFormatting = [.prettyPrinted, .sortedKeys]
-        e.dateEncodingStrategy = .iso8601
+        // Fractions of a second, so two saves in the same second still list in the order they were made.
+        e.dateEncodingStrategy = .custom { date, encoder in
+            var c = encoder.singleValueContainer()
+            try c.encode(date.formatted(Self.preciseDate))
+        }
         return e
     }()
 
     private static let decoder: JSONDecoder = {
         let d = JSONDecoder()
-        d.dateDecodingStrategy = .iso8601
+        // Reads dates with or without fractions of a second (older saves have none).
+        d.dateDecodingStrategy = .custom { decoder in
+            let c = try decoder.singleValueContainer()
+            let text = try c.decode(String.self)
+            if let date = try? Date(text, strategy: Self.preciseDate) { return date }
+            if let date = try? Date(text, strategy: .iso8601) { return date }
+            throw DecodingError.dataCorruptedError(in: c, debugDescription: "Not an ISO 8601 date: \(text)")
+        }
         return d
     }()
+
+    private static let preciseDate = Date.ISO8601FormatStyle(includingFractionalSeconds: true)
 }
 
 enum ProjectError: LocalizedError {
@@ -259,6 +272,7 @@ extension AppModel {
     private func apply(_ data: ProjectData, samples: [SampleClip?]) {
         endScrub()
         pendingPastes.removeAll()
+        clearUndos()
         for t in 0..<CoreEngine.trackCount {
             let track = t < data.tracks.count ? data.tracks[t] : nil
             let clip = t < samples.count ? samples[t] : nil

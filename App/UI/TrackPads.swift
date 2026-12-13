@@ -17,6 +17,7 @@ struct TrackPads: View {
 }
 
 /// Long press on a pad: copy, paste, edit (trim, reverse, normalize) or delete its sample. Deleting, or pasting over a sample, asks first.
+/// The last edit or paste can be undone from the top of the menu.
 private struct SampleMenu: ViewModifier {
     @Environment(AppModel.self) private var model
     let track: Int
@@ -29,6 +30,11 @@ private struct SampleMenu: ViewModifier {
         content
             .contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: 8))
             .contextMenu {
+                if let edit = model.undoableEdit(track) {
+                    Button("Undo \(edit)", systemImage: "arrow.uturn.backward") { model.undoSampleEdit(track) }
+                        .disabled(!model.canEditSample(track))
+                    Divider()
+                }
                 Button("Copy Sample", systemImage: "doc.on.doc") { model.copySample(track) }
                     .disabled(empty)
                 Button("Paste Sample", systemImage: "doc.on.clipboard") {
@@ -56,7 +62,7 @@ private struct SampleMenu: ViewModifier {
                 Button("Replace", role: .destructive) { model.pasteSample(track) }
                 Button("Cancel", role: .cancel) {}
             } message: {
-                Text("The pasted sample takes the place of the one on this track. This can't be undone.")
+                Text("The pasted sample takes the place of the one on this track.")
             }
     }
 }
