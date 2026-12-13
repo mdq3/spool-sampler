@@ -1,8 +1,8 @@
 import SamplerCore
 import SwiftUI
 
-/// One strip per track on the MIX page: drive on top, a level fader beside the track's output
-/// meter, pan below.
+/// One strip per track on the MIX page: a level fader beside the track's output meter, then
+/// pan and drive below.
 struct Mixer: View {
     var body: some View {
         HStack(spacing: 8) {
@@ -17,21 +17,13 @@ private struct MixerStrip: View {
 
     var body: some View {
         let color = Theme.tracks[track]
-        let selected = model.selectedTrack == track
         VStack(spacing: 8) {
-            Button {
-                model.selectedTrack = track
-            } label: {
-                Text("\(track + 1)")
-                    .font(Theme.mono(13, weight: .bold))
-                    .foregroundStyle(color)
-                    .frame(maxWidth: .infinity, minHeight: 20)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Select track \(track + 1)")
+            Text("\(track + 1)")
+                .font(Theme.mono(13, weight: .bold))
+                .foregroundStyle(color)
+                .frame(maxWidth: .infinity, minHeight: 20)
+                .accessibilityLabel("Track \(track + 1)")
 
-            knob(SC_P_DRIVE)
             HStack(alignment: .bottom, spacing: 6) {
                 Fader(spec: model.spec(SC_P_LEVEL),
                       value: model.value(SC_P_LEVEL, track: track),
@@ -49,11 +41,11 @@ private struct MixerStrip: View {
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
             knob(SC_P_PAN)
+            knob(SC_P_DRIVE)
         }
         .padding(.horizontal, 6)
         .padding(.vertical, 8)
         .frame(maxWidth: .infinity)
-        .background(selected ? Theme.panelHi : Theme.panel, in: RoundedRectangle(cornerRadius: 8))
     }
 
     private func knob(_ p: SCParamID) -> some View {

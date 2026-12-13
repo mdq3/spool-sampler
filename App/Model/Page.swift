@@ -88,7 +88,7 @@ extension Page {
     }
 
     /// Each track's mixer strip on the MIX page, top to bottom.
-    static let mixerParams: [SCParamID] = [SC_P_DRIVE, SC_P_LEVEL, SC_P_PAN]
+    static let mixerParams: [SCParamID] = [SC_P_LEVEL, SC_P_PAN, SC_P_DRIVE]
 }
 
 struct ParamSection: Identifiable {

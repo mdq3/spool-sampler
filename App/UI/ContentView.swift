@@ -271,26 +271,18 @@ struct MasterTransport: View {
     var body: some View {
         let states = model.states
         let anyRunning = states.contains { $0.isRunning }
-        VStack(alignment: .leading, spacing: 6) {
-            Text("ALL TRACKS")
-                .font(Theme.mono(10, weight: .bold))
-                .tracking(2)
-                .foregroundStyle(Theme.global)
-            HStack(spacing: 8) {
-                PadButton(title: anyRunning ? "PAUSE ALL" : "PLAY ALL",
-                          systemImage: anyRunning ? "pause.fill" : "play.fill",
-                          tint: Theme.global, lit: anyRunning) {
-                    if anyRunning { model.pauseAll() } else { model.playAll() }
-                }
-                .disabled(states.allSatisfy(\.isEmpty))
-                PadButton(title: "STOP ALL", systemImage: "stop.fill", tint: Theme.global, lit: false) {
-                    model.stopAll()
-                }
-                .disabled(states.allSatisfy(\.isEmpty))
+        HStack(spacing: 8) {
+            PadButton(title: anyRunning ? "PAUSE ALL" : "PLAY ALL",
+                      systemImage: anyRunning ? "pause.fill" : "play.fill",
+                      tint: Theme.global, lit: anyRunning) {
+                if anyRunning { model.pauseAll() } else { model.playAll() }
             }
+            .disabled(states.allSatisfy(\.isEmpty))
+            PadButton(title: "STOP ALL", systemImage: "stop.fill", tint: Theme.global, lit: false) {
+                model.stopAll()
+            }
+            .disabled(states.allSatisfy(\.isEmpty))
         }
-        .padding(8)
-        .background(Theme.panel, in: RoundedRectangle(cornerRadius: 8))
     }
 }
 
