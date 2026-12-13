@@ -164,7 +164,8 @@ struct PageControls: View {
             if model.page == .master { MasterTransport() }
             ForEach(sections) { section in
                 if let title = section.title {
-                    DeviceBox(title: title, params: section.params)
+                    // MIX sits on the plain background; FX devices keep their boxes.
+                    DeviceBox(title: title, params: section.params, boxed: !model.page.isGlobal)
                 } else {
                     KnobGrid(params: section.params)
                 }
@@ -217,15 +218,19 @@ struct DeviceBox: View {
     @Environment(AppModel.self) private var model
     let title: String
     let params: [SCParamID]
+    var boxed = true
 
     var body: some View {
         let own = params.filter { !model.spec($0).isGlobal }
         let shared = params.filter { model.spec($0).isGlobal }
         VStack(alignment: .leading, spacing: 6) {
-            Text(title)
-                .font(Theme.mono(10, weight: .bold))
-                .tracking(2)
-                .foregroundStyle(own.isEmpty ? Theme.global : Theme.tracks[model.selectedTrack])
+            // An unboxed device (MIX's output) is plain controls, without a title either.
+            if boxed {
+                Text(title)
+                    .font(Theme.mono(10, weight: .bold))
+                    .tracking(2)
+                    .foregroundStyle(own.isEmpty ? Theme.global : Theme.tracks[model.selectedTrack])
+            }
             HStack(alignment: .top, spacing: 4) {
                 ForEach(own, id: \.rawValue) { ParamControl(param: $0, size: 50).frame(maxWidth: .infinity) }
                 if !own.isEmpty && !shared.isEmpty {
@@ -238,7 +243,7 @@ struct DeviceBox: View {
         }
         .padding(.horizontal, 8)
         .padding(.vertical, 7)
-        .background(Theme.panel, in: RoundedRectangle(cornerRadius: 8))
+        .background(boxed ? Theme.panel : Color.clear, in: RoundedRectangle(cornerRadius: 8))
     }
 }
 
