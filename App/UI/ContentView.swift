@@ -27,6 +27,11 @@ struct ContentView: View {
                     WaveformView()
                         .frame(minHeight: 140, maxHeight: .infinity)
                     TransportBar()
+                    // Below the selected track's transport: play/stop for every track.
+                    Rectangle()
+                        .fill(Theme.line.opacity(0.3))
+                        .frame(height: 1)
+                    MasterTransport()
                 }
                 .padding(.bottom, 12) // same as the gap above the transport
                 // Tapping off the tray (anywhere on the recorder that isn't a control) folds it.
@@ -260,7 +265,6 @@ struct PageControls: View {
                 .padding(.top, 18)
         }
         VStack(spacing: 8) {
-            if model.page == .master { MasterTransport() }
             ForEach(sections) { section in
                 if let title = section.title {
                     // MIX sits on the plain background; FX devices keep their boxes.
