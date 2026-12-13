@@ -128,14 +128,48 @@ struct PageControls: View {
                 if let title = section.title {
                     DeviceBox(title: title, params: section.params)
                 } else {
-                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 4), spacing: 14) {
-                        ForEach(section.params, id: \.rawValue) { ParamControl(param: $0) }
-                    }
+                    KnobGrid(params: section.params)
                 }
             }
             if model.page == .master { Mixer() }
         }
         .padding(.top, 4)
+    }
+}
+
+/// Four columns of knobs; a few controls (`Page.columnSpan`) take two columns.
+struct KnobGrid: View {
+    let params: [SCParamID]
+    private static let columns = 4
+
+    /// Params packed into rows of `columns` cells; a wide control that doesn't fit starts a new row.
+    private var rows: [[SCParamID]] {
+        var rows: [[SCParamID]] = [[]]
+        var used = 0
+        for p in params {
+            let span = Page.columnSpan(p)
+            if used + span > Self.columns { rows.append([]); used = 0 }
+            rows[rows.count - 1].append(p)
+            used += span
+        }
+        return rows
+    }
+
+    var body: some View {
+        Grid(horizontalSpacing: 8, verticalSpacing: 14) {
+            ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
+                GridRow {
+                    ForEach(row, id: \.rawValue) { p in
+                        ParamControl(param: p)
+                            .frame(maxWidth: .infinity)
+                            .gridCellColumns(Page.columnSpan(p))
+                    }
+                    // Pad short rows so every row keeps four equal columns.
+                    let free = Self.columns - row.reduce(0) { $0 + Page.columnSpan($1) }
+                    ForEach(0..<free, id: \.self) { _ in Color.clear.frame(maxWidth: .infinity, maxHeight: 0) }
+                }
+            }
+        }
     }
 }
 
@@ -241,7 +275,8 @@ struct ParamControl: View {
                 accent: accent,
                 label: spec.shortName,
                 optionLabel: { model.display(p, Float($0)) },
-                groups: Page.isModDestParam(p) ? Page.modDestGroups : nil
+                groups: Page.isModDestParam(p) ? Page.modDestGroups : nil,
+                style: Page.columnSpan(p) > 1 ? .split : .dropdown
             ) { model.set(p, $0) }
         } else {
             let eff = spec.isModulatable ? model.effectiveValue(p) : nil

@@ -67,7 +67,7 @@ struct Table {
         set(SC_P_PAN, "Pan", "PAN", -1, 1, 0, SC_UNIT_PAN, M);
         set(SC_P_SEND_DELAY, "Delay Send", "SEND", 0, 1, 0, SC_UNIT_PERCENT, M);
         set(SC_P_SEND_REVERB, "Reverb Send", "SEND", 0, 1, 0.2f, SC_UNIT_PERCENT, M);
-        set(SC_P_REC_SOURCE, "Rec Source", "SOURCE", 0, 1, 0, SC_UNIT_CHOICE, false, D);
+        set(SC_P_REC_SOURCE, "Input Source", "INPUT SOURCE", 0, 1, 0, SC_UNIT_CHOICE, false, D);
 
         static const char *shapeNames[SC_NUM_MODS] = {"LFO 1 Shape", "LFO 2 Shape", "LFO 3 Shape", "LFO 4 Shape"};
         static const char *rateNames[SC_NUM_MODS] = {"LFO 1 Rate", "LFO 2 Rate", "LFO 3 Rate", "LFO 4 Rate"};

@@ -124,10 +124,6 @@ final class AppModel {
 
     func setMode(_ m: SCPlayMode) { set(SC_P_MODE, Float(m.rawValue)) }
 
-    var resampling: Bool { value(SC_P_REC_SOURCE) > 0.5 }
-
-    func toggleRecordSource() { set(SC_P_REC_SOURCE, resampling ? 0 : 1) }
-
     // MARK: - Scrub
 
     /// SCRUB (waveform button): the waveform grabs the tape head instead of moving the calipers.

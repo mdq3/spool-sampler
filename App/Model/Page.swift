@@ -33,11 +33,11 @@ enum Page: String, CaseIterable, Identifiable {
         case .tape:
             // START/END are set with the waveform calipers (still modulatable); SCRUB with the
             // waveform's SCRUB button. DUB FEEDBACK is left off for now and stays at its default.
-            [ParamSection([SC_P_SPEED, SC_P_BRAKE])]
+            [ParamSection([SC_P_SPEED, SC_P_BRAKE, SC_P_REC_SOURCE])]
         case .source:
             switch mode {
             case SC_MODE_CHOP:
-                [ParamSection([SC_P_SLICES, SC_P_ORDER, SC_P_GATE, SC_P_CHANCE, SC_P_ATTACK])]
+                [ParamSection([SC_P_SLICES, SC_P_ATTACK, SC_P_GATE, SC_P_CHANCE, SC_P_ORDER])]
             case SC_MODE_GRAIN:
                 [ParamSection([SC_P_GRAIN_POS, SC_P_GRAIN_SIZE, SC_P_GRAIN_DENSITY, SC_P_GRAIN_SPRAY,
                                SC_P_GRAIN_PITCH, SC_P_GRAIN_SPREAD, SC_P_GRAIN_SCAN])]
@@ -56,7 +56,7 @@ enum Page: String, CaseIterable, Identifiable {
              ParamSection("PHASER", [SC_P_PHASER_RATE, SC_P_PHASER_DEPTH, SC_P_PHASER_FEEDBACK, SC_P_PHASER_MIX]),
              ParamSection("CHORUS", [SC_P_CHORUS_RATE, SC_P_CHORUS_DEPTH, SC_P_CHORUS_MIX])]
         case .mod:
-            [ParamSection([SC_MOD_SHAPE, SC_MOD_RATE, SC_MOD_DEPTH, SC_MOD_SYNC, SC_MOD_DEST]
+            [ParamSection([SC_MOD_SHAPE, SC_MOD_DEST, SC_MOD_RATE, SC_MOD_DEPTH, SC_MOD_SYNC]
                 .map { sc_mod_param(Int32(modSlot), $0) })]
         case .master:
             [ParamSection("OUTPUT", [SC_G_MASTER, SC_G_MONITOR])]
@@ -65,6 +65,15 @@ enum Page: String, CaseIterable, Identifiable {
 }
 
 extension Page {
+    /// Grid columns (of 4) a control takes on a plain knob page. Wide choice params become split
+    /// buttons, so every option is big enough to hit while performing: INPUT SOURCE and LFO SYNC
+    /// are two dials wide, chop ORDER a full row.
+    static func columnSpan(_ id: SCParamID) -> Int {
+        if id == SC_P_ORDER { return 4 }
+        if id == SC_P_REC_SOURCE || isModField(id, SC_MOD_SYNC) { return 2 }
+        return 1
+    }
+
     /// Each track's mixer strip on the MIX page, top to bottom.
     static let mixerParams: [SCParamID] = [SC_P_DRIVE, SC_P_LEVEL, SC_P_PAN]
 }
@@ -168,9 +177,12 @@ extension Page {
         return String(name.dropFirst(prefix.count))
     }
 
-    static func isModDestParam(_ id: SCParamID) -> Bool {
+    static func isModDestParam(_ id: SCParamID) -> Bool { isModField(id, SC_MOD_DEST) }
+
+    /// Whether `id` is the given field (shape, sync, dest…) of any of the LFOs.
+    static func isModField(_ id: SCParamID, _ field: SCModField) -> Bool {
         let first = Int(SC_P_MOD1_SHAPE.rawValue), raw = Int(id.rawValue)
         guard raw >= first, raw < first + Int(SC_NUM_MODS) * Int(SC_MOD_FIELDS) else { return false }
-        return (raw - first) % Int(SC_MOD_FIELDS) == Int(SC_MOD_DEST.rawValue)
+        return (raw - first) % Int(SC_MOD_FIELDS) == Int(field.rawValue)
     }
 }

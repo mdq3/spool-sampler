@@ -2,10 +2,9 @@ import SamplerCore
 import SwiftUI
 
 /// Selector for enumerated (`SC_UNIT_CHOICE`) params, shown in the knob grid in place of a knob.
-/// A few options are laid out as a radio list so they're all visible at once; longer lists
-/// (LFO shape, mod destination), and params listed in `dropdownParams`, use a dropdown menu.
-/// LFO shapes also show a small waveform icon (`LFOShapeIcon`).
-/// Same footprint as a `Knob`.
+/// A dropdown menu, so the whole control is one finger-sized tap target, or (`.split`) a row of
+/// full-height buttons, one per option, for short lists given a wider cell (`Page.columnSpan`).
+/// LFO shapes also show a small waveform icon (`LFOShapeIcon`). Same height as a `Knob`.
 struct ChoiceSelector: View {
     let spec: ParamSpec
     let value: Float
@@ -15,14 +14,11 @@ struct ChoiceSelector: View {
     /// Dropdown sections (e.g. LFO destinations by device). The closed menu still shows
     /// `optionLabel`, so the selection keeps its full name.
     var groups: [ChoiceGroup]? = nil
+    var style: Style = .dropdown
     let onChange: (Float) -> Void
 
-    private static let radioLimit = 4
-    /// Short lists that still read better as a dropdown.
-    private static let dropdownParams: Set<UInt32> = [
-        SC_P_ORDER.rawValue,
-        SC_P_MOD1_SYNC.rawValue, SC_P_MOD2_SYNC.rawValue, SC_P_MOD3_SYNC.rawValue, SC_P_MOD4_SYNC.rawValue,
-    ]
+    enum Style { case dropdown, split }
+
     private static let height: CGFloat = 62
 
     private var options: [Int] { Array(Int(spec.minValue.rounded())...Int(spec.maxValue.rounded())) }
@@ -32,10 +28,9 @@ struct ChoiceSelector: View {
     var body: some View {
         VStack(spacing: 4) {
             Group {
-                if options.count <= Self.radioLimit && !Self.dropdownParams.contains(spec.id.rawValue) {
-                    radioList
-                } else {
-                    dropdown
+                switch style {
+                case .dropdown: dropdown
+                case .split: split
                 }
             }
             .frame(height: Self.height)
@@ -44,39 +39,34 @@ struct ChoiceSelector: View {
                 .font(Theme.mono(9, weight: .semibold))
                 .foregroundStyle(Theme.dim)
                 .lineLimit(1)
+                .minimumScaleFactor(0.75)
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(spec.name)
     }
 
-    private var radioList: some View {
-        VStack(spacing: 2) {
+    private var split: some View {
+        HStack(spacing: 2) {
             ForEach(options, id: \.self) { i in
                 let isOn = i == selected
                 Button {
                     onChange(Float(i))
                 } label: {
-                    HStack(spacing: 5) {
-                        Circle()
-                            .strokeBorder(isOn ? accent : Theme.line, lineWidth: 1.5)
-                            .background(Circle().fill(isOn ? accent : .clear).padding(3))
-                            .frame(width: 9, height: 9)
-                        Text(optionLabel(i))
-                            .font(Theme.mono(10, weight: isOn ? .semibold : .medium))
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.7)
-                        Spacer(minLength: 0)
-                    }
-                    .foregroundStyle(isOn ? accent : Theme.dim)
-                    .padding(.horizontal, 6)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .background(isOn ? Theme.panelHi : Theme.panel, in: RoundedRectangle(cornerRadius: 4))
-                    .contentShape(Rectangle())
+                    Text(optionLabel(i).uppercased())
+                        .font(Theme.mono(10, weight: .semibold))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .foregroundStyle(isOn ? Color.black : Theme.dim)
+                        .background(isOn ? accent : Color.clear, in: RoundedRectangle(cornerRadius: 6))
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityAddTraits(isOn ? .isSelected : [])
             }
         }
+        .padding(2)
+        .background(Theme.panel, in: RoundedRectangle(cornerRadius: 8))
     }
 
     private var dropdown: some View {
