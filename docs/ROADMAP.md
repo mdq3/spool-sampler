@@ -9,7 +9,7 @@ No sequencer: rhythm emerges from **loops, slices triggered by the tape head, an
 Design pillars
 1. **Capture is instant.** One button records; the first loop defines its own length.
 2. **Everything is a tape.** Every track has a moving tape head; chop slice triggers and synced LFOs
-   are locked to it, so speed/brake/wobble bend the rhythm too.
+   are locked to it, so speed/brake bend the rhythm too.
 3. **Modulate anything.** Each track has LFOs that can target almost every parameter.
 4. **Few controls, deep pages.** S4-style: select a track, page through its devices, 4×N knobs.
 
@@ -20,7 +20,7 @@ Design pillars
 - [x] 4 tracks, 30 s stereo loop buffer each
 - [x] Looper: record → loop → overdub (feedback/decay), play/stop with tape brake, clear, retrigger
 - [x] Record source: input or **resample** the master output
-- [x] Tape (shared by all modes): varispeed −2…+2 (reverse), loop window set by draggable start/end calipers on the waveform, wow/flutter, brake
+- [x] Tape (shared by all modes): varispeed −2…+2 (reverse), loop window set by draggable start/end calipers on the waveform, brake
 - [x] Loop mode: plays straight from the tape head
 - [x] Chop mode: N slices (each triggered as the tape head reaches it), order (fwd/rev/random/pendulum), gate, chance, attack
 - [x] Grain mode: position, size, density, spray, pitch, stereo spread, scan (pitch and scan follow the tape speed)

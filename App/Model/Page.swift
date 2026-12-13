@@ -35,7 +35,7 @@ enum Page: String, CaseIterable, Identifiable {
         case .tape:
             // START/END are set with the waveform calipers (still modulatable); SCRUB with the
             // waveform's SCRUB button.
-            [ParamSection([SC_P_SPEED, SC_P_DUB_FEEDBACK, SC_P_WOBBLE, SC_P_BRAKE])]
+            [ParamSection([SC_P_SPEED, SC_P_DUB_FEEDBACK, SC_P_BRAKE])]
         case .source:
             switch mode {
             case SC_MODE_CHOP:

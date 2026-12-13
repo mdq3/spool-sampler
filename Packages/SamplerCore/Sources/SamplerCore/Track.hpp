@@ -112,8 +112,6 @@ private:
     float transport_ = 0, outGate_ = 0, lastSpd_ = 1;
     float dubGain_ = 0;
     int64_t lastWrite_ = -1;
-    double wobT_ = 0;
-    float flutterNoise_ = 0;
 
     // scrub
     bool scrubbing_ = false;

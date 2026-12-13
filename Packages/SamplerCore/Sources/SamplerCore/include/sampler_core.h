@@ -54,7 +54,6 @@ typedef enum {
     SC_P_START,         /* loop window start, 0..1 of the recording (left caliper) */
     SC_P_END,           /* loop window end, 0..1 of the recording (right caliper) */
     SC_P_DUB_FEEDBACK,
-    SC_P_WOBBLE,
     SC_P_BRAKE,
     SC_P_SCRUB,         /* 0/1: enables sc_scrub (UI: waveform SCRUB button, locks the calipers) */
     /* chop */

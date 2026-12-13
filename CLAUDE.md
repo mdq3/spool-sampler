@@ -52,14 +52,14 @@ the Xcode project must be regenerated (`xcodegen generate`) for new files in `Ap
 - Input: `AVAudioSinkNode` pushes mic frames into a lock-free ring (`sc_process_input`);
   `AVAudioSourceNode` pulls them during `sc_render`.
 
-**Signal flow per track:** tape head (speed/brake/wobble, always running) → source (Loop | Chop |
+**Signal flow per track:** tape head (speed/brake, always running) → source (Loop | Chop |
 Grain, all reading the same loop buffer and following the tape speed) →
 DJ filter (LP⇄HP + resonance) → drive → level/pan → dry bus + delay send + reverb send.
 Master: dry + ping-pong tape delay + FDN reverb (with shimmer feedback) + input monitor →
 soft limiter. The master output is also the "resample" record source.
 
 **Tape head model.** Each track has one tape head (`pos_`) moving at
-`speed × transport (brake) × wobble` inside a circular loop window (`START`, `LENGTH`, both
+`speed × transport (brake)` inside a circular loop window (`START`, `LENGTH`, both
 fractions of the recording; the window can wrap past the end). Its normalized phase in the window
 (`tapePhase_`) + a loop counter is the time base for everything rhythmic: chop slice triggers and synced
 LFOs are locked to the tape, so slowing the tape slows the rhythm. Jumps are crossfaded.

@@ -31,7 +31,6 @@ struct Table {
         set(SC_P_START, "Start", "START", 0, 1, 0, SC_UNIT_PERCENT, M);
         set(SC_P_END, "End", "END", 0, 1, 1, SC_UNIT_PERCENT, M);
         set(SC_P_DUB_FEEDBACK, "Dub Feedback", "DUB FB", 0, 1, 0.85f, SC_UNIT_PERCENT);
-        set(SC_P_WOBBLE, "Wobble", "WOBBLE", 0, 1, 0, SC_UNIT_PERCENT, M);
         set(SC_P_BRAKE, "Brake", "BRAKE", 0, 2, 0.25f, SC_UNIT_SECONDS, false, false, 2.0f);
         set(SC_P_SCRUB, "Scrub", "SCRUB", 0, 1, 0, SC_UNIT_CHOICE, false, D);
 

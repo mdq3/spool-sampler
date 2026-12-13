@@ -473,7 +473,7 @@ void Track::spawnGrain(bool atHead) {
     // Scrubbing: grains spawn around the finger (the tape head), wherever it is.
     g->pos = atHead ? wrapd(pos_ + offset, (double)len_) : wrapd(winStart_ + wrapd(center + offset, winLen_), (double)len_);
     // Pitch is relative to the tape: renderGrains multiplies by the live tape speed, so speed,
-    // direction, brake and wobble all reach grains that are already sounding.
+    // direction and brake all reach grains that are already sounding.
     g->ratio = std::exp2(eff_[SC_P_GRAIN_PITCH] / 12.0f);
     g->length = std::max(16, (int)(eff_[SC_P_GRAIN_SIZE] * 0.001f * sr_));
     g->age = 0;
@@ -526,18 +526,7 @@ void Track::process(const float *inL, const float *inR, const float *rsL, const 
             transport_ = target > transport_ ? std::min(target, transport_ + step) : std::max(target, transport_ - step);
         }
 
-        // Wow & flutter.
-        float wob = 1.0f;
-        const float wobble = eff_[SC_P_WOBBLE];
-        wobT_ = std::fmod(wobT_ + (double)n / sr_, 1000.0);
-        if (wobble > 0.0f) {
-            const float t = (float)wobT_;
-            const float slow = std::sin(kTwoPi * 0.55f * t) + 0.5f * std::sin(kTwoPi * 0.23f * t + 1.3f);
-            flutterNoise_ += 0.08f * (rng_.bipolar() - flutterNoise_);
-            const float flutter = 0.4f * std::sin(kTwoPi * 6.7f * t) + flutterNoise_;
-            wob = 1.0f + wobble * (0.008f * slow + 0.003f * flutter);
-        }
-        const float spd = eff_[SC_P_SPEED] * transport_ * wob;
+        const float spd = eff_[SC_P_SPEED] * transport_;
         lastSpd_ = spd;
 
         // Scrub: the head jumps to the finger on touch, then follows it.
@@ -568,7 +557,7 @@ void Track::process(const float *inL, const float *inR, const float *rsL, const 
         }
         scrubbing_ = scrub;
         // Grains keep their own pitch and density while scrubbing, even on a stopped tape.
-        const float grainSpd = scrubbing_ ? eff_[SC_P_SPEED] * wob : spd;
+        const float grainSpd = scrubbing_ ? eff_[SC_P_SPEED] : spd;
         const float grainRun = scrubbing_ ? 1.0f : transport_;
         const float scrubStep = 1.0f / (0.01f * sr_);
 
