@@ -700,6 +700,80 @@ func destIndex(of p: SCParamID) -> Float {
         }
     }
 
+    // START swept by an LFO stays between the recording's start and the END caliper, and END
+    // between START and the recording's end.
+    @Test func caliperModulationStaysInsideOtherCaliper() {
+        let h = Harness()
+        h.recordSine(seconds: 0.5)
+        h.set(SC_P_START, 0.2)
+        h.set(SC_P_END, 0.6)
+        h.set(sc_mod_param(0, SC_MOD_SHAPE), 0)
+        h.set(sc_mod_param(0, SC_MOD_SYNC), 0)
+        h.set(sc_mod_param(0, SC_MOD_RATE), 0.7)
+        h.set(sc_mod_param(0, SC_MOD_DEPTH), 1)
+        for (dest, lo, hi) in [(SC_P_START, Float(0), Float(0.6)), (SC_P_END, Float(0.2), Float(1))] {
+            h.set(sc_mod_param(0, SC_MOD_DEST), destIndex(of: dest))
+            var seen: [Float] = []
+            for _ in 0..<60 {
+                h.run(seconds: 0.011)
+                seen.append(sc_effective_param(h.engine, 0, dest))
+            }
+            #expect(seen.min()! >= lo - 1e-5)
+            #expect(seen.max()! <= hi + 1e-5)
+            #expect(seen.min()! < lo + 0.02 && seen.max()! > hi - 0.02) // uses the whole span
+        }
+    }
+
+    /// Largest output step relative to a clean playback's, with a synced LFO on START.
+    func startModulationRoughness(depth: Float, shape: Float) -> Float {
+        let h = Harness()
+        h.dryOnly()
+        h.set(SC_P_SEND_REVERB, 0)
+        h.recordSine(seconds: 1.0)
+        h.set(sc_mod_param(0, SC_MOD_SHAPE), shape)
+        h.set(sc_mod_param(0, SC_MOD_SYNC), 1)
+        h.set(sc_mod_param(0, SC_MOD_RATE), 0.2) // 1 cycle per loop
+        h.set(sc_mod_param(0, SC_MOD_DEPTH), depth)
+        h.set(sc_mod_param(0, SC_MOD_DEST), destIndex(of: SC_P_START))
+        _ = h.run(seconds: 0.2)
+        let out = h.run(seconds: 3)
+        var worst: Float = 0
+        for i in 2..<out.l.count { // second difference: big where the waveform kinks or jumps
+            worst = max(worst, abs(out.l[i] - 2 * out.l[i - 1] + out.l[i - 2]))
+        }
+        return worst
+    }
+
+    // Deep start modulation moves the caliper faster than the tape. The head must keep its
+    // pitch (it plays on into the window) rather than being dragged along (a chirp).
+    @Test func deepStartModulationKeepsPitch() {
+        let h = Harness()
+        h.dryOnly()
+        h.recordSine(seconds: 1.0)
+        h.set(sc_mod_param(0, SC_MOD_SHAPE), 0)
+        h.set(sc_mod_param(0, SC_MOD_SYNC), 1)
+        h.set(sc_mod_param(0, SC_MOD_RATE), 0.5) // 4 cycles per loop: the caliper outruns the tape
+        h.set(sc_mod_param(0, SC_MOD_DEPTH), 0.8)
+        h.set(sc_mod_param(0, SC_MOD_DEST), destIndex(of: SC_P_START))
+        _ = h.run(seconds: 0.2)
+        let out = h.run(seconds: 3).l
+        // Zero crossings per 20 ms: a 440 Hz sine has ~17.6; a 2x chirp would be ~35.
+        var most = 0
+        for start in stride(from: 0, to: out.count - 960, by: 240) {
+            var c = 0
+            for i in start + 1..<start + 960 where (out[i - 1] < 0) != (out[i] < 0) { c += 1 }
+            most = max(most, c)
+        }
+        #expect(most <= 22)
+    }
+
+    @Test func startModulationIsSmooth() {
+        // A 440 Hz sine at 0.5 has a second difference of ~0.0021 at 1x; pushed by the caliper
+        // up to a few times faster. Jumps or zipper steps are an order of magnitude more.
+        #expect(startModulationRoughness(depth: 0.5, shape: 0) < 0.03) // sine: the caliper pushes the head
+        #expect(startModulationRoughness(depth: 0.5, shape: 4) < 0.03) // square: crossfaded jumps
+    }
+
     @Test func lfoModulatesDestination() {
         let h = Harness()
         h.dryOnly()

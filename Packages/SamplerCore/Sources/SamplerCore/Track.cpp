@@ -22,6 +22,7 @@ static constexpr double kScrubCoastFade = 0.01; // s, then the extrapolated spee
 static constexpr double kScrubMaxSpeed = 16.0; // samples per sample
 static constexpr float kScrubSilence = 25.0f;  // gain = |speed| * this: only fades right at standstill
 static constexpr double kScrubRelease = 0.06;  // s, easing back to tape speed on release
+static constexpr double kMaxTrailSweep = 16.0; // samples per sample: faster caliper moves jump the head
 
 // ---------------------------------------------------------------- LFO
 
@@ -70,6 +71,7 @@ void Track::prepare(float sampleRate, size_t capacityFrames, uint32_t seed, bool
     rng_ = Rng(seed);
     for (int m = 0; m < SC_NUM_MODS; ++m) lfos_[m].rng = Rng(seed * 31u + (uint32_t)m * 7919u + 1u);
     xfadeLen_ = std::max(16, (int)(0.004f * sr_));
+    holdLen_ = (int)(0.05f * sr_);
     scrubCoeff_ = 1.0 - std::exp(-1.0 / (kScrubSmooth * (double)sr_));
     glideCoeff_ = 1.0 - std::exp(-1.0 / (kScrubRelease * (double)sr_));
     coastSamples_ = (int)(kScrubCoast * sr_);
@@ -105,6 +107,9 @@ void Track::clear() {
     pos_ = prevRel_ = tapePhase_ = 0;
     loopCount_ = 0;
     resyncClock_ = true;
+    snapWindow_ = true;
+    trailing_ = false;
+    jumpHold_ = 0;
     tailRemaining_ = 0;
     scrubbing_ = false;
     scrubVel_ = 0;
@@ -140,12 +145,15 @@ void Track::finishRecording() {
     pos_ = prevRel_ = tapePhase_ = 0;
     loopCount_ = 0;
     resyncClock_ = true;
+    snapWindow_ = true;
+    trailing_ = false;
+    jumpHold_ = 0;
     status_ = SC_TRACK_PLAYING;
     playing_ = true;
     transport_ = 1;
     lastWrite_ = -1;
     lastTrigger_ = INT64_MIN;
-    updateWindow();
+    updateWindow(1);
     lengthOut.store(len_);
 }
 
@@ -191,6 +199,8 @@ void Track::handleCommand(SCCommand cmd) {
             prevRel_ = rel;
             tapePhase_ = rel / winLen_;
             resyncClock_ = true;
+            trailing_ = wasInside_ = false;
+            jumpHold_ = 0;
             lastTrigger_ = INT64_MIN;
         }
         break;
@@ -200,16 +210,51 @@ void Track::handleCommand(SCCommand cmd) {
 
 // ---------------------------------------------------------------- control rate
 
-void Track::updateWindow() {
+void Track::updateWindow(int n) {
     if (len_ == 0) return;
     const double len = (double)len_;
     const double minWin = std::min(len, std::max(64.0, 0.005 * sr_));
-    // Calipers: the window is [start, end]. Modulation may push one past the other, so order them,
-    // then keep a minimum width inside the recording.
+    // Calipers: the window is [start, end]. Base values may be crossed, so order them, then keep
+    // a minimum width inside the recording.
     const double a = std::clamp((double)eff_[SC_P_START], 0.0, 1.0) * len;
     const double b = std::clamp((double)eff_[SC_P_END], 0.0, 1.0) * len;
-    winLen_ = std::clamp(std::fabs(b - a), minWin, len);
-    winStart_ = std::clamp(std::min(a, b), 0.0, len - winLen_);
+    const double wl = std::clamp(std::fabs(b - a), minWin, len);
+    const double ws = std::clamp(std::min(a, b), 0.0, len - wl);
+    if (snapWindow_) {
+        winStartTarget_ = ws;
+        winLenTarget_ = wl;
+        snapWindow_ = false;
+    }
+    // Glide from last block's target to this one over the block (see stepWindow), unless an edge
+    // moves faster than kMaxTrailSweep: an instant change (caliper set, square LFO) is applied at
+    // once, and the head jumps in rather than trailing a caliper it can never catch.
+    const double startStep = (ws - winStartTarget_) / n;
+    const double endStep = (ws + wl - winStartTarget_ - winLenTarget_) / n;
+    fastMove_ = std::max(std::fabs(startStep), std::fabs(endStep)) > kMaxTrailSweep;
+    winStart_ = fastMove_ ? ws : winStartTarget_;
+    winLen_ = fastMove_ ? wl : winLenTarget_;
+    winStartStep_ = fastMove_ ? 0.0 : startStep;
+    winLenStep_ = fastMove_ ? 0.0 : (wl - winLen_) / n;
+    winStartTarget_ = ws;
+    winLenTarget_ = wl;
+}
+
+void Track::stepWindow() {
+    winStart_ += winStartStep_;
+    winLen_ += winLenStep_;
+}
+
+// Range a modulated param sweeps: START moves between the recording's edge and the END caliper
+// (and END between START and the other edge), so modulation never pushes one past the other.
+static void modRange(int p, const float *base, float &lo, float &hi) {
+    lo = 0;
+    hi = 1;
+    if (p != SC_P_START && p != SC_P_END) return;
+    const float s = base[SC_P_START], e = base[SC_P_END];
+    const float other = p == SC_P_START ? e : s;
+    const bool leftSide = (p == SC_P_START) == (s <= e);
+    if (leftSide) hi = other;
+    else lo = other;
 }
 
 void Track::updateParams(int n) {
@@ -220,15 +265,19 @@ void Track::updateParams(int n) {
     const double loopPosition = (double)loopCount_ + tapePhase_;
     // A synced LFO on SPEED runs on the nominal clock: base speed x brake, not the modulated
     // speed. It follows the tape everywhere else (and is re-locked to it when not in use).
-    bool speedSynced = false;
+    // The same goes for START/END: they reshape the window the tape phase is measured in.
+    auto onTapeClock = [](int p) { return p == SC_P_SPEED || p == SC_P_START || p == SC_P_END; };
+    bool nominalUsed = false;
     for (int m = 0; m < SC_NUM_MODS; ++m)
-        speedSynced |= base_[modParam(m, SC_MOD_SYNC)] > 0.5f && base_[modParam(m, SC_MOD_DEPTH)] != 0.0f &&
-                       modDestParam((int)base_[modParam(m, SC_MOD_DEST)]) == SC_P_SPEED;
-    if (!speedSynced || resyncClock_ || scrubbing_ || len_ == 0 || winLen_ <= 0) {
+        nominalUsed |= base_[modParam(m, SC_MOD_SYNC)] > 0.5f && base_[modParam(m, SC_MOD_DEPTH)] != 0.0f &&
+                       onTapeClock(modDestParam((int)base_[modParam(m, SC_MOD_DEST)]));
+    const double baseWin = std::max(std::fabs((double)base_[SC_P_END] - base_[SC_P_START]) * (double)len_,
+                                    std::max(64.0, 0.005 * sr_));
+    if (!nominalUsed || resyncClock_ || scrubbing_ || len_ == 0) {
         nominalLoopPos_ = loopPosition;
         resyncClock_ = false;
     } else {
-        nominalLoopPos_ += (double)base_[SC_P_SPEED] * transport_ * n / winLen_;
+        nominalLoopPos_ += (double)base_[SC_P_SPEED] * transport_ * n / baseWin;
     }
     for (int m = 0; m < SC_NUM_MODS; ++m) {
         const int shape = (int)base_[modParam(m, SC_MOD_SHAPE)];
@@ -237,14 +286,23 @@ void Track::updateParams(int n) {
         const bool synced = base_[modParam(m, SC_MOD_SYNC)] > 0.5f;
         const int dest = (int)base_[modParam(m, SC_MOD_DEST)];
         const int p = modDestParam(dest);
-        const double clock = p == SC_P_SPEED ? nominalLoopPos_ : loopPosition;
+        const double clock = onTapeClock(p) ? nominalLoopPos_ : loopPosition;
         const float value = lfos_[m].advance(shape, rate, synced, n, sr_, clock, len_ > 0 && playing_);
         modOut[m].store(value, std::memory_order_relaxed);
-        if (p >= 0 && depth != 0.0f) eff_[p] = fromNorm(p, toNorm(p, eff_[p]) + depth * value);
+        if (p < 0 || depth == 0.0f) continue;
+        float lo, hi;
+        modRange(p, base_, lo, hi);
+        if (lo == 0 && hi == 1) {
+            eff_[p] = fromNorm(p, toNorm(p, eff_[p]) + depth * value);
+        } else { // START/END (plain 0..1) sweep within [lo, hi] instead
+            const float span = hi - lo;
+            const float n0 = span > 0 ? (eff_[p] - lo) / span : 0.0f;
+            eff_[p] = lo + clampf(n0 + depth * value, 0.0f, 1.0f) * span;
+        }
     }
     // fromNorm already rounds discrete params.
     for (int p = 0; p < SC_TRACK_PARAM_COUNT; ++p) effectiveOut[p].store(eff_[p], std::memory_order_relaxed);
-    updateWindow();
+    updateWindow(n);
 }
 
 // ---------------------------------------------------------------- tape head
@@ -259,6 +317,29 @@ void Track::advanceHead(float spd) {
     const double len = (double)len_;
     double newPos = pos_ + spd;
     double rel = wrapd(newPos - winStart_, len);
+    // A caliper swept over the head (dragged or modulated) on the side the head is heading toward
+    // the window from: the head plays on at tape speed until it is back inside. Looping it instead
+    // repeats on every sample while the caliper outruns the tape (the head then reads at the
+    // caliper's speed: a high chirp), and dragging it along chirps too. A fast, instant move
+    // (caliper set, square LFO) jumps the head in, crossfaded, but at most once per hold time.
+    if (jumpHold_ > 0) --jumpHold_;
+    const bool inside = rel < winLen_;
+    const double ahead = spd >= 0 ? winStart_ - newPos : newPos - (winStart_ + winLen_);
+    if (inside) {
+        trailing_ = false;
+    } else if (ahead > 0 && (trailing_ || wasInside_)) {
+        if (trailing_ || !fastMove_ || jumpHold_ > 0) {
+            trailing_ = true;
+            rel = spd >= 0 ? 0.0 : std::max(0.0, winLen_ - 1.0); // phase holds at the edge it will enter
+            pos_ = newPos;
+            prevRel_ = rel;
+            tapePhase_ = rel / winLen_;
+            wasInside_ = false;
+            return;
+        }
+        jumpHold_ = holdLen_;
+    }
+    wasInside_ = true;
     if (rel >= winLen_) { // left the loop window: jump to the other edge, crossfaded
         startTail(newPos, spd);
         if (spd >= 0) {
@@ -292,7 +373,9 @@ void Track::scrubHead() {
     scrubVel_ = std::clamp(scrubVel_, -kScrubMaxSpeed, kScrubMaxSpeed);
     pos_ = std::clamp(pos_ + scrubVel_, 0.0, len - 1.0);
     const double rel = pos_ - winStart_;
-    if (rel >= 0.0 && rel < winLen_) {
+    trailing_ = false;
+    wasInside_ = rel >= 0.0 && rel < winLen_; // released outside the window: loop back in as before
+    if (wasInside_) {
         prevRel_ = rel;
         tapePhase_ = rel / winLen_;
     }
@@ -606,6 +689,7 @@ void Track::process(const float *inL, const float *inR, const float *rsL, const 
             if (dubGain_ > 0.0f) writeOverdub(srcL[i], srcR[i], feedback);
             else lastWrite_ = -1;
 
+            stepWindow();
             if (scrubbing_) {
                 scrubHead();
             } else if (gliding_) {

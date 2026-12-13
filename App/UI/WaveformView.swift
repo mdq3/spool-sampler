@@ -44,7 +44,7 @@ struct WaveformView: View {
                 }
 
                 let recording = st.status == SC_TRACK_RECORDING
-                // Effective (post-modulation) window from the core; calipers show the set values.
+                // Effective (post-modulation) window from the core.
                 let windows: [ClosedRange<Float>] = recording ? []
                     : [st.loopStart...min(1, st.loopStart + st.loopLength)]
                 for seg in windows {
@@ -147,11 +147,12 @@ struct WaveformView: View {
                              with: .color(.white))
                 }
 
-                // Calipers
+                // Calipers sit at the effective (modulated) window.
                 if !recording {
-                    for (v, isStart) in [(calStart, true), (calEnd, false)] {
-                        drawCaliper(ctx, x: CGFloat(v) * w, h: h, isStart: isStart,
-                                    color: scrubMode ? Theme.dim.opacity(0.5) : isActive(isStart) ? .white : accent)
+                    let effLo = st.loopStart, effHi = min(1, st.loopStart + st.loopLength)
+                    for (eff, isStart) in [(effLo, true), (effHi, false)] {
+                        let color = scrubMode ? Theme.dim.opacity(0.5) : isActive(isStart) ? .white : accent
+                        drawCaliper(ctx, x: CGFloat(eff) * w, h: h, isStart: isStart, color: color)
                     }
                     if drag != nil {
                         let secs = (calEnd - calStart) * st.lengthSeconds

@@ -82,7 +82,8 @@ private:
     void clear();
     void finishRecording();
     void updateParams(int n);
-    void updateWindow();
+    void updateWindow(int n);
+    void stepWindow();
     void advanceHead(float spd);
     void scrubHead();
     void startTail(double fromPos, float spd);
@@ -111,6 +112,12 @@ private:
     double nominalLoopPos_ = 0;
     bool resyncClock_ = true;
     double winStart_ = 0, winLen_ = 1;
+    // The window glides to the block's target sample by sample (modulated calipers move smoothly).
+    double winStartTarget_ = 0, winLenTarget_ = 1, winStartStep_ = 0, winLenStep_ = 0;
+    bool snapWindow_ = true;
+    int jumpHold_ = 0, holdLen_ = 2400;
+    bool fastMove_ = false; // this block's caliper move was too fast to glide (applied at once)
+    bool trailing_ = false, wasInside_ = true; // head outside the window after a caliper swept past it
     double tailPos_ = 0;
     float tailSpd_ = 0;
     int tailRemaining_ = 0, xfadeLen_ = 192;
