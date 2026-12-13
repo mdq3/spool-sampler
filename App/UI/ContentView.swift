@@ -36,9 +36,13 @@ struct HeaderBar: View {
 
     var body: some View {
         HStack(spacing: 10) {
-            Text("SPOOL")
-                .font(Theme.mono(18, weight: .bold))
-                .tracking(4)
+            HStack(spacing: 7) {
+                SpoolLogo()
+                    .frame(height: 15)
+                Text("SPOOL")
+                    .font(Theme.mono(18, weight: .bold))
+                    .tracking(4)
+            }
             Text(statusText)
                 .font(Theme.mono(10))
                 .foregroundStyle(Theme.dim)
