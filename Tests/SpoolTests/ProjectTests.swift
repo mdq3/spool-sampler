@@ -255,6 +255,18 @@ import Testing
         #expect(m.value(SC_G_MASTER) == m.spec(SC_G_MASTER).defaultValue)
     }
 
+    @Test func renamedParamsLoadFromTheirFormerName() async throws {
+        let store = tempStore()
+        let m = AppModel(projectStore: store)
+        var data = m.snapshot(name: "Old")
+        data.tracks[0].params.removeValue(forKey: m.spec(SC_P_ORDER).name)
+        data.tracks[0].params["Order"] = 2
+        let id = UUID()
+        try store.save(data, samples: [nil, nil, nil, nil], sampleRate: m.core.sampleRate, id: id)
+        try await m.loadProject(ProjectInfo(id: id, name: "Old", modified: data.modified))
+        #expect(m.value(SC_P_ORDER, track: 0) == 2)
+    }
+
     @Test func resamplingKeepsDuration() {
         let clip = SampleClip(left: (0..<44_100).map { Float($0) }, right: [Float](repeating: 1, count: 44_100))
         let out = clip.resampled(from: 44_100, to: 48_000)

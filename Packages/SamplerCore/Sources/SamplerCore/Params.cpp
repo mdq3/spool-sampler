@@ -43,7 +43,7 @@ struct Table {
         set(SC_P_BOUNCE, "Bounce", "BOUNCE", 0, 1, 0, SC_UNIT_CHOICE, false, D);
 
         set(SC_P_SLICES, "Slices", "SLICES", 1, 16, 8, SC_UNIT_INTEGER, M, D);
-        set(SC_P_ORDER, "Order", "ORDER", 0, 3, 0, SC_UNIT_CHOICE, false, D);
+        set(SC_P_ORDER, "Slice Playback", "SLICE PLAYBACK", 0, 3, 0, SC_UNIT_CHOICE, false, D);
         set(SC_P_GATE, "Gate", "GATE", 0.05f, 1, 1, SC_UNIT_PERCENT, M);
         set(SC_P_CHANCE, "Chance", "CHANCE", 0, 1, 1, SC_UNIT_PERCENT, M);
         set(SC_P_ATTACK, "Attack", "ATTACK", 0, 1, 0, SC_UNIT_PERCENT, M, false, 2.0f);
@@ -166,7 +166,7 @@ float fromNorm(int id, float norm) {
 }
 
 const char *choiceLabel(int id, int index) {
-    static const char *modes[] = {"Loop", "Chop", "Grain"};
+    static const char *modes[] = {"Loop", "Slice", "Grain"};
     static const char *orders[] = {"Forward", "Reverse", "Random", "Ping pong"};
     static const char *shapes[] = {"Sine", "Tri", "Saw", "Ramp", "Square", "Random", "Glide", "Pulse"};
     static const char *syncs[] = {"Free", "Loop"};

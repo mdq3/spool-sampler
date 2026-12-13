@@ -71,7 +71,7 @@ extension Page {
 
     /// Grid columns (of 4) a control takes on a plain knob page. Wide choice params become split
     /// buttons, so every option is big enough to hit while performing: REC SOURCE and LFO SYNC
-    /// are two dials wide, chop ORDER a full row. Off/On switches take one, like a dial.
+    /// are two dials wide, SLICE PLAYBACK a full row. Off/On switches take one, like a dial.
     static func columnSpan(_ id: SCParamID) -> Int {
         if id == SC_P_ORDER { return 4 }
         if id == SC_P_REC_SOURCE || id == SC_P_PITCH_DIRECTION || isModField(id, SC_MOD_SYNC) { return 2 }
@@ -177,7 +177,7 @@ extension SCPlayMode {
 
     var title: String {
         switch self {
-        case SC_MODE_CHOP: "CHOP"
+        case SC_MODE_CHOP: "SLICE"
         case SC_MODE_GRAIN: "GRAIN"
         default: "LOOP"
         }

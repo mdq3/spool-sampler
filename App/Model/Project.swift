@@ -297,6 +297,9 @@ extension AppModel {
         Set((0..<Int(SC_NUM_MODS)).map { Int(sc_mod_param(Int32($0), SC_MOD_DEST).rawValue) })
     }
 
+    /// Names params were saved under before a rename, so older projects still load them.
+    private static let formerNames: [Int: String] = [Int(SC_P_ORDER.rawValue): "Order"]
+
     /// Params saved under their name (the rest are saved in their own form).
     private static func isPlainTrackParam(_ i: Int) -> Bool {
         i != Int(SC_P_FX_ORDER.rawValue) && !modDestParams.contains(i)
@@ -341,7 +344,8 @@ extension AppModel {
             }
             for i in 0..<CoreEngine.trackParamCount where Self.isPlainTrackParam(i) {
                 let s = specs[i]
-                set(s.id, track?.params[s.name] ?? s.defaultValue, track: t)
+                let saved = track?.params[s.name] ?? Self.formerNames[i].flatMap { track?.params[$0] }
+                set(s.id, saved ?? s.defaultValue, track: t)
             }
             for slot in 0..<Int(SC_NUM_MODS) {
                 let name = track.flatMap { slot < $0.modDestinations.count ? $0.modDestinations[slot] : nil } ?? ""
