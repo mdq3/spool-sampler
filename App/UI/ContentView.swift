@@ -166,20 +166,23 @@ struct HeaderBar: View {
                     .font(Theme.mono(18, weight: .bold))
                     .tracking(4)
             }
-            Text(statusText)
-                .font(Theme.mono(10))
-                .foregroundStyle(Theme.dim)
-                .lineLimit(1)
+            if let statusText {
+                Text(statusText)
+                    .font(Theme.mono(10))
+                    .foregroundStyle(Theme.dim)
+                    .lineLimit(1)
+            }
             Spacer()
             LevelMeter(level: model.masterPeak, color: Theme.global)
                 .frame(width: 70, height: 6)
         }
     }
 
-    private var statusText: String {
+    /// Only shown when something needs attention; the iPhone's own indicator covers "mic on".
+    private var statusText: String? {
         switch model.audioStatus {
         case .idle: "starting audio…"
-        case .running(let input): input ? "\(Int(model.core.sampleRate / 1000))k · mic on" : "\(Int(model.core.sampleRate / 1000))k · no mic"
+        case .running(let input): input ? nil : "no mic"
         case .failed(let msg): "audio error: \(msg)"
         }
     }
