@@ -87,8 +87,6 @@ import Testing
         #expect(pan.format(0.005) == "C")
         #expect(pan.format(-1) == "L100")
         #expect(pan.format(0.3) == "R30")
-        #expect(filter.restsAtCentre && pan.restsAtCentre)
-        #expect(!ParamSpec(SC_P_LEVEL).restsAtCentre)
     }
 
     @Test func unitsFormat() {

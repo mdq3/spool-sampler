@@ -1,8 +1,7 @@
 import SwiftUI
 
 /// Rotary knob: drag vertically to change, double-tap to reset.
-/// Shows a bead for the live (post-modulation) value while the knob is held, when modulation moves
-/// it away from the set value, or always when `alwaysShowBead` is set (e.g. pan).
+/// Always shows a bead at the live (post-modulation) value.
 struct Knob: View {
     let spec: ParamSpec
     let value: Float
@@ -11,7 +10,6 @@ struct Knob: View {
     let label: String
     let valueText: String
     var size: CGFloat = 62
-    var alwaysShowBead = false
     let onChange: (Float) -> Void
 
     /// Normalized value when the current drag began; nil when the knob isn't held. A gesture state
@@ -31,11 +29,7 @@ struct Knob: View {
                     .stroke(Theme.line, style: StrokeStyle(lineWidth: 4, lineCap: .round))
                 valueArc(norm: norm)
                     .stroke(accent, style: StrokeStyle(lineWidth: 4, lineCap: .round))
-                if dragStartNorm != nil || alwaysShowBead {
-                    modDot(norm: effNorm ?? norm)
-                } else if let effNorm, abs(effNorm - norm) > 0.004 {
-                    modDot(norm: effNorm)
-                }
+                modDot(norm: effNorm ?? norm)
                 Text(valueText)
                     .font(Theme.mono(10))
                     .lineLimit(1)

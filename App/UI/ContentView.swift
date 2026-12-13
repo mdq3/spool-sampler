@@ -383,8 +383,7 @@ struct ParamControl: View {
                 accent: accent,
                 label: spec.shortName,
                 valueText: model.display(p, value),
-                size: size,
-                alwaysShowBead: spec.restsAtCentre
+                size: size
             ) { model.set(p, $0) }
         }
     }

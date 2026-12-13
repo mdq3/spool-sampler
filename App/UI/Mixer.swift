@@ -51,8 +51,7 @@ private struct MasterStrip: View {
                  accent: color,
                  label: spec.shortName,
                  valueText: model.display(SC_G_MONITOR, value),
-                 size: 46,
-                 alwaysShowBead: spec.restsAtCentre) { model.set(SC_G_MONITOR, $0) }
+                 size: 46) { model.set(SC_G_MONITOR, $0) }
         }
         .padding(.horizontal, 6)
         .padding(.vertical, 8)
@@ -108,8 +107,7 @@ private struct MixerStrip: View {
                     accent: Theme.tracks[track],
                     label: spec.shortName,
                     valueText: model.display(p, value),
-                    size: 46,
-                    alwaysShowBead: spec.restsAtCentre) { model.set(p, $0, track: track) }
+                    size: 46) { model.set(p, $0, track: track) }
     }
 }
 
