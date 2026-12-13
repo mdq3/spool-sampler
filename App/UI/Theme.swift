@@ -17,10 +17,10 @@ enum Theme {
     static let global = hex(0xECE8E1)
 
     static let tracks: [Color] = [
-        hex(0xC99A5B), // muted amber
-        hex(0x7F9CC0), // steel blue
-        hex(0xB98597), // dusty rose
-        hex(0x74A688), // sage green
+        hex(0xE0AB5C), // muted amber
+        hex(0x81A9DA), // steel blue
+        hex(0xD289A2), // dusty rose
+        hex(0x74C392), // sage green
     ]
 
     private static func hex(_ v: UInt32) -> Color {
