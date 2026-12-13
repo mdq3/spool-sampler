@@ -128,7 +128,7 @@ struct PageTray: View {
                 .frame(maxWidth: .infinity, minHeight: 40, alignment: .top)
                 .allowsHitTesting(false) // dragged by the tray's own gesture, below
         }
-        .shadow(color: .black.opacity(0.5), radius: 16, y: -4)
+        .shadow(color: Theme.shadow, radius: 16, y: -4)
         .contentShape(Rectangle())
         // Controls keep their own gestures; a vertical drag anywhere else moves the tray.
         .gesture(resize(rest: rest))
@@ -191,11 +191,12 @@ struct HeaderBar: View {
 struct LevelMeter: View {
     let level: Float
     let color: Color
+    var track: Color = Theme.line
 
     var body: some View {
         GeometryReader { geo in
             ZStack(alignment: .leading) {
-                Capsule().fill(Theme.line)
+                Capsule().fill(track)
                 Capsule()
                     .fill(level > 0.95 ? Theme.record : color)
                     .frame(width: geo.size.width * CGFloat(min(1, sqrt(max(0, level)))))
@@ -240,7 +241,7 @@ struct PageTabs: View {
                 .tracking(1)
         }
         .frame(maxWidth: .infinity, minHeight: 60)
-        .foregroundStyle(selected ? Color.black : Theme.dim)
+        .foregroundStyle(selected ? Theme.onAccent : Theme.dim)
         .background(selected ? accent(page) : Color.clear, in: RoundedRectangle(cornerRadius: 18))
         .contentShape(Rectangle())
     }
@@ -402,7 +403,7 @@ struct MasterTransport: View {
         HStack(spacing: 8) {
             PadButton(title: anyRunning ? "PAUSE ALL" : "PLAY ALL",
                       systemImage: anyRunning ? "pause.fill" : "play.fill",
-                      tint: Theme.global, lit: anyRunning) {
+                      tint: Theme.global, lit: anyRunning, litFill: Theme.transportLit) {
                 if anyRunning { model.pauseAll() } else { model.playAll() }
             }
             .disabled(states.allSatisfy(\.isEmpty))
@@ -455,7 +456,6 @@ struct ModeBar: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        let accent = Theme.ui
         HStack(spacing: 6) {
             ForEach(SCPlayMode.all, id: \.rawValue) { mode in
                 let selected = model.mode == mode
@@ -472,8 +472,8 @@ struct ModeBar: View {
                             .font(Theme.mono(10, weight: .semibold))
                     }
                     .frame(maxWidth: .infinity, minHeight: 34)
-                    .foregroundStyle(selected ? accent : Theme.dim)
-                    .background(selected ? Theme.panelHi : Theme.panel, in: RoundedRectangle(cornerRadius: 6))
+                    .foregroundStyle(selected ? Theme.text : Theme.dim)
+                    .background(selected ? Theme.selectedControl : Theme.panel, in: RoundedRectangle(cornerRadius: 6))
                 }
                 .buttonStyle(.plain)
             }
@@ -507,7 +507,7 @@ struct ModSlotBar: View {
                     }
                     .padding(6)
                     .frame(maxWidth: .infinity)
-                    .background(selected ? Theme.panelHi : Theme.panel, in: RoundedRectangle(cornerRadius: 6))
+                    .background(selected ? Theme.selectedControl : Theme.panel, in: RoundedRectangle(cornerRadius: 6))
                 }
                 .buttonStyle(.plain)
             }

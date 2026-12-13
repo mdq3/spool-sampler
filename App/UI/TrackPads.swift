@@ -33,15 +33,16 @@ private struct TrackPad: View {
             Text(state.isEmpty ? "—" : modeLabel)
                 .font(Theme.mono(9))
                 .foregroundStyle(Theme.dim)
-            ScopeView(scope: scope, color: color)
+            ScopeView(scope: scope, color: color,
+                      baseline: state.isRunning ? nil : selected ? Theme.padSelectedBaseline : Theme.line)
                 .frame(height: 26)
-            LevelMeter(level: state.peak, color: color)
+            LevelMeter(level: state.peak, color: color, track: selected ? Theme.padSelectedTrack : Theme.line)
                 .frame(height: 4)
         }
         .padding(8)
         .frame(maxWidth: .infinity)
-        .background(selected ? Theme.ui.opacity(0.12) : Theme.panel, in: RoundedRectangle(cornerRadius: 8))
-        .foregroundStyle(selected ? Theme.ui : Color.white)
+        .background(selected ? Theme.padSelected : Theme.panel, in: RoundedRectangle(cornerRadius: 8))
+        .foregroundStyle(Theme.text)
         .accessibilityElement()
         .accessibilityLabel("Track \(index + 1), \(state.statusLabel)")
         .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
@@ -68,6 +69,8 @@ private struct TrackPad: View {
 private struct ScopeView: View {
     let scope: [Float]
     let color: Color
+    /// Centre line drawn when the track isn't playing; nil hides it so the trace stands alone.
+    let baseline: Color?
 
     /// Samples across the view (~21 ms at 48 kHz): one cycle of a low bass note.
     static let window = 1024
@@ -76,10 +79,12 @@ private struct ScopeView: View {
     var body: some View {
         Canvas { ctx, size in
             let mid = size.height / 2
-            var baseline = Path()
-            baseline.move(to: CGPoint(x: 0, y: mid))
-            baseline.addLine(to: CGPoint(x: size.width, y: mid))
-            ctx.stroke(baseline, with: .color(Theme.line), lineWidth: 0.5)
+            if let lineColor = self.baseline {
+                var baseline = Path()
+                baseline.move(to: CGPoint(x: 0, y: mid))
+                baseline.addLine(to: CGPoint(x: size.width, y: mid))
+                ctx.stroke(baseline, with: .color(lineColor), lineWidth: 0.5)
+            }
 
             let w = Self.window
             guard scope.count >= w else { return }

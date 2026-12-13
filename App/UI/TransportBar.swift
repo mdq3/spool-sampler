@@ -16,7 +16,7 @@ struct TransportBar: View {
             }
             PadButton(title: st.isRunning ? "PAUSE" : "PLAY",
                       systemImage: st.isRunning ? "pause.fill" : "play.fill",
-                      tint: accent, lit: st.isRunning, height: 64) {
+                      tint: accent, lit: st.isRunning, litFill: Theme.transportLit, height: 64) {
                 model.command(SC_CMD_PLAY)
             }
             .disabled(st.isEmpty)
@@ -42,6 +42,8 @@ struct PadButton: View {
     let systemImage: String
     let tint: Color
     let lit: Bool
+    /// Fill when lit, if not the tint (the tint still colours the unlit icon and label).
+    var litFill: Color? = nil
     var height: CGFloat = 52
     let action: () -> Void
     @Environment(\.isEnabled) private var isEnabled
@@ -53,8 +55,9 @@ struct PadButton: View {
                 Text(title).font(Theme.mono(10, weight: .semibold))
             }
             .frame(maxWidth: .infinity, minHeight: height)
-            .foregroundStyle(lit ? Color.black : (isEnabled ? tint : Theme.dim.opacity(0.5)))
-            .background(lit ? tint : Theme.panel, in: RoundedRectangle(cornerRadius: 10))
+            .foregroundStyle(lit ? (litFill == nil ? Theme.onAccent : Theme.onTransportLit)
+                             : (isEnabled ? tint : Theme.dim.opacity(0.5)))
+            .background(lit ? (litFill ?? tint) : Theme.panel, in: RoundedRectangle(cornerRadius: 10))
         }
         .buttonStyle(.plain)
     }

@@ -85,12 +85,13 @@ struct Fader: View {
                 Capsule().fill(accent).frame(width: 4, height: thumbH / 2 + travel * norm)
                 if let effNorm, abs(effNorm - norm) > 0.004 {
                     Circle()
-                        .fill(Color.white)
+                        .fill(Theme.text)
                         .frame(width: 7, height: 7)
                         .offset(y: -(thumbH / 2 - 3.5 + travel * effNorm))
                 }
                 RoundedRectangle(cornerRadius: 2)
-                    .fill(Theme.global)
+                    .fill(Theme.thumb)
+                    .strokeBorder(Theme.line, lineWidth: 0.5)
                     .frame(width: w, height: thumbH)
                     .overlay(Rectangle().fill(accent).frame(height: 2))
                     .offset(y: -travel * norm)

@@ -2,29 +2,56 @@ import SamplerCore
 import SwiftUI
 
 enum Theme {
-    // "Quiet chrome": neutral controls in bone white; muted track colours appear only where they
-    // carry meaning (the audio itself, and which knobs belong to the selected track).
-    static let background = hex(0x0F0F0F)
-    static let bar = hex(0x171717)
-    static let panel = hex(0x1E1E1E)
-    static let panelHi = hex(0x2A2A2A)
-    static let line = hex(0x3A3A3A)
-    static let dim = hex(0x868686)
-    static let record = hex(0xE5484D)
+    // "Quiet chrome": neutral controls (bone in dark mode, ink in light mode); track colours appear
+    // only where they carry meaning (the audio itself, and which knobs belong to the selected track).
+    // Every colour has a light and a dark value and follows the system appearance.
+    static let background = dyn(light: 0xF3F1ED, dark: 0x0F0F0F)
+    static let bar = dyn(light: 0xE9E6E1, dark: 0x171717)
+    static let panel = dyn(light: 0xFFFFFF, dark: 0x1E1E1E)
+    static let panelHi = dyn(light: 0xE4E0DA, dark: 0x2A2A2A)
+    static let line = dyn(light: 0xD3CFC8, dark: 0x3A3A3A)
+    static let dim = dyn(light: 0x6F6B65, dark: 0x868686)
+    /// Primary text and marks drawn over panels (playhead, mod dots).
+    static let text = dyn(light: 0x1C1A18, dark: 0xF5F5F5)
+    static let record = dyn(light: 0xD63C41, dark: 0xE5484D)
     /// Selection and chrome: tabs, selected pad, lit transport buttons.
-    static let ui = hex(0xECE8E1)
+    static let ui = dyn(light: 0x736C64, dark: 0xECE8E1)
     /// Parameters shared by all tracks.
-    static let global = hex(0xECE8E1)
+    static let global = dyn(light: 0x736C64, dark: 0xECE8E1)
+    /// Text and icons on a lit (filled) control.
+    static let onAccent = dyn(light: 0xFFFFFF, dark: 0x111111)
+    /// Selected track pad and selected segment (mode, LFO slot). Dark: a lighter fill. Light: a
+    /// warm sand block, deep enough to stand out from the tray as well as the page.
+    static let padSelected = dyn(light: 0xD3C1A4, dark: 0x373634)
+    static let selectedControl = dyn(light: 0xD3C1A4, dark: 0x2A2A2A)
+    /// Lit PLAY / PLAY ALL: deep sand with dark text in light mode, bone in dark mode.
+    static let transportLit = dyn(light: 0xD3C1A4, dark: 0xECE8E1)
+    static let onTransportLit = dyn(light: 0x1C1A18, dark: 0x111111)
+    /// Meter track and scope baseline inside the selected pad: lighter than the sand fill so they
+    /// don't disappear into it.
+    static let padSelectedTrack = dyn(light: 0xF6F2EC, dark: 0x3A3A3A)
+    /// Scope baseline inside the selected pad: a darker sand, so it reads as a quiet line on the fill.
+    static let padSelectedBaseline = dyn(light: 0xBFAE90, dark: 0x3A3A3A)
+    /// Tape heads and position markers on the waveform.
+    static let playhead = dyn(light: 0x736C64, dark: 0xF5F5F5)
+    /// Fader caps.
+    static let thumb = dyn(light: 0xFFFFFF, dark: 0xECE8E1)
+    static let shadow = Color(UIColor { $0.userInterfaceStyle == .dark ? UIColor(white: 0, alpha: 0.5) : UIColor(white: 0, alpha: 0.12) })
 
     static let tracks: [Color] = [
-        hex(0xE0AB5C), // muted amber
-        hex(0x81A9DA), // steel blue
-        hex(0xD289A2), // dusty rose
-        hex(0x74C392), // sage green
+        dyn(light: 0xD1B236, dark: 0xE0AB5C), // light: yellow, dark: amber
+        dyn(light: 0x3F72B8, dark: 0x81A9DA), // steel blue
+        dyn(light: 0xB9496F, dark: 0xD289A2), // rose
+        dyn(light: 0x2F8A58, dark: 0x74C392), // sage green
     ]
 
-    private static func hex(_ v: UInt32) -> Color {
-        Color(red: Double((v >> 16) & 0xFF) / 255, green: Double((v >> 8) & 0xFF) / 255, blue: Double(v & 0xFF) / 255)
+    private static func dyn(light: UInt32, dark: UInt32) -> Color {
+        Color(UIColor { $0.userInterfaceStyle == .dark ? uiColor(dark) : uiColor(light) })
+    }
+
+    private static func uiColor(_ v: UInt32) -> UIColor {
+        UIColor(red: CGFloat((v >> 16) & 0xFF) / 255, green: CGFloat((v >> 8) & 0xFF) / 255,
+                blue: CGFloat(v & 0xFF) / 255, alpha: 1)
     }
 
     static func mono(_ size: CGFloat, weight: Font.Weight = .medium) -> Font {

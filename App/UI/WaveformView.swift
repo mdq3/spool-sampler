@@ -74,7 +74,7 @@ struct WaveformView: View {
                         let k = Int(st.currentSlice) % n
                         let x0 = CGFloat(st.loopStart + st.loopLength * Float(k) / Float(n)) * w
                         let sw = CGFloat(st.loopLength / Float(n)) * w
-                        ctx.fill(Path(CGRect(x: x0, y: 0, width: sw, height: h)), with: .color(.white.opacity(0.1)))
+                        ctx.fill(Path(CGRect(x: x0, y: 0, width: sw, height: h)), with: .color(Theme.text.opacity(0.1)))
                     }
                     for k in 0..<n {
                         let x = fract(st.loopStart + st.loopLength * Float(k) / Float(n))
@@ -90,7 +90,7 @@ struct WaveformView: View {
                     let y = h * (0.2 + 0.6 * CGFloat((i * 37) % 17) / 16)
                     let r: CGFloat = 3
                     ctx.fill(Path(ellipseIn: CGRect(x: CGFloat(g) * w - r, y: y - r, width: 2 * r, height: 2 * r)),
-                             with: .color(.white.opacity(0.85)))
+                             with: .color(Theme.text.opacity(0.85)))
                 }
 
                 // The tape head runs in every mode and is the clock for chop slice triggers and synced
@@ -101,7 +101,7 @@ struct WaveformView: View {
                     let x = CGFloat(st.playhead) * w
                     p.move(to: CGPoint(x: x, y: 0))
                     p.addLine(to: CGPoint(x: x, y: h))
-                    ctx.stroke(p, with: .color(.white), lineWidth: 3)
+                    ctx.stroke(p, with: .color(Theme.playhead), lineWidth: 3)
                 }
 
                 // Loop with HEAD 2 on: the second read head, dashed white.
@@ -110,7 +110,7 @@ struct WaveformView: View {
                     let x = CGFloat(st.head2Playhead) * w
                     p.move(to: CGPoint(x: x, y: 0))
                     p.addLine(to: CGPoint(x: x, y: h))
-                    ctx.stroke(p, with: .color(.white), style: StrokeStyle(lineWidth: 1.5, dash: [4, 3]))
+                    ctx.stroke(p, with: .color(Theme.playhead), style: StrokeStyle(lineWidth: 1.5, dash: [4, 3]))
                 }
 
                 // Position marker (not meaningful while recording). Loop: the head you hear.
@@ -123,7 +123,7 @@ struct WaveformView: View {
                     let x = CGFloat(head) * w
                     p.move(to: CGPoint(x: x, y: 0))
                     p.addLine(to: CGPoint(x: x, y: h))
-                    ctx.stroke(p, with: .color(.white), lineWidth: scrubbing ? 3 : 1.5)
+                    ctx.stroke(p, with: .color(Theme.playhead), lineWidth: scrubbing ? 3 : 1.5)
                 } else if !recording && st.mode == SC_MODE_GRAIN {
                     let spray = min(1, max(0, model.effectiveValue(SC_P_GRAIN_SPRAY) ?? 0))
                     if spray > 0, st.loopLength > 0 {
@@ -137,14 +137,14 @@ struct WaveformView: View {
                             let x0 = CGFloat(st.loopStart + a * st.loopLength) * w
                             let x1 = CGFloat(st.loopStart + b * st.loopLength) * w
                             ctx.fill(Path(CGRect(x: x0, y: 0, width: x1 - x0, height: h)),
-                                     with: .color(.white.opacity(0.08)))
+                                     with: .color(Theme.text.opacity(0.08)))
                         }
                     }
                     var p = Path()
                     let x = CGFloat(st.grainCenter) * w
                     p.move(to: CGPoint(x: x, y: 0))
                     p.addLine(to: CGPoint(x: x, y: h))
-                    ctx.stroke(p, with: .color(.white.opacity(0.9)),
+                    ctx.stroke(p, with: .color(Theme.playhead.opacity(0.9)),
                                style: StrokeStyle(lineWidth: 1.5, dash: [4, 3]))
                 }
 
@@ -153,19 +153,19 @@ struct WaveformView: View {
                     let x = CGFloat(st.playhead) * w
                     let r: CGFloat = 7
                     ctx.fill(Path(ellipseIn: CGRect(x: x - r, y: h / 2 - r, width: 2 * r, height: 2 * r)),
-                             with: .color(.white))
+                             with: .color(Theme.playhead))
                 }
 
                 // Calipers sit at the effective (modulated) window.
                 if !recording {
                     let effLo = st.loopStart, effHi = min(1, st.loopStart + st.loopLength)
                     for (eff, isStart) in [(effLo, true), (effHi, false)] {
-                        let color = scrubMode ? Theme.dim.opacity(0.5) : isActive(isStart) ? .white : accent
+                        let color = scrubMode ? Theme.dim.opacity(0.5) : isActive(isStart) ? Theme.text : accent
                         drawCaliper(ctx, x: CGFloat(eff) * w, h: h, isStart: isStart, color: color)
                     }
                     if drag != nil {
                         let secs = (calEnd - calStart) * st.lengthSeconds
-                        ctx.draw(Text(String(format: "%.2fs", secs)).font(Theme.mono(10)).foregroundStyle(.white),
+                        ctx.draw(Text(String(format: "%.2fs", secs)).font(Theme.mono(10)).foregroundStyle(Theme.text),
                                  at: CGPoint(x: CGFloat(calStart + calEnd) / 2 * w, y: h - 10))
                     }
                 }

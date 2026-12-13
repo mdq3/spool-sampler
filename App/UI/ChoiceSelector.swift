@@ -57,7 +57,7 @@ struct ChoiceSelector: View {
                         .lineLimit(1)
                         .minimumScaleFactor(0.7)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        .foregroundStyle(isOn ? Color.black : Theme.dim)
+                        .foregroundStyle(isOn ? Theme.onAccent : Theme.dim)
                         .background(isOn ? accent : Color.clear, in: RoundedRectangle(cornerRadius: 6))
                         .contentShape(Rectangle())
                 }

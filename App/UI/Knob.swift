@@ -91,7 +91,7 @@ struct Knob: View {
             let r = min(geo.size.width, geo.size.height) / 2 - 2
             let a = angle(norm).radians
             Circle()
-                .fill(Color.white)
+                .fill(Theme.text)
                 .frame(width: 7, height: 7)
                 .position(x: geo.size.width / 2 + r * cos(a), y: geo.size.height / 2 + r * sin(a))
         }

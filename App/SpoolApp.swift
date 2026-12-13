@@ -8,7 +8,6 @@ struct SpoolApp: App {
         WindowGroup {
             ContentView()
                 .environment(model)
-                .preferredColorScheme(.dark)
                 .task { await model.start() }
         }
     }

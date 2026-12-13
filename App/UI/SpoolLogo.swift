@@ -3,7 +3,7 @@ import SwiftUI
 /// The app icon's two tape reels joined by the tape loop (without the lower guide roller),
 /// drawn as a monochrome mark for the header. Geometry follows design/app-icon/svg/AppIcon.svg.
 struct SpoolLogo: View {
-    var color: Color = .white
+    var color: Color = Theme.text
 
     // Icon geometry, in the SVG's units.
     private static let centers: [CGPoint] = [CGPoint(x: 295.9, y: 396.1), CGPoint(x: 728.1, y: 396.1)]
