@@ -104,7 +104,7 @@ struct PageTray: View {
         VStack(spacing: 12) {
             if model.page == .source { ModeBar() }
             if model.page == .mod { ModSlotBar() }
-            if model.page == .fx { ScopeLegend() }
+            if model.page == .master { MixTabBar() }
             // Scrolls when a page (e.g. FX) is taller than the tray; knobs keep their drags.
             ScrollView {
                 PageControls()
@@ -266,11 +266,19 @@ struct PageTabs: View {
     }
 }
 
-/// The controls of the current page: a plain knob grid, or one box per device.
+/// The controls of the current page: the FX chain, the MIX page, or a plain knob grid.
 struct PageControls: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
+        switch model.page {
+        case .fx: FXChain().padding(.top, 4)
+        case .master: MixPage().padding(.top, 4)
+        default: knobs
+        }
+    }
+
+    @ViewBuilder private var knobs: some View {
         let sections = model.page.sections(mode: model.mode, modSlot: model.modSlot)
         if sections.isEmpty && model.page == .source {
             Text("Plays straight from the tape head.\nShape it on the TAPE page, or switch to CHOP or GRAIN above.")
@@ -281,15 +289,7 @@ struct PageControls: View {
                 .padding(.top, 18)
         }
         VStack(spacing: 8) {
-            ForEach(sections) { section in
-                if let title = section.title {
-                    // MIX sits on the plain background; FX devices keep their boxes.
-                    DeviceBox(title: title, params: section.params, boxed: !model.page.isGlobal)
-                } else {
-                    KnobGrid(params: section.params)
-                }
-            }
-            if model.page == .master { Mixer() }
+            ForEach(sections) { KnobGrid(params: $0.params) }
         }
         .padding(.top, 4)
     }
@@ -327,63 +327,6 @@ struct KnobGrid: View {
                     ForEach(0..<free, id: \.self) { _ in Color.clear.frame(maxWidth: .infinity, maxHeight: 0) }
                 }
             }
-        }
-    }
-}
-
-/// One device (an effect, the output…) and only the params that affect it. Track params come
-/// first in the track colour; params shared by all tracks follow a divider, in white.
-struct DeviceBox: View {
-    @Environment(AppModel.self) private var model
-    let title: String
-    let params: [SCParamID]
-    var boxed = true
-
-    var body: some View {
-        let own = params.filter { !model.spec($0).isGlobal }
-        let shared = params.filter { model.spec($0).isGlobal }
-        VStack(alignment: .leading, spacing: 6) {
-            // An unboxed device (MIX's output) is plain controls, without a title either.
-            if boxed {
-                Text(title)
-                    .font(Theme.mono(10, weight: .bold))
-                    .tracking(2)
-                    .foregroundStyle(own.isEmpty ? Theme.global : Theme.tracks[model.selectedTrack])
-            }
-            HStack(alignment: .top, spacing: 4) {
-                ForEach(own, id: \.rawValue) { ParamControl(param: $0, size: 50).frame(maxWidth: .infinity) }
-                if !own.isEmpty && !shared.isEmpty {
-                    Rectangle().fill(Theme.line).frame(width: 1, height: 50)
-                }
-                ForEach(shared, id: \.rawValue) { ParamControl(param: $0, size: 50).frame(maxWidth: .infinity) }
-                // Keep knobs the same width in short boxes as in five-knob ones.
-                ForEach(0..<max(0, 5 - params.count), id: \.self) { _ in Color.clear.frame(maxWidth: .infinity, maxHeight: 1) }
-            }
-        }
-        .padding(.horizontal, 8)
-        .padding(.vertical, 7)
-        .background(boxed ? Theme.panel : Color.clear, in: RoundedRectangle(cornerRadius: 8))
-    }
-}
-
-/// Explains the knob colours on the FX page: track colour = this track only, white = all tracks.
-struct ScopeLegend: View {
-    @Environment(AppModel.self) private var model
-
-    var body: some View {
-        HStack(spacing: 14) {
-            item(Theme.tracks[model.selectedTrack], "TRACK \(model.selectedTrack + 1) ONLY")
-            item(Theme.global, "SHARED BY ALL TRACKS")
-            Spacer(minLength: 0)
-        }
-        .font(Theme.mono(8, weight: .semibold))
-        .foregroundStyle(Theme.dim)
-    }
-
-    private func item(_ color: Color, _ text: String) -> some View {
-        HStack(spacing: 5) {
-            Circle().fill(color).frame(width: 6, height: 6)
-            Text(text)
         }
     }
 }
@@ -440,7 +383,8 @@ struct ParamControl: View {
                 accent: accent,
                 label: spec.shortName,
                 valueText: model.display(p, value),
-                size: size
+                size: size,
+                alwaysShowBead: spec.restsAtCentre
             ) { model.set(p, $0) }
         }
     }

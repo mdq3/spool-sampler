@@ -22,6 +22,8 @@ extern "C" {
 #define SC_MAX_GRAINS 32
 #define SC_MOD_FIELDS 5
 #define SC_SCOPE_SAMPLES 2048 /* live output history per track, see sc_scope */
+#define SC_NUM_INSERTS 5       /* effects in each track's reorderable insert chain */
+#define SC_FX_ORDER_COUNT 120  /* SC_NUM_INSERTS! orders, see SC_P_FX_ORDER */
 
 typedef struct SCEngine SCEngine;
 
@@ -38,6 +40,15 @@ typedef enum {
     SC_MODE_CHOP,
     SC_MODE_GRAIN
 } SCPlayMode;
+
+/* The insert effects, as named in an SC_P_FX_ORDER chain. */
+typedef enum {
+    SC_FX_CRUSH = 0,
+    SC_FX_RING,
+    SC_FX_PHASER,
+    SC_FX_CHORUS,
+    SC_FX_FILTER
+} SCInsert;
 
 typedef enum {
     SC_CMD_RECORD = 0,  /* empty→record, record→loop, loop→overdub, overdub→loop */
@@ -82,6 +93,7 @@ typedef enum {
     /* insert fx (before the filter) */
     SC_P_CRUSH_BITS,    /* bit depth 1..16 (16 = off), fractional values allowed */
     SC_P_CRUSH_RATE,    /* sample-and-hold rate in Hz (max = off) */
+    SC_P_CRUSH_MIX,     /* wet/dry crossfade (0 = off, the default; 1 = fully crushed) */
     SC_P_RING_FREQ,     /* ring modulator carrier, Hz */
     SC_P_RING_MIX,      /* ring modulator wet amount (0 = off) */
     SC_P_PHASER_RATE,   /* phaser sweep rate, Hz */
@@ -94,6 +106,9 @@ typedef enum {
     /* tone / output */
     SC_P_FILTER,
     SC_P_RESONANCE,
+    SC_P_FILTER_MIX,    /* wet/dry crossfade (0 = off, the default; 1 = fully filtered) */
+    SC_P_FX_ORDER,      /* order of the insert chain, 0..SC_FX_ORDER_COUNT-1: see sc_fx_order_decode.
+                           0 = crush → ring → phaser → chorus → filter. Changes duck the track briefly. */
     SC_P_DRIVE,
     SC_P_LEVEL,
     SC_P_PAN,
@@ -215,6 +230,10 @@ SCParamID sc_mod_param(int32_t slot, SCModField field);
 int32_t sc_mod_dest_count(void);                 /* destinations are 1...count, 0 = none */
 SCParamID sc_mod_dest_param(int32_t destIndex);  /* SC_P_MODE for 0/invalid */
 void sc_describe_mod_rate(float rate, int32_t synced, char *out, int32_t maxLen);
+/* SC_P_FX_ORDER value ⇄ chain. `order` holds SC_NUM_INSERTS SCInsert values, first in the chain first.
+ * encode returns -1 unless `order` names each insert exactly once; decode clamps the value. */
+int32_t sc_fx_order_encode(const int32_t *order);
+void sc_fx_order_decode(int32_t value, int32_t *order);
 
 /* telemetry */
 SCTrackState sc_track_state(const SCEngine *engine, int32_t track);

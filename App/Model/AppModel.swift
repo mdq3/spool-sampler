@@ -21,6 +21,9 @@ final class AppModel {
     /// Counts tray openings, so each opening can be a fresh tray view.
     private(set) var trayOpenings = 0
     var modSlot = 0
+    /// The effect shown on the FX page.
+    var fxSlot: SCInsert = SC_FX_FILTER
+    var mixTab: MixTab = .mixer
 
     /// A page tab was pressed: opens the tray on that page, or folds it if that page is already up.
     func tapPage(_ p: Page) {
@@ -116,6 +119,21 @@ final class AppModel {
             return s.format(v, synced: synced)
         }
         return s.format(v)
+    }
+
+    /// The selected track's insert chain, first effect first.
+    var fxOrder: [SCInsert] {
+        var order = [Int32](repeating: 0, count: Int(SC_NUM_INSERTS))
+        sc_fx_order_decode(Int32(value(SC_P_FX_ORDER)), &order)
+        return order.map { SCInsert(rawValue: UInt32($0)) }
+    }
+
+    /// An insert is on while its MIX (after modulation) is above 0, whatever its other settings.
+    func fxIsOn(_ fx: SCInsert) -> Bool { (effectiveValue(fx.mixParam) ?? value(fx.mixParam)) > 0 }
+
+    func setFXOrder(_ order: [SCInsert]) {
+        let code = sc_fx_order_encode(order.map { Int32($0.rawValue) })
+        if code >= 0 { set(SC_P_FX_ORDER, Float(code)) }
     }
 
     func modDestName(slot: Int) -> String {

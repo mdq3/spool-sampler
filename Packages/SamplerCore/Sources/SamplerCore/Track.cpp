@@ -112,6 +112,12 @@ void Track::prepare(float sampleRate, size_t capacityFrames, uint32_t seed, bool
     crushHeld_[0] = crushHeld_[1] = 0;
     ringPhase_ = 0;
     ringMix_.set(0);
+    crushMix_.set(eff_[SC_P_CRUSH_MIX]);
+    filterMix_.set(eff_[SC_P_FILTER_MIX]);
+    orderCode_ = (int)base_[SC_P_FX_ORDER];
+    decodeFxOrder(orderCode_, order_);
+    duckGain_ = 1;
+    duckHold_ = 0;
     phaser_.prepare(sr_);
     chorus_.prepare(sr_);
     gainL_.set(0);
@@ -800,6 +806,133 @@ void Track::renderGrains(float &l, float &r, float norm, float spd) {
 
 // ---------------------------------------------------------------- process
 
+void Track::runInserts(float *sigL, float *sigR, int n) {
+    // A new order can't crossfade (each effect has one state, so it can't run in both orders at
+    // once): the chain's output ducks to silence over a few ms, the order swaps, the effects run a
+    // moment in silence to flush the old order's audio out of their delay lines, and it fades back in.
+    const int want = (int)base_[SC_P_FX_ORDER];
+    float duckTarget = want == orderCode_ ? 1.0f : 0.0f;
+    if (duckTarget == 0.0f && duckGain_ <= 0.0f) {
+        orderCode_ = want;
+        decodeFxOrder(orderCode_, order_);
+        duckTarget = 1.0f;
+        duckHold_ = (int)(kOrderHoldSeconds * sr_);
+    }
+    for (int k = 0; k < SC_NUM_INSERTS; ++k) {
+        switch (order_[k]) {
+        case SC_FX_CRUSH: fxCrush(sigL, sigR, n); break;
+        case SC_FX_RING: fxRing(sigL, sigR, n); break;
+        case SC_FX_PHASER:
+            phaser_.process(sigL, sigR, n, eff_[SC_P_PHASER_RATE], eff_[SC_P_PHASER_DEPTH],
+                            eff_[SC_P_PHASER_FEEDBACK], eff_[SC_P_PHASER_MIX]);
+            break;
+        case SC_FX_CHORUS:
+            chorus_.process(sigL, sigR, n, eff_[SC_P_CHORUS_RATE], eff_[SC_P_CHORUS_DEPTH], eff_[SC_P_CHORUS_MIX]);
+            break;
+        case SC_FX_FILTER: fxFilter(sigL, sigR, n); break;
+        default: break;
+        }
+    }
+    if (duckGain_ < 1.0f || duckTarget < 1.0f) {
+        const float step = 1.0f / (kOrderDuckSeconds * sr_);
+        for (int i = 0; i < n; ++i) {
+            if (duckHold_ > 0)
+                --duckHold_;
+            else
+                duckGain_ = duckTarget > duckGain_ ? std::min(duckTarget, duckGain_ + step) : std::max(duckTarget, duckGain_ - step);
+            sigL[i] *= duckGain_;
+            sigR[i] *= duckGain_;
+        }
+    }
+}
+
+void Track::fxCrush(float *sigL, float *sigR, int n) {
+    // Bit depth + sample-and-hold, crossfaded with the dry signal by MIX.
+    const float bits = eff_[SC_P_CRUSH_BITS];
+    const bool quantize = bits < 15.95f;
+    const float levels = std::exp2(bits - 1.0f); // steps per unit amplitude (1 bit = -1, 0, +1)
+    const float invLevels = 1.0f / levels;
+    const float holdInc = eff_[SC_P_CRUSH_RATE] / sr_;
+    const bool hold = holdInc < 1.0f;
+    const float mixTarget = eff_[SC_P_CRUSH_MIX];
+    const bool silent = mixTarget <= 0.0f && crushMix_.cur <= 0.0f;
+    if ((!quantize && !hold) || silent) {
+        crushPhase_ = 1; // next hold starts on a fresh sample
+        crushMix_.set(mixTarget);
+        return;
+    }
+    crushMix_.target(mixTarget, n);
+    for (int i = 0; i < n; ++i) {
+        float x[2] = {sigL[i], sigR[i]};
+        if (hold) {
+            crushPhase_ += holdInc;
+            if (crushPhase_ >= 1.0f) {
+                crushPhase_ -= 1.0f;
+                crushHeld_[0] = x[0];
+                crushHeld_[1] = x[1];
+            }
+            x[0] = crushHeld_[0];
+            x[1] = crushHeld_[1];
+        }
+        if (quantize) {
+            for (float &v : x) v = std::round(clampf(v, -1.0f, 1.0f) * levels) * invLevels;
+        }
+        const float m = crushMix_.next();
+        if (m >= 1.0f) {
+            sigL[i] = x[0];
+            sigR[i] = x[1];
+        } else {
+            sigL[i] += (x[0] - sigL[i]) * m;
+            sigR[i] += (x[1] - sigR[i]) * m;
+        }
+    }
+    if (mixTarget <= 0.0f && crushMix_.cur < 1e-6f) crushMix_.set(0); // ramp rounding: really off
+}
+
+void Track::fxRing(float *sigL, float *sigR, int n) {
+    const float mixTarget = eff_[SC_P_RING_MIX];
+    ringMix_.target(mixTarget, n);
+    if (mixTarget <= 0.0f && ringMix_.cur <= 0.0f) {
+        ringMix_.set(0);
+        return;
+    }
+    const double inc = (double)eff_[SC_P_RING_FREQ] / (double)sr_;
+    for (int i = 0; i < n; ++i) {
+        const float mix = ringMix_.next();
+        ringPhase_ += inc;
+        if (ringPhase_ >= 1.0) ringPhase_ -= 1.0;
+        const float carrier = std::sin(kTwoPi * (float)ringPhase_);
+        const float g = 1.0f - mix + mix * carrier;
+        sigL[i] *= g;
+        sigR[i] *= g;
+    }
+    if (mixTarget <= 0.0f && ringMix_.cur < 1e-6f) ringMix_.set(0); // ramp rounding: really off
+}
+
+void Track::fxFilter(float *sigL, float *sigR, int n) {
+    // DJ filter: LP below centre, HP above. Always runs, so its state is warm when MIX comes up.
+    const float f = eff_[SC_P_FILTER];
+    const float reso = eff_[SC_P_RESONANCE];
+    const float q = 0.707f + reso * reso * 12.0f;
+    const float lpHz = f < 0 ? 20000.0f * std::exp2(9.5f * f) : 20000.0f;
+    const float hpHz = f > 0 ? 20.0f * std::exp2(9.0f * f) : 20.0f;
+    for (int c = 0; c < 2; ++c) {
+        lp_[c].set(lpHz, f < 0 ? q : 0.707f, sr_);
+        hp_[c].set(hpHz, f > 0 ? q : 0.707f, sr_);
+    }
+    filterMix_.target(eff_[SC_P_FILTER_MIX], n);
+    float *sig[2] = {sigL, sigR};
+    for (int i = 0; i < n; ++i) {
+        const float m = filterMix_.next();
+        for (int c = 0; c < 2; ++c) {
+            float lpo, hpo, tmp;
+            lp_[c].process(sig[c][i], lpo, tmp);
+            hp_[c].process(lpo, tmp, hpo);
+            sig[c][i] = m >= 1.0f ? hpo : sig[c][i] + (hpo - sig[c][i]) * m;
+        }
+    }
+}
+
 void Track::process(const float *inL, const float *inR, const float *rsL, const float *rsR, const BusSet &bus, int n) {
     updateParams(n);
     const int mode = (int)base_[SC_P_MODE];
@@ -934,63 +1067,10 @@ void Track::process(const float *inL, const float *inR, const float *rsL, const 
         if (rewindPending_ && transport_ <= 0.0f) rewind();
     }
 
-    // ---- insert fx: bitcrusher (bit depth + sample-and-hold) → ring modulator → phaser → chorus
-    const float bits = eff_[SC_P_CRUSH_BITS];
-    const bool quantize = bits < 15.95f;
-    const float levels = std::exp2(bits - 1.0f); // steps per unit amplitude (1 bit = -1, 0, +1)
-    const float invLevels = 1.0f / levels;
-    const float holdInc = eff_[SC_P_CRUSH_RATE] / sr_;
-    const bool hold = holdInc < 1.0f;
-    const float ringMixTarget = eff_[SC_P_RING_MIX];
-    ringMix_.target(ringMixTarget, n);
-    const bool ring = ringMixTarget > 0.0f || ringMix_.cur > 0.0f;
-    const double ringInc = (double)eff_[SC_P_RING_FREQ] / (double)sr_;
-    if (quantize || hold || ring) {
-        for (int i = 0; i < n; ++i) {
-            float x[2] = {sigL[i], sigR[i]};
-            if (hold) {
-                crushPhase_ += holdInc;
-                if (crushPhase_ >= 1.0f) {
-                    crushPhase_ -= 1.0f;
-                    crushHeld_[0] = x[0];
-                    crushHeld_[1] = x[1];
-                }
-                x[0] = crushHeld_[0];
-                x[1] = crushHeld_[1];
-            }
-            if (quantize) {
-                for (float &v : x) v = std::round(clampf(v, -1.0f, 1.0f) * levels) * invLevels;
-            }
-            const float mix = ringMix_.next();
-            if (ring) {
-                ringPhase_ += ringInc;
-                if (ringPhase_ >= 1.0) ringPhase_ -= 1.0;
-                const float carrier = std::sin(kTwoPi * (float)ringPhase_);
-                const float g = 1.0f - mix + mix * carrier;
-                x[0] *= g;
-                x[1] *= g;
-            }
-            sigL[i] = x[0];
-            sigR[i] = x[1];
-        }
-        if (ringMixTarget <= 0.0f && ringMix_.cur < 1e-6f) ringMix_.set(0); // ramp rounding: really off
-    } else {
-        crushPhase_ = 1; // next hold starts on a fresh sample
-    }
-    phaser_.process(sigL, sigR, n, eff_[SC_P_PHASER_RATE], eff_[SC_P_PHASER_DEPTH], eff_[SC_P_PHASER_FEEDBACK],
-                    eff_[SC_P_PHASER_MIX]);
-    chorus_.process(sigL, sigR, n, eff_[SC_P_CHORUS_RATE], eff_[SC_P_CHORUS_DEPTH], eff_[SC_P_CHORUS_MIX]);
+    // ---- insert fx, in the track's chosen order (SC_P_FX_ORDER)
+    runInserts(sigL, sigR, n);
 
-    // ---- tone: DJ filter (tames crush/ring aliasing) → drive → level/pan → buses
-    const float f = eff_[SC_P_FILTER];
-    const float reso = eff_[SC_P_RESONANCE];
-    const float q = 0.707f + reso * reso * 12.0f;
-    const float lpHz = f < 0 ? 20000.0f * std::exp2(9.5f * f) : 20000.0f;
-    const float hpHz = f > 0 ? 20.0f * std::exp2(9.0f * f) : 20.0f;
-    for (int c = 0; c < 2; ++c) {
-        lp_[c].set(lpHz, f < 0 ? q : 0.707f, sr_);
-        hp_[c].set(hpHz, f > 0 ? q : 0.707f, sr_);
-    }
+    // ---- drive → level/pan → buses
     const float drive = eff_[SC_P_DRIVE];
     const float driveGain = 1.0f + drive * drive * 24.0f;
     const float driveNorm = 1.0f / std::tanh(driveGain);
@@ -1006,11 +1086,8 @@ void Track::process(const float *inL, const float *inR, const float *rsL, const 
     const uint32_t scopeW = scopeWrite.load(std::memory_order_relaxed);
     for (int i = 0; i < n; ++i) {
         float x[2] = {sigL[i], sigR[i]};
-        for (int c = 0; c < 2; ++c) {
-            float lpo, hpo, tmp;
-            lp_[c].process(x[c], lpo, tmp);
-            hp_[c].process(lpo, tmp, hpo);
-            x[c] = drive > 0.001f ? std::tanh(hpo * driveGain) * driveNorm : hpo;
+        if (drive > 0.001f) {
+            for (float &v : x) v = std::tanh(v * driveGain) * driveNorm;
         }
         const float l = x[0] * gainL_.next();
         const float r = x[1] * gainR_.next();

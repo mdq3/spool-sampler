@@ -30,6 +30,9 @@ struct ParamSpec: Identifiable, Sendable {
 
     var index: Int { Int(id.rawValue) }
     var isBipolar: Bool { minValue < 0 && maxValue > 0 }
+    /// Rests at 12 o'clock (no effect), like pan or the DJ filter: its knob always shows the bead,
+    /// so the setting is visible even at rest, where the value arc is empty.
+    var restsAtCentre: Bool { abs(toNorm(defaultValue) - 0.5) < 0.001 }
 
     func toNorm(_ v: Float) -> Float { sc_param_to_norm(id, v) }
     func fromNorm(_ n: Float) -> Float { sc_norm_to_param(id, n) }

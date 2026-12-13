@@ -2,7 +2,7 @@ import SamplerCore
 import SwiftUI
 
 /// One strip per track on the MIX page: a level fader beside the track's output meter, then
-/// pan and drive below.
+/// pan, drive and the sends to the shared delay and reverb below.
 struct Mixer: View {
     var body: some View {
         HStack(spacing: 8) {
@@ -33,7 +33,7 @@ private struct MixerStrip: View {
                 VerticalLevelMeter(level: model.states[track].peak, color: color)
                     .frame(width: 5)
             }
-            .frame(height: 150)
+            .frame(height: 120)
             .accessibilityElement(children: .contain)
             Text(model.display(SC_P_LEVEL, model.value(SC_P_LEVEL, track: track)))
                 .font(Theme.mono(9))
@@ -42,6 +42,8 @@ private struct MixerStrip: View {
                 .minimumScaleFactor(0.7)
             knob(SC_P_PAN)
             knob(SC_P_DRIVE)
+            knob(SC_P_SEND_DELAY)
+            knob(SC_P_SEND_REVERB)
         }
         .padding(.horizontal, 6)
         .padding(.vertical, 8)
@@ -58,7 +60,7 @@ private struct MixerStrip: View {
                     label: spec.shortName,
                     valueText: model.display(p, value),
                     size: 46,
-                    alwaysShowBead: p == SC_P_PAN) { model.set(p, $0, track: track) }
+                    alwaysShowBead: spec.restsAtCentre) { model.set(p, $0, track: track) }
     }
 }
 

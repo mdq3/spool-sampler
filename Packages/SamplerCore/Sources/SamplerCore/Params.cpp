@@ -58,6 +58,7 @@ struct Table {
 
         set(SC_P_CRUSH_BITS, "Bitcrush Bits", "BITS", 1, 16, 16, SC_UNIT_BITS, M);
         set(SC_P_CRUSH_RATE, "Bitcrush Rate", "RATE", 100, 48000, 48000, SC_UNIT_HZ, M, false, 3.0f);
+        set(SC_P_CRUSH_MIX, "Bitcrush Mix", "MIX", 0, 1, 0, SC_UNIT_PERCENT, M);
         set(SC_P_RING_FREQ, "Ringmod Freq", "FREQ", 1, 5000, 220, SC_UNIT_HZ, M, false, 3.0f);
         set(SC_P_RING_MIX, "Ringmod Mix", "MIX", 0, 1, 0, SC_UNIT_PERCENT, M);
         set(SC_P_PHASER_RATE, "Phaser Rate", "RATE", 0.02f, 5, 0.3f, SC_UNIT_HZ, M, false, 2.5f);
@@ -70,11 +71,13 @@ struct Table {
 
         set(SC_P_FILTER, "Filter", "FILTER", -1, 1, 0, SC_UNIT_FILTER, M);
         set(SC_P_RESONANCE, "Resonance", "RESO", 0, 1, 0.2f, SC_UNIT_PERCENT, M);
+        set(SC_P_FILTER_MIX, "Filter Mix", "MIX", 0, 1, 0, SC_UNIT_PERCENT, M);
+        set(SC_P_FX_ORDER, "FX Order", "ORDER", 0, SC_FX_ORDER_COUNT - 1, 0, SC_UNIT_INTEGER, false, D);
         set(SC_P_DRIVE, "Drive", "DRIVE", 0, 1, 0, SC_UNIT_PERCENT, M);
         set(SC_P_LEVEL, "Level", "LEVEL", 0, 1, 0.8f, SC_UNIT_PERCENT, M);
         set(SC_P_PAN, "Pan", "PAN", -1, 1, 0, SC_UNIT_PAN, M);
-        set(SC_P_SEND_DELAY, "Delay Send", "SEND", 0, 1, 0, SC_UNIT_PERCENT, M);
-        set(SC_P_SEND_REVERB, "Reverb Send", "SEND", 0, 1, 0.2f, SC_UNIT_PERCENT, M);
+        set(SC_P_SEND_DELAY, "Delay Send", "DELAY", 0, 1, 0, SC_UNIT_PERCENT, M);
+        set(SC_P_SEND_REVERB, "Reverb Send", "REVERB", 0, 1, 0.2f, SC_UNIT_PERCENT, M);
         set(SC_P_REC_SOURCE, "Rec Source", "REC SOURCE", 0, 1, 0, SC_UNIT_CHOICE, false, D);
 
         static const char *shapeNames[SC_NUM_MODS] = {"LFO 1 Shape", "LFO 2 Shape", "LFO 3 Shape", "LFO 4 Shape"};
@@ -94,11 +97,11 @@ struct Table {
         set(SC_G_DELAY_TIME, "Delay Time", "TIME", 10, 2000, 375, SC_UNIT_MS, false, false, 2.0f);
         set(SC_G_DELAY_FEEDBACK, "Delay Feedback", "FDBK", 0, 1, 0.45f, SC_UNIT_PERCENT);
         set(SC_G_DELAY_TONE, "Delay Tone", "TONE", 0, 1, 0.6f, SC_UNIT_PERCENT);
-        set(SC_G_DELAY_LEVEL, "Delay Level", "LEVEL", 0, 1, 0.8f, SC_UNIT_PERCENT);
+        set(SC_G_DELAY_LEVEL, "Delay Return", "RETURN", 0, 1, 0.8f, SC_UNIT_PERCENT);
         set(SC_G_REVERB_DECAY, "Reverb Decay", "DECAY", 0.3f, 20, 3.5f, SC_UNIT_SECONDS, false, false, 2.0f);
         set(SC_G_REVERB_DAMP, "Reverb Damping", "DAMP", 0, 1, 0.4f, SC_UNIT_PERCENT);
         set(SC_G_SHIMMER, "Shimmer", "SHIMMER", 0, 1, 0, SC_UNIT_PERCENT);
-        set(SC_G_REVERB_LEVEL, "Reverb Level", "LEVEL", 0, 1, 0.8f, SC_UNIT_PERCENT);
+        set(SC_G_REVERB_LEVEL, "Reverb Return", "RETURN", 0, 1, 0.8f, SC_UNIT_PERCENT);
         set(SC_G_MONITOR, "Input Monitor", "MONITOR", 0, 1, 0, SC_UNIT_PERCENT);
         set(SC_G_MASTER, "Master", "MASTER", 0, 1, 0.85f, SC_UNIT_PERCENT);
 
@@ -179,6 +182,45 @@ const char *choiceLabel(int id, int index) {
         }
     }
     return nullptr;
+}
+
+int encodeFxOrder(const int32_t *order) {
+    // Lehmer code: for each position, how many later inserts have a smaller id.
+    bool seen[SC_NUM_INSERTS] = {};
+    for (int i = 0; i < SC_NUM_INSERTS; ++i) {
+        const int fx = order[i];
+        if (fx < 0 || fx >= SC_NUM_INSERTS || seen[fx]) return -1;
+        seen[fx] = true;
+    }
+    int code = 0;
+    for (int i = 0; i < SC_NUM_INSERTS; ++i) {
+        int smaller = 0;
+        for (int j = i + 1; j < SC_NUM_INSERTS; ++j) smaller += order[j] < order[i];
+        code = code * (SC_NUM_INSERTS - i) + smaller;
+    }
+    return code;
+}
+
+void decodeFxOrder(int code, int32_t *order) {
+    code = code < 0 ? 0 : (code >= SC_FX_ORDER_COUNT ? SC_FX_ORDER_COUNT - 1 : code);
+    int digits[SC_NUM_INSERTS];
+    for (int i = SC_NUM_INSERTS - 1; i >= 0; --i) {
+        const int base = SC_NUM_INSERTS - i;
+        digits[i] = code % base;
+        code /= base;
+    }
+    bool used[SC_NUM_INSERTS] = {};
+    for (int i = 0; i < SC_NUM_INSERTS; ++i) {
+        int k = digits[i];
+        for (int fx = 0; fx < SC_NUM_INSERTS; ++fx) {
+            if (used[fx]) continue;
+            if (k-- == 0) {
+                order[i] = fx;
+                used[fx] = true;
+                break;
+            }
+        }
+    }
 }
 
 float modRateHz(float rate) { return 0.05f * std::pow(400.0f, clampf(rate, 0, 1)); }

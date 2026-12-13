@@ -676,6 +676,7 @@ func destIndex(of p: SCParamID) -> Float {
             h.recordSine(seconds: 1.0)
             h.set(SC_P_CRUSH_BITS, bits)
             h.set(SC_P_CRUSH_RATE, rate)
+            h.set(SC_P_CRUSH_MIX, 1)
             _ = h.run(seconds: 0.05)
             return h.run(seconds: 0.5).l
         }
@@ -742,6 +743,101 @@ func destIndex(of p: SCParamID) -> Float {
         // L and R sweep a quarter cycle apart.
         let diff = zip(wet.l, wet.r).map { $0 - $1 }
         #expect(rms(diff) > 0.1 * rms(wet.l))
+    }
+
+    @Test func fxOrderRoundTrips() {
+        var seen = Set<[Int32]>()
+        for code in 0..<Int32(SC_FX_ORDER_COUNT) {
+            var order = [Int32](repeating: -1, count: Int(SC_NUM_INSERTS))
+            sc_fx_order_decode(code, &order)
+            #expect(Set(order) == Set(0..<Int32(SC_NUM_INSERTS)))
+            #expect(sc_fx_order_encode(order) == code)
+            seen.insert(order)
+        }
+        #expect(seen.count == Int(SC_FX_ORDER_COUNT))
+        var first = [Int32](repeating: -1, count: Int(SC_NUM_INSERTS))
+        sc_fx_order_decode(0, &first)
+        #expect(first == [SC_FX_CRUSH, SC_FX_RING, SC_FX_PHASER, SC_FX_CHORUS, SC_FX_FILTER].map { Int32($0.rawValue) })
+        #expect(sc_fx_order_encode([0, 0, 1, 2, 3]) == -1)
+        #expect(sc_fx_order_encode([0, 1, 2, 3, 9]) == -1)
+    }
+
+    @Test func crushMixZeroIsDry() {
+        func render(_ setup: (Harness) -> Void) -> [Float] {
+            let h = Harness()
+            h.dryOnly()
+            h.recordSine(seconds: 0.5)
+            setup(h)
+            return h.run(seconds: 0.3).l
+        }
+        let plain = render { h in _ = h.run(seconds: 0.1) }
+        let off = render { h in
+            h.set(SC_P_CRUSH_BITS, 2)
+            h.set(SC_P_CRUSH_RATE, 2_000)
+            h.set(SC_P_CRUSH_MIX, 0)
+            _ = h.run(seconds: 0.1)
+        }
+        #expect(zip(plain, off).allSatisfy { abs($0 - $1) < 1e-6 })
+    }
+
+    @Test func filterMixBlendsDryAndFiltered() {
+        func level(mix: Float) -> Float {
+            let h = Harness()
+            h.dryOnly()
+            h.recordSine(seconds: 1.0)
+            h.set(SC_P_FILTER, -0.9) // low-pass around 50 Hz: the 440 Hz tone nearly gone
+            h.set(SC_P_FILTER_MIX, mix)
+            _ = h.run(seconds: 0.1)
+            return rms(h.run(seconds: 0.3).l)
+        }
+        let dry = level(mix: 0), half = level(mix: 0.5), wet = level(mix: 1)
+        #expect(wet < 0.1 * dry)
+        #expect(half > 2 * wet && half < 0.9 * dry)
+    }
+
+    @Test func fxOrderChangesTheSound() {
+        func harmonicRatio(_ order: [SCInsert]) -> Double {
+            let h = Harness()
+            h.dryOnly()
+            h.recordSine(seconds: 1.0)
+            h.set(SC_P_CRUSH_BITS, 2)
+            h.set(SC_P_CRUSH_MIX, 1)
+            h.set(SC_P_FILTER, -0.5) // low-pass around 700 Hz
+            h.set(SC_P_FILTER_MIX, 1)
+            let rest = (0..<SC_NUM_INSERTS).map { SCInsert(rawValue: UInt32($0)) }.filter { !order.contains($0) }
+            let code = sc_fx_order_encode((order + rest).map { Int32($0.rawValue) })
+            h.set(SC_P_FX_ORDER, Float(code))
+            _ = h.run(seconds: 0.1)
+            let out = h.run(seconds: 0.5).l
+            return power(out, 1320, h.sampleRate) / power(out, 440, h.sampleRate)
+        }
+        // Filtering after the crusher removes its harmonics; crushing after the filter puts them back.
+        #expect(harmonicRatio([SC_FX_FILTER, SC_FX_CRUSH]) > 20 * harmonicRatio([SC_FX_CRUSH, SC_FX_FILTER]))
+    }
+
+    @Test func fxOrderChangeDucksWithoutClicks() {
+        let h = Harness()
+        h.dryOnly()
+        h.recordSine(seconds: 1.0)
+        h.set(SC_P_PHASER_MIX, 0.5)
+        h.set(SC_P_CHORUS_MIX, 0.5)
+        let before = h.run(seconds: 0.2).l
+        let steadyJump = zip(before.dropFirst(), before).map { abs($0 - $1) }.max()!
+        h.set(SC_P_FX_ORDER, 77)
+        let during = h.run(seconds: 0.2).l
+        // A cut to silence, an unfaded swap, or a delay line reading across old- and new-order audio
+        // steps by a good part of the signal's amplitude, several times the steady sample-to-sample
+        // change of either order. (Feedback fx settling into the new order can move a little faster
+        // than steady state, so allow some headroom.)
+        let after = during[2_400...]
+        let steadyAfter = zip(after.dropFirst(), after).map { abs($0 - $1) }.max()!
+        let swap = during[..<2_400]
+        let jump = zip(swap.dropFirst(), swap).map { abs($0 - $1) }.max()!
+        #expect(jump < 2 * max(steadyJump, steadyAfter))
+        // The duck reaches silence briefly, then the sound comes back.
+        let blocks = stride(from: 0, to: 4_800, by: 48).map { rms(during[$0..<$0 + 48]) }
+        #expect(blocks.min()! < 0.05 * rms(before))
+        #expect(rms(during[4_800...]) > 0.8 * rms(before))
     }
 
     @Test func scanMovesPosParam() {

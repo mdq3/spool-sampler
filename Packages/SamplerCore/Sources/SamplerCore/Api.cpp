@@ -107,6 +107,12 @@ void sc_describe_mod_rate(float rate, int32_t synced, char *out, int32_t maxLen)
     sc::describeModRate(rate, synced != 0, out, maxLen);
 }
 
+int32_t sc_fx_order_encode(const int32_t *order) { return order ? sc::encodeFxOrder(order) : -1; }
+
+void sc_fx_order_decode(int32_t value, int32_t *order) {
+    if (order) sc::decodeFxOrder(value, order);
+}
+
 SCTrackState sc_track_state(const SCEngine *e, int32_t track) {
     SCTrackState s{};
     if (!e || !validTrack(track)) return s;

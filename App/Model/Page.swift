@@ -1,9 +1,9 @@
 import SamplerCore
 
 /// Device pages, S4-style, in signal-flow order: TAPE (always running) → MODE, the source that
-/// reads it (Loop, Chop or Grain, picked from the mode row on that page) → fx (filter, the
-/// delay/reverb sends, bitcrush, ringmod, phaser and chorus) → mod. MIX holds the master output,
-/// all-track transport and a mixer strip (drive, level, pan) per track.
+/// reads it (Loop, Chop or Grain, picked from the mode row on that page) → FX (the track's insert
+/// chain, in the order the track runs it) → mod. MIX holds the master output, a mixer strip (level,
+/// pan, drive and the delay/reverb sends) per track, and the shared delay and reverb.
 enum Page: String, CaseIterable, Identifiable {
     case tape
     case source
@@ -12,9 +12,6 @@ enum Page: String, CaseIterable, Identifiable {
     case master
 
     var id: String { rawValue }
-
-    /// MIX (`.master`) is the only page that doesn't belong to the selected track.
-    var isGlobal: Bool { self == .master }
 
     func title(mode: SCPlayMode) -> String {
         switch self {
@@ -47,21 +44,15 @@ enum Page: String, CaseIterable, Identifiable {
                                SC_P_HEAD2, SC_P_HEAD2_OFFSET, SC_P_HEAD2_LEVEL, SC_P_BOUNCE])]
             }
         case .fx:
-            // Each effect's track send first, then its shared (all-track) settings.
-            [ParamSection("FILTER", [SC_P_FILTER, SC_P_RESONANCE]),
-             ParamSection("DELAY", [SC_P_SEND_DELAY, SC_G_DELAY_TIME, SC_G_DELAY_FEEDBACK,
-                                    SC_G_DELAY_TONE, SC_G_DELAY_LEVEL]),
-             ParamSection("REVERB", [SC_P_SEND_REVERB, SC_G_REVERB_DECAY, SC_G_REVERB_DAMP,
-                                     SC_G_SHIMMER, SC_G_REVERB_LEVEL]),
-             ParamSection("BITCRUSH", [SC_P_CRUSH_BITS, SC_P_CRUSH_RATE]),
-             ParamSection("RINGMOD", [SC_P_RING_FREQ, SC_P_RING_MIX]),
-             ParamSection("PHASER", [SC_P_PHASER_RATE, SC_P_PHASER_DEPTH, SC_P_PHASER_FEEDBACK, SC_P_PHASER_MIX]),
-             ParamSection("CHORUS", [SC_P_CHORUS_RATE, SC_P_CHORUS_DEPTH, SC_P_CHORUS_MIX])]
+            // Drawn by FXChain (a reorderable rail, one effect at a time); listed here per effect
+            // so the LFO destination list can group them.
+            SCInsert.all.map { ParamSection($0.title, $0.params + [$0.mixParam]) }
         case .mod:
             [ParamSection([SC_MOD_SHAPE, SC_MOD_DEST, SC_MOD_RATE, SC_MOD_DEPTH, SC_MOD_SYNC]
                 .map { sc_mod_param(Int32(modSlot), $0) })]
         case .master:
-            [ParamSection("OUTPUT", [SC_G_MASTER, SC_G_MONITOR])]
+            // Drawn by MixPage; the shared delay and reverb settings aren't modulatable.
+            []
         }
     }
 }
@@ -88,7 +79,58 @@ extension Page {
     }
 
     /// Each track's mixer strip on the MIX page, top to bottom.
-    static let mixerParams: [SCParamID] = [SC_P_LEVEL, SC_P_PAN, SC_P_DRIVE]
+    static let mixerParams: [SCParamID] = [SC_P_LEVEL, SC_P_PAN, SC_P_DRIVE, SC_P_SEND_DELAY, SC_P_SEND_REVERB]
+}
+
+/// The MIX page's tabs: the track mixer, then the shared (all-track) reverb and delay the sends feed.
+enum MixTab: String, CaseIterable, Identifiable {
+    case mixer, buses
+
+    var id: String { rawValue }
+    var title: String { self == .mixer ? "MIXER" : "REVERB / DELAY" }
+
+    static let outputParams: [SCParamID] = [SC_G_MASTER, SC_G_MONITOR]
+    static let reverbParams: [SCParamID] = [SC_G_REVERB_DECAY, SC_G_REVERB_DAMP, SC_G_SHIMMER, SC_G_REVERB_LEVEL]
+    static let delayParams: [SCParamID] = [SC_G_DELAY_TIME, SC_G_DELAY_FEEDBACK, SC_G_DELAY_TONE, SC_G_DELAY_LEVEL]
+}
+
+/// The insert effects of a track's chain (FX page).
+extension SCInsert: @retroactive Identifiable {
+    static let all: [SCInsert] = (0..<Int(SC_NUM_INSERTS)).map { SCInsert(rawValue: UInt32($0)) }
+
+    public var id: UInt32 { rawValue }
+
+    var title: String {
+        switch self {
+        case SC_FX_CRUSH: "BITCRUSH"
+        case SC_FX_RING: "RINGMOD"
+        case SC_FX_PHASER: "PHASER"
+        case SC_FX_CHORUS: "CHORUS"
+        default: "FILTER"
+        }
+    }
+
+    /// The effect's own settings; every effect also has a MIX (`mixParam`), shown apart.
+    var params: [SCParamID] {
+        switch self {
+        case SC_FX_CRUSH: [SC_P_CRUSH_BITS, SC_P_CRUSH_RATE]
+        case SC_FX_RING: [SC_P_RING_FREQ]
+        case SC_FX_PHASER: [SC_P_PHASER_RATE, SC_P_PHASER_DEPTH, SC_P_PHASER_FEEDBACK]
+        case SC_FX_CHORUS: [SC_P_CHORUS_RATE, SC_P_CHORUS_DEPTH]
+        default: [SC_P_FILTER, SC_P_RESONANCE]
+        }
+    }
+
+    /// Dry → wet; 0 is off.
+    var mixParam: SCParamID {
+        switch self {
+        case SC_FX_CRUSH: SC_P_CRUSH_MIX
+        case SC_FX_RING: SC_P_RING_MIX
+        case SC_FX_PHASER: SC_P_PHASER_MIX
+        case SC_FX_CHORUS: SC_P_CHORUS_MIX
+        default: SC_P_FILTER_MIX
+        }
+    }
 }
 
 struct ParamSection: Identifiable {

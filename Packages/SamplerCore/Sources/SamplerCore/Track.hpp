@@ -107,6 +107,10 @@ private:
     void advanceScan(int n, float spd);
     void spawnGrain(bool atHead);
     void renderGrains(float &l, float &r, float norm, float spd);
+    void runInserts(float *sigL, float *sigR, int n);
+    void fxCrush(float *sigL, float *sigR, int n);
+    void fxRing(float *sigL, float *sigR, int n);
+    void fxFilter(float *sigL, float *sigR, int n);
 
     float sr_ = 48000;
     size_t cap_ = 0;
@@ -189,7 +193,16 @@ private:
     // insert fx
     float crushPhase_ = 1, crushHeld_[2] = {};
     double ringPhase_ = 0;
-    Ramp ringMix_;
+    Ramp ringMix_, crushMix_, filterMix_;
+    // chain order as applied (SC_P_FX_ORDER), and the duck that hides a change of order
+    int32_t order_[SC_NUM_INSERTS] = {SC_FX_CRUSH, SC_FX_RING, SC_FX_PHASER, SC_FX_CHORUS, SC_FX_FILTER};
+    int orderCode_ = 0;
+    float duckGain_ = 1;
+    int duckHold_ = 0; // samples left at silence after a swap
+    static constexpr float kOrderDuckSeconds = 0.004f;
+    // Longer than the chorus's longest tap (15 ms): its delay line holds only new-order audio by
+    // the time the sound returns, so reading across the old/new boundary can't step.
+    static constexpr float kOrderHoldSeconds = 0.016f;
     Phaser phaser_;
     Chorus chorus_;
 

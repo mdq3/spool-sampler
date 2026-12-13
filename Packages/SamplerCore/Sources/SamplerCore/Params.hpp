@@ -29,6 +29,10 @@ float toNorm(int id, float value);
 float fromNorm(int id, float norm);
 const char *choiceLabel(int id, int index);
 
+/// SC_P_FX_ORDER value ⇄ insert chain (see sc_fx_order_encode/decode).
+int encodeFxOrder(const int32_t *order);
+void decodeFxOrder(int code, int32_t *order);
+
 float modRateHz(float rate);
 float modRateCycles(float rate); ///< cycles per loop when synced
 void describeModRate(float rate, bool synced, char *out, int maxLen);
