@@ -128,6 +128,18 @@ import Testing
         #expect(approxEqual(m.value(SC_P_LEVEL, track: 0), 0.2))
     }
 
+    @Test func listedProjectsReportTheirStorageSize() async throws {
+        let m = AppModel(projectStore: tempStore())
+        try await m.saveProject(name: "Empty", asNew: true)
+        m.recordSine(track: 0)
+        try await m.saveProject(name: "Full", asNew: true)
+        let empty = try #require(m.projects.first { $0.name == "Empty" })
+        let full = try #require(m.projects.first { $0.name == "Full" })
+        #expect(empty.size > 0)
+        #expect(full.size > empty.size)
+        #expect(m.projectsTotalSize == empty.size + full.size)
+    }
+
     @Test func deleteRemovesProjectAndForgetsCurrent() async throws {
         let store = tempStore()
         let m = AppModel(projectStore: store)

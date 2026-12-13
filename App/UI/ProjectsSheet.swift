@@ -58,12 +58,18 @@ struct ProjectsSheet: View {
                         }
                     }
 
-                    Text("PROJECTS")
-                        .font(Theme.mono(10, weight: .semibold))
-                        .foregroundStyle(Theme.dim)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.top, 8)
-                        .padding(.leading, 4)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("PROJECTS")
+                            .font(Theme.mono(10, weight: .semibold))
+                        if !model.projects.isEmpty {
+                            Text("\(model.projectsTotalSize.formatted(.byteCount(style: .file))) used")
+                                .font(Theme.mono(10))
+                        }
+                    }
+                    .foregroundStyle(Theme.dim)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.top, 8)
+                    .padding(.leading, 4)
 
                     if model.projects.isEmpty {
                         Text("No saved projects yet.")
@@ -177,7 +183,7 @@ struct ProjectsSheet: View {
     }
 }
 
-/// A saved project: its name and date over a row of Save, Load and Delete buttons. The open
+/// A saved project: its name, date and size over a row of Save, Load and Delete buttons. The open
 /// project's card is filled in sand.
 struct ProjectCard: View {
     let project: ProjectInfo
@@ -192,8 +198,9 @@ struct ProjectCard: View {
                 .font(Theme.mono(16, weight: .semibold))
                 .foregroundStyle(Theme.text)
                 .lineLimit(1)
-            Text(project.modified.formatted(date: .abbreviated, time: .shortened))
+            Text("\(project.modified.formatted(date: .abbreviated, time: .shortened))  ·  \(project.size.formatted(.byteCount(style: .file)))")
                 .font(Theme.mono(11))
+                .lineLimit(1)
                 .foregroundStyle(Theme.dim)
                 .padding(.top, -10)
             HStack(spacing: 8) {

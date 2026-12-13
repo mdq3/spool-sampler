@@ -2,11 +2,13 @@ import AVFoundation
 import Foundation
 import SamplerCore
 
-/// A saved project as listed: its folder's id, name and when it was last saved.
+/// A saved project as listed: its folder's id, name, when it was last saved and the storage its
+/// folder takes up (0 when not measured).
 struct ProjectInfo: Identifiable, Hashable, Sendable {
     let id: UUID
     let name: String
     let modified: Date
+    var size: Int64 = 0
 }
 
 /// Everything a project holds except the audio: every parameter of every track and the globals.
@@ -57,9 +59,21 @@ struct ProjectStore: Sendable {
             guard let id = UUID(uuidString: url.lastPathComponent),
                   let json = try? Data(contentsOf: url.appendingPathComponent(Self.dataFile)),
                   let data = try? Self.decoder.decode(ProjectData.self, from: json) else { return nil }
-            return ProjectInfo(id: id, name: data.name, modified: data.modified)
+            return ProjectInfo(id: id, name: data.name, modified: data.modified, size: Self.storageSize(of: url))
         }
         .sorted { $0.modified > $1.modified }
+    }
+
+    /// Bytes the files in a folder take up on disk (their allocated size, else their length).
+    static func storageSize(of folder: URL) -> Int64 {
+        let keys: [URLResourceKey] = [.totalFileAllocatedSizeKey, .fileSizeKey, .isRegularFileKey]
+        guard let files = FileManager.default.enumerator(at: folder, includingPropertiesForKeys: keys) else { return 0 }
+        var total: Int64 = 0
+        for case let url as URL in files {
+            guard let v = try? url.resourceValues(forKeys: Set(keys)), v.isRegularFile == true else { continue }
+            total += Int64(v.totalFileAllocatedSize ?? v.fileSize ?? 0)
+        }
+        return total
     }
 
     /// Writes the project (replacing any saved under the same id). `samples` has one entry per track,
@@ -216,6 +230,9 @@ extension AppModel {
     func refreshProjects() {
         projects = projectStore.list()
     }
+
+    /// Bytes all saved projects take up on disk.
+    var projectsTotalSize: Int64 { projects.reduce(0) { $0 + $1.size } }
 
     /// Loads the project that was open when the app last ran, if it is still there.
     func reopenLastProject() async {
