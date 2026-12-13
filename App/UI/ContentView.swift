@@ -5,22 +5,53 @@ struct ContentView: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
+        VStack(spacing: 0) {
+            // The recorder: always on screen. With the tray folded the waveform takes the spare height.
+            VStack(spacing: 12) {
+                HeaderBar()
+                TrackPads()
+                WaveformView()
+                    .frame(minHeight: 140, maxHeight: model.trayOpen ? 140 : .infinity)
+                TransportBar()
+            }
+            // Keeps the transport clear of the tray, or of the tab bar when the tray is folded.
+            .padding(.bottom, 12) // same as the gap above the transport
+            // Tapping off the tray (anywhere on the recorder that isn't a control) folds it.
+            .contentShape(Rectangle())
+            .onTapGesture { model.closeTray() }
+
+            if model.trayOpen {
+                PageTray()
+                    .transition(.move(edge: .bottom))
+            }
+        }
+        .padding(.horizontal, 14)
+        .padding(.top, 4)
+        .frame(maxWidth: 720)
+        .frame(maxWidth: .infinity)
+        .clipped() // the tray slides in from behind the tab bar
+        .safeAreaInset(edge: .bottom, spacing: 0) { PageTabs() }
+        .background(Theme.background.ignoresSafeArea())
+    }
+}
+
+/// The selected page's controls, in a tray that rises out of the tab bar and fills the space under
+/// the transport. Folds when swiped down, when tapped off, or when its tab is pressed again.
+struct PageTray: View {
+    @Environment(AppModel.self) private var model
+    /// How far the tray is being dragged down (points), while a dismiss swipe is in progress.
+    @GestureState private var dragDown: CGFloat = 0
+
+    var body: some View {
         VStack(spacing: 12) {
-            HeaderBar()
-            TrackPads()
-            WaveformView()
-                .frame(height: 140)
-            TransportBar()
-            // Splits the recorder (tracks, tape, transport) from the selected page's controls.
-            Rectangle()
+            Capsule()
                 .fill(Theme.line)
-                .frame(height: 1)
-                .padding(.horizontal, -14) // edge to edge, past the stack's side padding
-                .padding(.vertical, 2)
+                .frame(width: 40, height: 5)
+                .frame(maxWidth: .infinity, minHeight: 14)
             if model.page == .source { ModeBar() }
             if model.page == .mod { ModSlotBar() }
             if model.page == .fx { ScopeLegend() }
-            // Scrolls when a page (e.g. FX) is taller than the space left; knobs keep their drags.
+            // Scrolls when a page (e.g. FX) is taller than the tray; knobs keep their drags.
             ScrollView {
                 PageControls()
                     .padding(.bottom, 12)
@@ -29,11 +60,22 @@ struct ContentView: View {
             .scrollIndicators(.hidden)
         }
         .padding(.horizontal, 14)
-        .padding(.top, 4)
-        .frame(maxWidth: 720)
-        .frame(maxWidth: .infinity)
-        .safeAreaInset(edge: .bottom, spacing: 0) { PageTabs() }
-        .background(Theme.background.ignoresSafeArea())
+        .padding(.top, 6)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .background(Theme.bar, in: UnevenRoundedRectangle(topLeadingRadius: 24, topTrailingRadius: 24))
+        .contentShape(Rectangle())
+        // Controls keep their own gestures; a downward swipe anywhere else folds the tray.
+        .gesture(dismissSwipe)
+        .offset(y: dragDown)
+        .padding(.horizontal, -14) // edge to edge, past the screen's side padding
+    }
+
+    private var dismissSwipe: some Gesture {
+        DragGesture(minimumDistance: 10)
+            .updating($dragDown) { g, down, _ in down = max(0, g.translation.height) }
+            .onEnded { g in
+                if g.translation.height > 80 || g.predictedEndTranslation.height > 200 { model.closeTray() }
+            }
     }
 }
 
@@ -85,7 +127,8 @@ struct LevelMeter: View {
 }
 
 /// Page selector docked at the bottom of the screen, in the thumb zone: an icon and a name per
-/// page; the selected page is filled with the track colour (white for the global MIX page).
+/// page. A tab opens its page in the tray (or folds the tray if that page is up); the shown page's
+/// tab is filled with the track colour (white for the global MIX page).
 struct PageTabs: View {
     @Environment(AppModel.self) private var model
 
@@ -93,13 +136,13 @@ struct PageTabs: View {
         HStack(spacing: 4) {
             ForEach(Page.allCases) { page in
                 Button {
-                    model.page = page
+                    model.tapPage(page)
                 } label: {
                     tab(page)
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(page.title(mode: model.mode))
-                .accessibilityAddTraits(model.page == page ? .isSelected : [])
+                .accessibilityAddTraits(isShown(page) ? .isSelected : [])
             }
         }
         .padding(.horizontal, 8)
@@ -110,7 +153,7 @@ struct PageTabs: View {
     }
 
     private func tab(_ page: Page) -> some View {
-        let selected = model.page == page
+        let selected = isShown(page)
         return VStack(spacing: 4) {
             icon(page)
                 .frame(width: 24, height: 24)
@@ -123,6 +166,9 @@ struct PageTabs: View {
         .background(selected ? accent(page) : Color.clear, in: RoundedRectangle(cornerRadius: 18))
         .contentShape(Rectangle())
     }
+
+    /// Highlighted only while the tray is up showing this page.
+    private func isShown(_ page: Page) -> Bool { model.trayOpen && model.page == page }
 
     @ViewBuilder private func icon(_ page: Page) -> some View {
         switch page {

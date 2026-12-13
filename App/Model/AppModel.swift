@@ -1,4 +1,5 @@
 import Foundation
+import SwiftUI
 import Observation
 import SamplerCore
 
@@ -15,7 +16,28 @@ final class AppModel {
         didSet { if oldValue != selectedTrack { refreshWaveform(force: true) } }
     }
     var page: Page = .tape
+    /// Whether the page tray (the selected page's controls) is pulled up over the bottom of the screen.
+    var trayOpen = false
     var modSlot = 0
+
+    /// A page tab was pressed: opens the tray on that page, or folds it if that page is already up.
+    func tapPage(_ p: Page) {
+        withAnimation(Self.trayAnimation) {
+            if trayOpen && page == p {
+                trayOpen = false
+            } else {
+                page = p
+                trayOpen = true
+            }
+        }
+    }
+
+    func closeTray() {
+        guard trayOpen else { return }
+        withAnimation(Self.trayAnimation) { trayOpen = false }
+    }
+
+    private static let trayAnimation = Animation.spring(response: 0.32, dampingFraction: 0.9)
 
     private(set) var trackValues: [[Float]]
     private(set) var globalValues: [Float]
