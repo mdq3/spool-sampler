@@ -41,7 +41,6 @@ private struct TrackPad: View {
         .padding(8)
         .frame(maxWidth: .infinity)
         .background(selected ? color.opacity(0.22) : Theme.panel, in: RoundedRectangle(cornerRadius: 8))
-        .overlay(RoundedRectangle(cornerRadius: 8).stroke(selected ? color : Theme.line, lineWidth: selected ? 1.5 : 0.5))
         .foregroundStyle(selected ? color : Color.white)
         .accessibilityElement()
         .accessibilityLabel("Track \(index + 1), \(state.statusLabel)")

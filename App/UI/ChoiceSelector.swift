@@ -117,7 +117,6 @@ struct ChoiceSelector: View {
             .padding(.horizontal, 8)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(Theme.panel, in: RoundedRectangle(cornerRadius: 6))
-            .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Theme.line, lineWidth: 1)) // inset, so the Menu's clipping doesn't cut it
             .contentShape(Rectangle())
         }
         .menuOrder(.fixed) // keep option order when the menu opens upward

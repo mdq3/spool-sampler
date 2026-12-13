@@ -53,8 +53,7 @@ private struct MixerStrip: View {
         .padding(.horizontal, 6)
         .padding(.vertical, 8)
         .frame(maxWidth: .infinity)
-        .background(Theme.panel, in: RoundedRectangle(cornerRadius: 8))
-        .overlay(RoundedRectangle(cornerRadius: 8).stroke(selected ? color : .clear, lineWidth: 1))
+        .background(selected ? Theme.panelHi : Theme.panel, in: RoundedRectangle(cornerRadius: 8))
     }
 
     private func knob(_ p: SCParamID) -> some View {

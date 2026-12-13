@@ -55,7 +55,6 @@ struct PadButton: View {
             .frame(maxWidth: .infinity, minHeight: 52)
             .foregroundStyle(lit ? Color.black : (isEnabled ? tint : Theme.dim.opacity(0.5)))
             .background(lit ? tint : Theme.panel, in: RoundedRectangle(cornerRadius: 10))
-            .overlay(RoundedRectangle(cornerRadius: 10).stroke(Theme.line, lineWidth: 0.5))
         }
         .buttonStyle(.plain)
     }
@@ -77,7 +76,6 @@ struct ClearButton: View {
                 .frame(width: 56, height: 52)
                 .foregroundStyle(isEnabled ? Theme.record : Theme.dim.opacity(0.5))
                 .background(Theme.panel, in: RoundedRectangle(cornerRadius: 10))
-                .overlay(RoundedRectangle(cornerRadius: 10).stroke(Theme.line, lineWidth: 0.5))
         }
         .buttonStyle(.plain)
         .accessibilityLabel("Clear track \(trackNumber)")

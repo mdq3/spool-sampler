@@ -3,6 +3,7 @@ import SwiftUI
 
 enum Theme {
     static let background = Color(red: 0.055, green: 0.055, blue: 0.063)
+    static let bar = Color(white: 0.085)
     static let panel = Color(white: 0.11)
     static let panelHi = Color(white: 0.17)
     static let line = Color(white: 0.24)

@@ -67,6 +67,17 @@ enum Page: String, CaseIterable, Identifiable {
 }
 
 extension Page {
+    /// SF Symbol for the page's tab (MODE and LFO draw their own icons instead).
+    var systemImage: String {
+        switch self {
+        case .tape: "recordingtape"
+        case .source: "waveform"
+        case .fx: "camera.filters"
+        case .mod: "waveform.path"
+        case .master: "slider.vertical.3"
+        }
+    }
+
     /// Grid columns (of 4) a control takes on a plain knob page. Wide choice params become split
     /// buttons, so every option is big enough to hit while performing: REC SOURCE and LFO SYNC
     /// are two dials wide, chop ORDER a full row.
@@ -108,7 +119,7 @@ extension SCPlayMode {
         }
     }
 
-    /// Template icon in Assets.xcassets: reel-to-reel tape, a waveform split by slice markers, scattered grains.
+    /// Template icon in Assets.xcassets: a looping arrow, a waveform split by slice markers, scattered grains.
     var iconName: String {
         switch self {
         case SC_MODE_CHOP: "ModeChop"

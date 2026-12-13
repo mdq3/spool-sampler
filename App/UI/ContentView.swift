@@ -11,7 +11,12 @@ struct ContentView: View {
             WaveformView()
                 .frame(height: 140)
             TransportBar()
-            PageTabs()
+            // Splits the recorder (tracks, tape, transport) from the selected page's controls.
+            Rectangle()
+                .fill(Theme.line)
+                .frame(height: 1)
+                .padding(.horizontal, -14) // edge to edge, past the stack's side padding
+                .padding(.vertical, 2)
             if model.page == .source { ModeBar() }
             if model.page == .mod { ModSlotBar() }
             if model.page == .fx { ScopeLegend() }
@@ -27,6 +32,7 @@ struct ContentView: View {
         .padding(.top, 4)
         .frame(maxWidth: 720)
         .frame(maxWidth: .infinity)
+        .safeAreaInset(edge: .bottom, spacing: 0) { PageTabs() }
         .background(Theme.background.ignoresSafeArea())
     }
 }
@@ -78,11 +84,13 @@ struct LevelMeter: View {
     }
 }
 
+/// Page selector docked at the bottom of the screen, in the thumb zone: an icon and a name per
+/// page; the selected page is filled with the track colour (white for the global MIX page).
 struct PageTabs: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        HStack(spacing: 6) {
+        HStack(spacing: 4) {
             ForEach(Page.allCases) { page in
                 Button {
                     model.page = page
@@ -90,17 +98,47 @@ struct PageTabs: View {
                     tab(page)
                 }
                 .buttonStyle(.plain)
+                .accessibilityLabel(page.title(mode: model.mode))
+                .accessibilityAddTraits(model.page == page ? .isSelected : [])
             }
         }
+        .padding(.horizontal, 8)
+        .padding(.top, 6)
+        .frame(maxWidth: 720)
+        .frame(maxWidth: .infinity)
+        .background(Theme.bar.ignoresSafeArea(edges: .bottom))
     }
 
     private func tab(_ page: Page) -> some View {
         let selected = model.page == page
-        return Text(page.title(mode: model.mode))
-        .font(Theme.mono(11, weight: .semibold))
-        .frame(maxWidth: .infinity, minHeight: 30)
+        return VStack(spacing: 4) {
+            icon(page)
+                .frame(width: 24, height: 24)
+            Text(page.title(mode: model.mode))
+                .font(Theme.mono(11, weight: .bold))
+                .tracking(1)
+        }
+        .frame(maxWidth: .infinity, minHeight: 60)
         .foregroundStyle(selected ? Color.black : Theme.dim)
-        .background(selected ? accent(page) : Theme.panel, in: RoundedRectangle(cornerRadius: 6))
+        .background(selected ? accent(page) : Color.clear, in: RoundedRectangle(cornerRadius: 18))
+        .contentShape(Rectangle())
+    }
+
+    @ViewBuilder private func icon(_ page: Page) -> some View {
+        switch page {
+        case .source:
+            // The current source mode's own icon (reel, slices, grains).
+            Image(model.mode.iconName)
+                .renderingMode(.template)
+                .resizable()
+                .scaledToFit()
+        case .mod:
+            LFOShapeView(shape: 0, lineWidth: 2.2) // one sine cycle
+                .frame(width: 24, height: 14)
+        default:
+            Image(systemName: page.systemImage)
+                .font(.system(size: 19, weight: .semibold))
+        }
     }
 
     private func accent(_ page: Page) -> Color {
@@ -316,7 +354,6 @@ struct ModeBar: View {
                     .frame(maxWidth: .infinity, minHeight: 34)
                     .foregroundStyle(selected ? accent : Theme.dim)
                     .background(selected ? Theme.panelHi : Theme.panel, in: RoundedRectangle(cornerRadius: 6))
-                    .overlay(RoundedRectangle(cornerRadius: 6).stroke(selected ? accent : .clear, lineWidth: 1))
                 }
                 .buttonStyle(.plain)
             }
@@ -351,7 +388,6 @@ struct ModSlotBar: View {
                     .padding(6)
                     .frame(maxWidth: .infinity)
                     .background(selected ? Theme.panelHi : Theme.panel, in: RoundedRectangle(cornerRadius: 6))
-                    .overlay(RoundedRectangle(cornerRadius: 6).stroke(selected ? accent : .clear, lineWidth: 1))
                 }
                 .buttonStyle(.plain)
             }
