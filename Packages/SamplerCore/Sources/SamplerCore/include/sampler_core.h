@@ -56,6 +56,14 @@ typedef enum {
     SC_P_DUB_FEEDBACK,
     SC_P_BRAKE,
     SC_P_SCRUB,         /* 0/1: enables sc_scrub (UI: waveform SCRUB button, locks the calipers) */
+    /* loop (Loop mode only) */
+    SC_P_WOW,           /* slow tape pitch drift, 0..1 */
+    SC_P_FLUTTER,       /* fast, slightly random pitch jitter, 0..1 */
+    SC_P_HISS,          /* worn tape: hiss, duller highs and random dropouts, 0..1 */
+    SC_P_HEAD2,         /* 0/1: second read head on */
+    SC_P_HEAD2_OFFSET,  /* second read head, trailing the main head by this fraction of the loop window */
+    SC_P_HEAD2_LEVEL,   /* second read head level */
+    SC_P_BOUNCE,        /* 0/1: the head turns around at the window edges instead of wrapping */
     /* chop */
     SC_P_SLICES,
     SC_P_ORDER,
@@ -163,6 +171,7 @@ typedef struct {
     int32_t currentSlice;
     int32_t numSlices;
     float modValues[SC_NUM_MODS]; /* -1..1 */
+    float head2Playhead;  /* loop mode with HEAD 2 on: the second head, 0..1 of recorded length; -1 otherwise */
 } SCTrackState;
 
 /* lifecycle */

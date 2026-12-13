@@ -22,6 +22,7 @@ Design pillars
 - [x] Record source: input or **resample** the master output
 - [x] Tape (shared by all modes): varispeed −2…+2 (reverse), loop window set by draggable start/end calipers on the waveform, brake
 - [x] Loop mode: plays straight from the tape head
+- [x] Loop mode params: wow/flutter, hiss (hiss, dull top, dropouts), second read head, bounce
 - [x] Chop mode: N slices (each triggered as the tape head reaches it), order (fwd/rev/random/pendulum), gate, chance, attack
 - [x] Grain mode: position, size, density, spray, pitch, stereo spread, scan (pitch and scan follow the tape speed)
 - [x] Per track: DJ filter + resonance, drive, level, pan, delay & reverb sends

@@ -123,6 +123,7 @@ SCTrackState sc_track_state(const SCEngine *e, int32_t track) {
     s.peak = t.peakOut.load(r);
     s.currentSlice = t.sliceOut.load(r);
     s.numSlices = t.numSlicesOut.load(r);
+    s.head2Playhead = t.head2PlayheadOut.load(r);
     for (int m = 0; m < SC_NUM_MODS; ++m) s.modValues[m] = t.modOut[m].load(r);
     return s;
 }

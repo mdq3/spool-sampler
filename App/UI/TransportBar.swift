@@ -24,7 +24,7 @@ struct TransportBar: View {
                 model.command(SC_CMD_RETRIGGER)
             }
             .disabled(st.isEmpty)
-            ClearButton(trackNumber: model.selectedTrack + 1) { model.command(SC_CMD_CLEAR) }
+            ClearButton(trackNumber: model.selectedTrack + 1) { model.clearTrack() }
                 .disabled(st.isEmpty)
         }
     }

@@ -51,6 +51,7 @@ public:
     std::atomic<size_t> lengthOut{0};
     std::atomic<float> playheadOut{0}, chopPlayheadOut{-1}, grainCenterOut{0}, loopStartOut{0}, loopLengthOut{1}, peakOut{0};
     std::atomic<int> sliceOut{0}, numSlicesOut{8};
+    std::atomic<float> head2PlayheadOut{-1};
     std::atomic<float> modOut[SC_NUM_MODS];
     std::atomic<int> grainCountOut{0};
     std::atomic<float> grainPosOut[SC_MAX_GRAINS];
@@ -72,6 +73,12 @@ private:
         float attackInc = 0;
         float releaseInc = 0;
     };
+    /// A reader fading out after a jump (crossfaded against whatever now plays).
+    struct Tail {
+        double pos = 0;
+        float spd = 0;
+        int remaining = 0;
+    };
     struct Grain {
         bool active = false;
         double pos = 0;
@@ -87,7 +94,11 @@ private:
     void advanceHead(float spd);
     void scrubHead();
     void startTail(double fromPos, float spd);
-    void readTape(float &l, float &r);
+    double phaseOf(double rel) const { return dir_ > 0 ? rel / winLen_ : 1.0 - rel / winLen_; }
+    void readTape(float &l, float &r, double at, double offset);
+    void readHead2(float &l, float &r, double offset, double v);
+    void updateLoopBlock(int mode, float spd, int frames);
+    void applyHiss(float &l, float &r);
     void writeOverdub(float inL, float inR, float feedback);
     void checkSliceTrigger(float spd);
     void triggerSlice(int slices, float spd);
@@ -118,9 +129,8 @@ private:
     int jumpHold_ = 0, holdLen_ = 2400;
     bool fastMove_ = false; // this block's caliper move was too fast to glide (applied at once)
     bool trailing_ = false, wasInside_ = true; // head outside the window after a caliper swept past it
-    double tailPos_ = 0;
-    float tailSpd_ = 0;
-    int tailRemaining_ = 0, xfadeLen_ = 192;
+    Tail tail_;
+    int xfadeLen_ = 192;
     float transport_ = 0, outGate_ = 0, lastSpd_ = 1;
     float dubGain_ = 0;
     int64_t lastWrite_ = -1;
@@ -139,6 +149,25 @@ private:
     bool gliding_ = false;         // after release: easing from the hand's speed back to tape speed
     float scrubGain_ = 1;
     bool chopTape_ = false; // Chop: the scrubbed tape is still sounding (fading out after release)
+
+    // loop mode
+    int dir_ = 1;          // BOUNCE: the head's direction relative to the tape speed
+    bool bounce_ = false;
+    // wow & flutter: a read offset (samples) behind the head, ramped across each block
+    double wowPhase_ = 0, flutterPhase_ = 0;
+    float wowDrift_ = 0, flutterNoise_ = 0;
+    Ramp wobble_;
+    // hiss (worn tape: hiss, dull top, dropouts)
+    float toneLp_[2] = {}, toneLp2_[2] = {}, toneCoef_ = 1, hiss_ = 0;
+    float dropGain_ = 1, dropTarget_ = 1, dropCoef_ = 0.005f;
+    int dropRemaining_ = 0;
+    // second read head
+    double h2Off_ = 0, h2Step_ = 0, h2Last_ = -1, h2Vel_ = 0;
+    int h2Hold_ = 0, h2HoldLen_ = 2400, h2XfadeLen_ = 960;
+    double h2Snap_ = 480; // drift (samples) past which head 2 re-seats by crossfade
+    int h2Sign_ = 1; // the way the tape last moved (kept while it stops, so head 2 stays behind)
+    Tail h2Tail_;
+    Ramp h2Level_;
 
     // chop
     int64_t lastTrigger_ = INT64_MIN;

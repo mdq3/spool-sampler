@@ -34,6 +34,14 @@ struct Table {
         set(SC_P_BRAKE, "Brake", "BRAKE", 0, 2, 0.25f, SC_UNIT_SECONDS, false, false, 2.0f);
         set(SC_P_SCRUB, "Scrub", "SCRUB", 0, 1, 0, SC_UNIT_CHOICE, false, D);
 
+        set(SC_P_WOW, "Wow", "WOW", 0, 1, 0, SC_UNIT_PERCENT, M, false, 2.0f);
+        set(SC_P_FLUTTER, "Flutter", "FLUTTER", 0, 1, 0, SC_UNIT_PERCENT, M, false, 2.0f);
+        set(SC_P_HISS, "Hiss", "HISS", 0, 1, 0, SC_UNIT_PERCENT, M);
+        set(SC_P_HEAD2, "Head 2", "HEAD 2", 0, 1, 0, SC_UNIT_CHOICE, false, D);
+        set(SC_P_HEAD2_OFFSET, "Head 2 Offset", "H2 OFFSET", 0, 1, 0.25f, SC_UNIT_PERCENT, M, false, 2.0f);
+        set(SC_P_HEAD2_LEVEL, "Head 2 Level", "H2 LEVEL", 0, 1, 0.6f, SC_UNIT_PERCENT, M);
+        set(SC_P_BOUNCE, "Bounce", "BOUNCE", 0, 1, 0, SC_UNIT_CHOICE, false, D);
+
         set(SC_P_SLICES, "Slices", "SLICES", 1, 16, 8, SC_UNIT_INTEGER, M, D);
         set(SC_P_ORDER, "Order", "ORDER", 0, 3, 0, SC_UNIT_CHOICE, false, D);
         set(SC_P_GATE, "Gate", "GATE", 0.05f, 1, 1, SC_UNIT_PERCENT, M);
@@ -67,7 +75,7 @@ struct Table {
         set(SC_P_PAN, "Pan", "PAN", -1, 1, 0, SC_UNIT_PAN, M);
         set(SC_P_SEND_DELAY, "Delay Send", "SEND", 0, 1, 0, SC_UNIT_PERCENT, M);
         set(SC_P_SEND_REVERB, "Reverb Send", "SEND", 0, 1, 0.2f, SC_UNIT_PERCENT, M);
-        set(SC_P_REC_SOURCE, "Input Source", "INPUT SOURCE", 0, 1, 0, SC_UNIT_CHOICE, false, D);
+        set(SC_P_REC_SOURCE, "Rec Source", "REC SOURCE", 0, 1, 0, SC_UNIT_CHOICE, false, D);
 
         static const char *shapeNames[SC_NUM_MODS] = {"LFO 1 Shape", "LFO 2 Shape", "LFO 3 Shape", "LFO 4 Shape"};
         static const char *rateNames[SC_NUM_MODS] = {"LFO 1 Rate", "LFO 2 Rate", "LFO 3 Rate", "LFO 4 Rate"};
@@ -159,7 +167,7 @@ const char *choiceLabel(int id, int index) {
     if (id == SC_P_MODE) return pick(modes, 3);
     if (id == SC_P_ORDER) return pick(orders, 4);
     if (id == SC_P_REC_SOURCE) return pick(sources, 2);
-    if (id == SC_P_SCRUB) return pick(offOn, 2);
+    if (id == SC_P_SCRUB || id == SC_P_BOUNCE || id == SC_P_HEAD2) return pick(offOn, 2);
     if (id >= SC_P_MOD1_SHAPE && id <= SC_P_MOD4_DEST) {
         const int field = (id - SC_P_MOD1_SHAPE) % SC_MOD_FIELDS;
         if (field == SC_MOD_SHAPE) return pick(shapes, 8);

@@ -104,6 +104,15 @@ struct WaveformView: View {
                     ctx.stroke(p, with: .color(.white.opacity(scrubbing ? 1 : 0.3)), lineWidth: scrubbing ? 3 : 1)
                 }
 
+                // Loop with HEAD 2 on: the second read head, dashed white.
+                if !recording && st.head2Playhead >= 0 {
+                    var p = Path()
+                    let x = CGFloat(st.head2Playhead) * w
+                    p.move(to: CGPoint(x: x, y: 0))
+                    p.addLine(to: CGPoint(x: x, y: h))
+                    ctx.stroke(p, with: .color(.white), style: StrokeStyle(lineWidth: 1.5, dash: [4, 3]))
+                }
+
                 // Position marker (not meaningful while recording). Loop: the head you hear.
                 // Grain: where new grains spawn (POS + SCAN) with the spray range around it.
                 // Chop: the read position of the sounding slice (hidden between gated slices).

@@ -106,6 +106,14 @@ final class AppModel {
         core.send(c, track: track ?? selectedTrack)
     }
 
+    /// Deletes the track's recording and puts its calipers back around the whole (next) recording.
+    func clearTrack(_ track: Int? = nil) {
+        let t = track ?? selectedTrack
+        command(SC_CMD_CLEAR, track: t)
+        set(SC_P_START, ParamSpec(SC_P_START).defaultValue, track: t)
+        set(SC_P_END, ParamSpec(SC_P_END).defaultValue, track: t)
+    }
+
     /// MASTER transport: start every stopped track (recordings are left running).
     func playAll() {
         for t in states.indices where states[t].status == SC_TRACK_STOPPED { command(SC_CMD_PLAY, track: t) }

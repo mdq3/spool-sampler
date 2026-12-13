@@ -24,6 +24,23 @@ static constexpr float kScrubSilence = 25.0f;  // gain = |speed| * this: only fa
 static constexpr double kScrubRelease = 0.06;  // s, easing back to tape speed on release
 static constexpr double kMaxTrailSweep = 16.0; // samples per sample: faster caliper moves jump the head
 
+// Loop mode tape character. Wow and flutter move the read point around the head (so the tape
+// clock, and everything locked to it, stays steady); their pitch swing at full depth is given
+// as a fraction of the playback speed, and their rate follows the tape speed like a capstan.
+static constexpr float kWowHz = 0.6f;
+static constexpr float kWowDepth = 0.07f;       // ±7% pitch (about ±1.2 semitones): a warped tape
+static constexpr float kFlutterHz = 9.0f;
+static constexpr float kFlutterDepth = 0.025f;  // ±2.5% (about ±40 cents)
+static constexpr float kHissTopHz = 18000.0f;   // tape tone at HISS 0 ...
+static constexpr float kHissOctaves = 3.2f;     // ... and how far it falls at HISS 1 (about 2 kHz)
+static constexpr float kHissLevel = 0.02f;      // hiss level at HISS 1 (about -34 dB)
+static constexpr float kHissDropouts = 2.5f;    // dropouts per second at HISS 1
+// Head 2 (see readHead2).
+static constexpr double kH2Pull = 0.02;        // samples per sample: max pitch drift while catching up
+static constexpr float kH2Snap = 0.01f;        // s: gap past which head 2 re-seats by crossfade
+static constexpr float kH2Hold = 0.05f;        // s: at most one re-seat per this
+static constexpr float kH2Xfade = 0.02f;       // s: re-seat crossfade
+
 // ---------------------------------------------------------------- LFO
 
 float LFO::advance(int shape, float rate, bool synced, int frames, float sr, double loopPosition, bool hasLoop) {
@@ -77,6 +94,10 @@ void Track::prepare(float sampleRate, size_t capacityFrames, uint32_t seed, bool
     coastSamples_ = (int)(kScrubCoast * sr_);
     correctGain_ = 1.0 / (kScrubCorrect * (double)sr_);
     coastDecay_ = std::exp(-1.0 / (kScrubCoastFade * (double)sr_));
+    dropCoef_ = 1.0f - std::exp(-1.0f / (0.004f * sr_));
+    h2HoldLen_ = (int)(kH2Hold * sr_);
+    h2XfadeLen_ = std::max(16, (int)(kH2Xfade * sr_));
+    h2Snap_ = kH2Snap * sr_;
     if (resetParams) {
         for (int p = 0; p < SC_TRACK_PARAM_COUNT; ++p) params[p].store(paramDef(p).defaultValue);
     }
@@ -110,7 +131,19 @@ void Track::clear() {
     snapWindow_ = true;
     trailing_ = false;
     jumpHold_ = 0;
-    tailRemaining_ = 0;
+    tail_ = Tail{};
+    h2Tail_ = Tail{};
+    h2Last_ = -1;
+    h2Vel_ = 0;
+    h2Hold_ = 0;
+    h2Sign_ = 1;
+    h2Level_.set(0);
+    head2PlayheadOut.store(-1);
+    dir_ = 1;
+    wobble_.set(0);
+    toneLp_[0] = toneLp_[1] = toneLp2_[0] = toneLp2_[1] = 0;
+    dropGain_ = dropTarget_ = 1;
+    dropRemaining_ = 0;
     scrubbing_ = false;
     scrubVel_ = 0;
     gliding_ = false;
@@ -148,6 +181,7 @@ void Track::finishRecording() {
     snapWindow_ = true;
     trailing_ = false;
     jumpHold_ = 0;
+    dir_ = 1;
     status_ = SC_TRACK_PLAYING;
     playing_ = true;
     transport_ = 1;
@@ -193,11 +227,12 @@ void Track::handleCommand(SCCommand cmd) {
     case SC_CMD_CLEAR: clear(); break;
     case SC_CMD_RETRIGGER:
         if (len_ > 0) {
-            startTail(pos_, lastSpd_);
+            startTail(pos_, lastSpd_ * dir_);
+            dir_ = 1;
             const double rel = lastSpd_ >= 0 ? 0.0 : std::max(0.0, winLen_ - 1.0);
             pos_ = wrapd(winStart_ + rel, (double)len_);
             prevRel_ = rel;
-            tapePhase_ = rel / winLen_;
+            tapePhase_ = phaseOf(rel);
             resyncClock_ = true;
             trailing_ = wasInside_ = false;
             jumpHold_ = 0;
@@ -308,9 +343,7 @@ void Track::updateParams(int n) {
 // ---------------------------------------------------------------- tape head
 
 void Track::startTail(double fromPos, float spd) {
-    tailPos_ = fromPos;
-    tailSpd_ = spd;
-    tailRemaining_ = xfadeLen_;
+    tail_ = Tail{fromPos, spd, xfadeLen_};
 }
 
 void Track::advanceHead(float spd) {
@@ -333,14 +366,25 @@ void Track::advanceHead(float spd) {
             rel = spd >= 0 ? 0.0 : std::max(0.0, winLen_ - 1.0); // phase holds at the edge it will enter
             pos_ = newPos;
             prevRel_ = rel;
-            tapePhase_ = rel / winLen_;
+            tapePhase_ = phaseOf(rel);
             wasInside_ = false;
             return;
         }
         jumpHold_ = holdLen_;
     }
     wasInside_ = true;
-    if (rel >= winLen_) { // left the loop window: jump to the other edge, crossfaded
+    const bool wrapFwd = spd > 0 && rel < prevRel_ - 0.5 * winLen_;
+    const bool wrapBack = spd < 0 && rel > prevRel_ + 0.5 * winLen_;
+    if ((bounce_ || dir_ < 0) && (rel >= winLen_ || wrapFwd || wrapBack)) {
+        // BOUNCE: turn around at the edge the head ran into (no jump). A head still running
+        // backwards when BOUNCE is switched off turns forward once more at its next edge.
+        // Each pass counts as one loop, so the tape phase keeps moving the same way.
+        const bool fwd = spd >= 0;
+        loopCount_ += (dir_ > 0) == fwd ? 1 : -1;
+        dir_ = -dir_;
+        rel = fwd ? std::max(0.0, winLen_ - 1.0) : 0.0;
+        newPos = winStart_ + rel;
+    } else if (rel >= winLen_) { // left the loop window: jump to the other edge, crossfaded
         startTail(newPos, spd);
         if (spd >= 0) {
             rel = 0;
@@ -350,14 +394,14 @@ void Track::advanceHead(float spd) {
             --loopCount_;
         }
         newPos = winStart_ + rel;
-    } else if (spd > 0 && rel < prevRel_ - 0.5 * winLen_) {
+    } else if (wrapFwd) {
         ++loopCount_; // natural wrap of a full-length window
-    } else if (spd < 0 && rel > prevRel_ + 0.5 * winLen_) {
+    } else if (wrapBack) {
         --loopCount_;
     }
     prevRel_ = rel;
     pos_ = wrapd(newPos, len);
-    tapePhase_ = rel / winLen_;
+    tapePhase_ = phaseOf(rel);
 }
 
 // Scrub: the head glides after the (extrapolated) finger anywhere in the recording, past the
@@ -377,21 +421,151 @@ void Track::scrubHead() {
     wasInside_ = rel >= 0.0 && rel < winLen_; // released outside the window: loop back in as before
     if (wasInside_) {
         prevRel_ = rel;
-        tapePhase_ = rel / winLen_;
+        tapePhase_ = phaseOf(rel);
     }
 }
 
-void Track::readTape(float &l, float &r) {
-    l = readHermite(bufL_.data(), len_, pos_);
-    r = readHermite(bufR_.data(), len_, pos_);
-    if (tailRemaining_ > 0) {
-        const float g = (float)tailRemaining_ / (float)xfadeLen_;
-        const float tl = readHermite(bufL_.data(), len_, tailPos_);
-        const float tr = readHermite(bufR_.data(), len_, tailPos_);
+// Reads the tape at `at` (crossfading the tail of the last jump), `offset` samples behind it.
+void Track::readTape(float &l, float &r, double at, double offset) {
+    l = readHermite(bufL_.data(), len_, at - offset);
+    r = readHermite(bufR_.data(), len_, at - offset);
+    if (tail_.remaining > 0) {
+        const float g = (float)tail_.remaining / (float)xfadeLen_;
+        const float tl = readHermite(bufL_.data(), len_, tail_.pos - offset);
+        const float tr = readHermite(bufR_.data(), len_, tail_.pos - offset);
         l = l * (1.0f - g) + tl * g;
         r = r * (1.0f - g) + tr * g;
-        tailPos_ += tailSpd_;
-        --tailRemaining_;
+        tail_.pos += tail_.spd;
+        --tail_.remaining;
+    }
+}
+
+// The second head trails the main one by OFFSET of the window along the path the main head
+// travelled: it is where the main head was OFFSET of tape ago. Normally that wraps inside the
+// window; with BOUNCE the path folds at the edges, so after the main head turns around, head 2
+// runs on into the edge, crosses it and turns too, then follows it back. "Behind" is set by the
+// way the tape last moved (`tapeVel`, not flipped by BOUNCE), so it doesn't swap sides when the
+// tape stops.
+//
+// Like a real playback head it runs at tape speed. Moving the calipers (by hand or LFO) moves
+// that target spot, and following it directly bends head 2's pitch with every move: a scratch.
+// Instead it is nudged toward the target by at most kH2Pull (a slight pitch drift), and a bigger
+// gap (window wrap, an OFFSET or caliper change) re-seats it with a crossfade, at most once per
+// hold time.
+void Track::readHead2(float &l, float &r, double offset, double tapeVel) {
+    h2Off_ += h2Step_;
+    if (std::fabs(tapeVel) > 1e-9) h2Sign_ = tapeVel > 0 ? 1 : -1;
+    const double w = winLen_;
+    const double back = h2Sign_ * h2Off_;
+    double rel, dir = 1.0;
+    if (bounce_ || dir_ < 0) {
+        // Unfolded path over two passes: forward in [0, w), back in [w, 2w).
+        const double u = dir_ > 0 ? prevRel_ : 2.0 * w - prevRel_;
+        const double u2 = wrapd(u - back, 2.0 * w);
+        rel = u2 < w ? u2 : 2.0 * w - u2;
+        if (u2 >= w) dir = -1.0;
+    } else {
+        rel = wrapd(prevRel_ - back, w);
+    }
+    const double target = winStart_ + rel;
+    const double len = (double)len_;
+    const double vel = tapeVel * dir;
+    double at = target;
+    if (h2Last_ >= 0) {
+        at = h2Last_ + vel;
+        double err = target - at;
+        if (err > 0.5 * len) err -= len;
+        else if (err < -0.5 * len) err += len;
+        if (h2Hold_ > 0) --h2Hold_;
+        if (std::fabs(err) <= h2Snap_) {
+            at += std::clamp(err, -kH2Pull, kH2Pull);
+        } else if (h2Hold_ == 0) {
+            h2Tail_ = Tail{at, (float)vel, h2XfadeLen_};
+            at = target;
+            h2Hold_ = h2HoldLen_;
+        }
+    }
+    at = wrapd(at, len);
+    h2Last_ = at;
+    h2Vel_ = vel;
+    float hl = readHermite(bufL_.data(), len_, at - offset);
+    float hr = readHermite(bufR_.data(), len_, at - offset);
+    if (h2Tail_.remaining > 0) {
+        const float g = (float)h2Tail_.remaining / (float)h2XfadeLen_;
+        hl = hl * (1.0f - g) + readHermite(bufL_.data(), len_, h2Tail_.pos - offset) * g;
+        hr = hr * (1.0f - g) + readHermite(bufR_.data(), len_, h2Tail_.pos - offset) * g;
+        h2Tail_.pos += h2Tail_.spd;
+        --h2Tail_.remaining;
+    }
+    const float g = h2Level_.cur;
+    l += hl * g;
+    r += hr * g;
+}
+
+// Per block, Loop mode: BOUNCE, wow & flutter, HISS and head 2 settings. Called after
+// the scrub state is settled for the block.
+void Track::updateLoopBlock(int mode, float spd, int frames) {
+    const bool loop = mode == SC_MODE_LOOP;
+    bounce_ = loop && base_[SC_P_BOUNCE] > 0.5f;
+    if (!loop) dir_ = 1;
+    const float n = (float)frames;
+    const float capstan = std::min(2.0f, std::fabs(spd)); // wow/flutter/hiss follow the tape speed
+    const float moving = std::min(1.0f, capstan);
+
+    // Wow: a slow sine with a wandering rate. Flutter: a faster sine plus band-limited noise.
+    wowDrift_ += 0.002f * (rng_.bipolar() - wowDrift_);
+    wowPhase_ = fract(wowPhase_ + (double)(kWowHz * (1.0f + 0.3f * wowDrift_) * capstan * n / sr_));
+    flutterPhase_ = fract(flutterPhase_ + (double)(kFlutterHz * capstan * n / sr_));
+    flutterNoise_ += 0.15f * moving * (rng_.bipolar() - flutterNoise_);
+    const float wowAmp = eff_[SC_P_WOW] * kWowDepth * sr_ / (kTwoPi * kWowHz);
+    const float flAmp = eff_[SC_P_FLUTTER] * kFlutterDepth * sr_ / (kTwoPi * kFlutterHz);
+    const float wobble = wowAmp * std::sin(kTwoPi * (float)wowPhase_) +
+                         flAmp * (0.7f * std::sin(kTwoPi * (float)flutterPhase_) + flutterNoise_);
+    wobble_.target(loop ? wobble : 0.0f, frames);
+
+    // Hiss: worn tape (hiss, dull top, dropouts).
+    const float hiss = loop ? eff_[SC_P_HISS] : 0.0f;
+    toneCoef_ = hiss > 0.0f ? 1.0f - std::exp(-kTwoPi * kHissTopHz * std::exp2(-kHissOctaves * hiss) / sr_) : 1.0f;
+    hiss_ = hiss * hiss * kHissLevel * moving;
+    if (dropRemaining_ > 0) {
+        dropRemaining_ -= frames;
+    } else {
+        dropTarget_ = 1.0f;
+        if (rng_.uniform() < hiss * hiss * hiss * kHissDropouts * moving * n / sr_) {
+            dropRemaining_ = (int)((0.02f + 0.13f * rng_.uniform()) * sr_);
+            dropTarget_ = 1.0f - hiss * (0.5f + 0.5f * rng_.uniform());
+        }
+    }
+
+    // Head 2: OFFSET glides across the block unless it moves too fast to follow (then it jumps).
+    const bool h2On = loop && len_ > 0 && base_[SC_P_HEAD2] > 0.5f;
+    h2Level_.target(h2On ? eff_[SC_P_HEAD2_LEVEL] : 0.0f, frames);
+    const double offTarget = (double)eff_[SC_P_HEAD2_OFFSET] * winLen_;
+    h2Step_ = (offTarget - h2Off_) / n;
+    if (std::fabs(h2Step_) > kMaxTrailSweep || h2Last_ < 0) {
+        h2Off_ = offTarget;
+        h2Step_ = 0;
+    }
+}
+
+void Track::applyHiss(float &l, float &r) {
+    if (toneCoef_ >= 1.0f && hiss_ == 0.0f && dropGain_ == 1.0f && dropTarget_ == 1.0f) { // off: exact bypass
+        toneLp_[0] = toneLp2_[0] = l;
+        toneLp_[1] = toneLp2_[1] = r;
+        return;
+    }
+    // Two one-pole lowpasses (12 dB/octave): the worn tape's dull top.
+    toneLp_[0] += (l - toneLp_[0]) * toneCoef_;
+    toneLp_[1] += (r - toneLp_[1]) * toneCoef_;
+    toneLp2_[0] += (toneLp_[0] - toneLp2_[0]) * toneCoef_;
+    toneLp2_[1] += (toneLp_[1] - toneLp2_[1]) * toneCoef_;
+    dropGain_ += (dropTarget_ - dropGain_) * dropCoef_;
+    if (std::fabs(dropTarget_ - dropGain_) < 1e-5f) dropGain_ = dropTarget_;
+    l = toneLp2_[0] * dropGain_;
+    r = toneLp2_[1] * dropGain_;
+    if (hiss_ > 0.0f) {
+        l += hiss_ * rng_.bipolar();
+        r += hiss_ * rng_.bipolar();
     }
 }
 
@@ -643,7 +817,8 @@ void Track::process(const float *inL, const float *inR, const float *rsL, const 
         }
         const bool scrub = base_[SC_P_SCRUB] > 0.5f && scrubActive.load(std::memory_order_relaxed);
         if (scrub && !scrubbing_) {
-            startTail(pos_, spd);
+            startTail(pos_, spd * dir_);
+            dir_ = 1;
             pos_ = scrubGoal_;
             scrubMid_ = scrubVel_ = 0;
             gliding_ = false;
@@ -671,12 +846,23 @@ void Track::process(const float *inL, const float *inR, const float *rsL, const 
         const float density = eff_[SC_P_GRAIN_DENSITY];
         const float grainNorm = 1.0f / std::sqrt(std::max(1.0f, density * eff_[SC_P_GRAIN_SIZE] * 0.001f));
         if (mode == SC_MODE_GRAIN && !scrubbing_) advanceScan(n, spd);
+        updateLoopBlock(mode, spd, n);
+        // Head 2 reads while switched on (even at level 0, so the waveform can show it) and while fading out.
+        const bool head2 = (mode == SC_MODE_LOOP && base_[SC_P_HEAD2] > 0.5f) || h2Level_.cur > 0.0f || h2Level_.step > 0.0f;
+        if (!head2) h2Last_ = -1; // nothing to crossfade from when it comes back
 
         for (int i = 0; i < n; ++i) {
             float l = 0, r = 0;
+            const double wobble = (double)wobble_.next();
+            h2Level_.next(); // readHead2 reads .cur
+            // Head velocity this sample (BOUNCE flips it; scrub and the release glide set their own).
+            const double v = scrubbing_ ? scrubVel_ : gliding_ ? glideVel_ : (double)spd * dir_;
+            const double tapeVel = scrubbing_ || gliding_ ? v : (double)spd; // (dir_ is 1 then)
             // Loop plays the tape; Chop does too while scrubbing (and while that fades out).
             if (mode == SC_MODE_LOOP || (mode == SC_MODE_CHOP && chopTape_)) {
-                readTape(l, r);
+                readTape(l, r, pos_, wobble);
+                if (head2) readHead2(l, r, wobble, tapeVel);
+                if (mode == SC_MODE_LOOP) applyHiss(l, r);
                 const float gt = scrubbing_ ? std::min(1.0f, (float)std::fabs(scrubVel_) * kScrubSilence)
                                             : mode == SC_MODE_LOOP ? 1.0f : 0.0f;
                 scrubGain_ = gt > scrubGain_ ? std::min(gt, scrubGain_ + scrubStep) : std::max(gt, scrubGain_ - scrubStep);
@@ -697,7 +883,7 @@ void Track::process(const float *inL, const float *inR, const float *rsL, const 
                 if (std::fabs(glideVel_ - (double)spd) < 1e-4) gliding_ = false;
                 advanceHead((float)glideVel_);
             } else {
-                advanceHead(spd);
+                advanceHead((float)v);
             }
 
             if (mode == SC_MODE_CHOP) {
@@ -824,6 +1010,8 @@ void Track::process(const float *inL, const float *inR, const float *rsL, const 
         const ChopVoice &cv = voices_[voiceIdx_];
         chopPlayheadOut.store(mode == SC_MODE_CHOP && cv.active ? (float)(cv.pos / len) : -1.0f,
                               std::memory_order_relaxed);
+        const bool h2Shown = mode == SC_MODE_LOOP && base_[SC_P_HEAD2] > 0.5f && h2Last_ >= 0;
+        head2PlayheadOut.store(h2Shown ? (float)(wrapd(h2Last_, len) / len) : -1.0f, std::memory_order_relaxed);
         const double center = scrubbing_ ? pos_ : winStart_ + (double)eff_[SC_P_GRAIN_POS] * winLen_;
         grainCenterOut.store((float)(wrapd(center, len) / len), std::memory_order_relaxed);
         loopStartOut.store((float)(winStart_ / len), std::memory_order_relaxed);

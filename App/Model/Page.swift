@@ -42,7 +42,9 @@ enum Page: String, CaseIterable, Identifiable {
                 [ParamSection([SC_P_GRAIN_POS, SC_P_GRAIN_SIZE, SC_P_GRAIN_DENSITY, SC_P_GRAIN_SPRAY,
                                SC_P_GRAIN_PITCH, SC_P_GRAIN_SPREAD, SC_P_GRAIN_SCAN])]
             default:
-                []
+                // Rows: the tape's character / the second read head (switch, offset, level) / BOUNCE.
+                [ParamSection([SC_P_WOW, SC_P_FLUTTER, SC_P_HISS,
+                               SC_P_HEAD2, SC_P_HEAD2_OFFSET, SC_P_HEAD2_LEVEL, SC_P_BOUNCE])]
             }
         case .fx:
             // Each effect's track send first, then its shared (all-track) settings.
@@ -66,11 +68,11 @@ enum Page: String, CaseIterable, Identifiable {
 
 extension Page {
     /// Grid columns (of 4) a control takes on a plain knob page. Wide choice params become split
-    /// buttons, so every option is big enough to hit while performing: INPUT SOURCE and LFO SYNC
+    /// buttons, so every option is big enough to hit while performing: REC SOURCE and LFO SYNC
     /// are two dials wide, chop ORDER a full row.
     static func columnSpan(_ id: SCParamID) -> Int {
         if id == SC_P_ORDER { return 4 }
-        if id == SC_P_REC_SOURCE || isModField(id, SC_MOD_SYNC) { return 2 }
+        if id == SC_P_REC_SOURCE || id == SC_P_BOUNCE || id == SC_P_HEAD2 || isModField(id, SC_MOD_SYNC) { return 2 }
         return 1
     }
 
