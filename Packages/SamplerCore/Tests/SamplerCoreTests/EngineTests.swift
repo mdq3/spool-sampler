@@ -1169,6 +1169,33 @@ func destIndex(of p: SCParamID) -> Float {
         return zip(wet, dry).map { $0 - $1 }
     }
 
+    /// Width 0 keeps the repeats centred (left == right); width 1 ping-pongs, so the first repeat is left only.
+    @Test func delayWidthCentresOrPingPongs() {
+        func wet(width: Float) -> (l: [Float], r: [Float]) {
+            func render(send: Float) -> (l: [Float], r: [Float]) {
+                let h = Harness()
+                h.dryOnly()
+                h.set(SC_G_DELAY_TIME, 500)
+                h.set(SC_G_DELAY_FEEDBACK, 0.5)
+                h.set(SC_G_DELAY_WIDTH, width)
+                h.recordSine(seconds: 0.2)
+                h.set(SC_P_SEND_DELAY, send) // the delay hears the loop from here on
+                return h.run(seconds: 3)
+            }
+            let a = render(send: 1), b = render(send: 0)
+            return (zip(a.l, b.l).map { $0 - $1 }, zip(a.r, b.r).map { $0 - $1 })
+        }
+        let centred = wet(width: 0)
+        #expect(rms(centred.l) > 0.01)
+        #expect(zip(centred.l, centred.r).allSatisfy { abs($0 - $1) < 1e-4 })
+        let wide = wet(width: 1)
+        #expect(rms(wide.l) > 0.01 && rms(wide.r) > 0.01)
+        // First repeat arrives at 0.5 s on the left; the right only hears it after a second pass (1 s).
+        let first = 26_000..<46_000
+        #expect(rms(wide.l[first]) > 0.01)
+        #expect(rms(wide.r[first]) < 0.05 * rms(wide.l[first]))
+    }
+
     @Test func reverseDelayProducesItsOwnBoundedTail() {
         let fwd = delayWet(reverse: 0), rev = delayWet(reverse: 1)
         #expect(rms(rev) > 0.01)

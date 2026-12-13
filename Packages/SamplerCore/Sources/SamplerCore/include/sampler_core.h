@@ -134,6 +134,7 @@ typedef enum {
     SC_G_DELAY_TONE,
     SC_G_DELAY_LEVEL,
     SC_G_DELAY_REVERSE, /* 0/1: play each delay-time chunk backwards */
+    SC_G_DELAY_WIDTH,   /* 0 = repeats centred, 1 = full left/right ping-pong */
     SC_G_REVERB_DECAY,
     SC_G_REVERB_DAMP,
     SC_G_SHIMMER,

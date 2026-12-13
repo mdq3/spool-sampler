@@ -31,7 +31,7 @@ float PingPongDelay::read(const std::vector<float> &buf, float delay) const {
 }
 
 void PingPongDelay::process(const float *inL, const float *inR, float *outL, float *outR, int n, float timeMs,
-                            float feedback, float tone, bool reverse) {
+                            float feedback, float tone, bool reverse, float width) {
     const float target = clampf(timeMs * 0.001f * sr_, 16.0f, (float)(size_ - 8));
     const float glide = 1.0f - std::exp(-1.0f / (0.12f * sr_));
     const float cutoff = 300.0f * std::pow(50.0f, clampf(tone, 0, 1));
@@ -40,6 +40,9 @@ void PingPongDelay::process(const float *inL, const float *inR, float *outL, flo
     const float revTarget = reverse ? 1.0f : 0.0f;
     const float revGlide = 1.0f - std::exp(-1.0f / (0.015f * sr_));
     const float maxRev = (float)(size_ - 8);
+    // Width is smoothed per block (linear ramp) so a knob move doesn't step the routing.
+    const float w0 = width_, w1 = clampf(width, 0.0f, 1.0f);
+    width_ = w1;
     for (int i = 0; i < n; ++i) {
         cur_ += glide * (target - cur_);
         float yL = read(l_, cur_);
@@ -69,8 +72,9 @@ void PingPongDelay::process(const float *inL, const float *inR, float *outL, flo
         lpL_ += c * (yL - lpL_);
         lpR_ += c * (yR - lpR_);
         const float in = 0.5f * (inL[i] + inR[i]);
-        l_[w_] = softSat(in + fb * lpR_);
-        r_[w_] = softSat(fb * lpL_);
+        const float w = w0 + (w1 - w0) * (float)(i + 1) / (float)n;
+        l_[w_] = softSat(in + fb * (w * lpR_ + (1.0f - w) * lpL_));
+        r_[w_] = softSat((1.0f - w) * in + fb * (w * lpL_ + (1.0f - w) * lpR_));
         w_ = (w_ + 1) & mask_;
         outL[i] = yL;
         outR[i] = yR;

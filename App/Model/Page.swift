@@ -92,7 +92,7 @@ enum MixTab: String, CaseIterable, Identifiable {
 
     static let reverbParams: [SCParamID] = [SC_G_REVERB_DECAY, SC_G_REVERB_DAMP, SC_G_SHIMMER, SC_G_REVERB_LEVEL]
     static let delayParams: [SCParamID] = [SC_G_DELAY_TIME, SC_G_DELAY_FEEDBACK, SC_G_DELAY_TONE, SC_G_DELAY_LEVEL,
-                                                SC_G_DELAY_REVERSE]
+                                                SC_G_DELAY_WIDTH, SC_G_DELAY_REVERSE]
 }
 
 /// The insert effects of a track's chain (FX page).
