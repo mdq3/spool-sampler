@@ -1,7 +1,7 @@
 import SamplerCore
 import SwiftUI
 
-/// Record/overdub, play/stop, retrigger, clear (hold); plus the record-source selector.
+/// Record/overdub, play/stop, retrigger, clear (confirmed); plus the record-source selector.
 /// (The source mode is chosen from the mode row on the source page.)
 struct TransportBar: View {
     @Environment(AppModel.self) private var model
@@ -30,7 +30,7 @@ struct TransportBar: View {
                 Segmented(options: ["IN", "RESAMPLE"], selected: model.resampling ? 1 : 0, accent: Theme.record) { _ in
                     model.toggleRecordSource()
                 }
-                ClearButton { model.command(SC_CMD_CLEAR) }
+                ClearButton(trackNumber: model.selectedTrack + 1) { model.command(SC_CMD_CLEAR) }
                     .disabled(st.isEmpty)
             }
         }
@@ -96,23 +96,30 @@ struct Segmented: View {
     }
 }
 
-/// Hold to clear, so a loop can't be wiped by accident.
+/// Trash button; asks for confirmation so a loop can't be wiped by accident.
 struct ClearButton: View {
+    let trackNumber: Int
     let action: () -> Void
-    @State private var holding = false
+    @State private var confirming = false
     @Environment(\.isEnabled) private var isEnabled
 
     var body: some View {
-        Text("HOLD\nCLEAR")
-            .font(Theme.mono(8, weight: .semibold))
-            .multilineTextAlignment(.center)
-            .frame(width: 56, height: 34)
-            .foregroundStyle(holding ? Color.black : (isEnabled ? Theme.record : Theme.dim.opacity(0.5)))
-            .background(holding ? Theme.record : Theme.panel, in: RoundedRectangle(cornerRadius: 8))
-            .onLongPressGesture(minimumDuration: 0.6) {
-                action()
-            } onPressingChanged: { holding = $0 && isEnabled }
-            .accessibilityAddTraits(.isButton)
-            .accessibilityAction { action() }
+        Button {
+            confirming = true
+        } label: {
+            Image(systemName: "trash")
+                .font(.system(size: 14, weight: .semibold))
+                .frame(width: 56, height: 34)
+                .foregroundStyle(isEnabled ? Theme.record : Theme.dim.opacity(0.5))
+                .background(Theme.panel, in: RoundedRectangle(cornerRadius: 8))
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Clear track \(trackNumber)")
+        .alert("Delete Track \(trackNumber) Sample?", isPresented: $confirming) {
+            Button("Delete", role: .destructive, action: action)
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("The recorded sample on this track will be erased. This can't be undone.")
+        }
     }
 }
