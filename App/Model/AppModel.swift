@@ -20,7 +20,8 @@ final class AppModel {
     private(set) var trackValues: [[Float]]
     private(set) var globalValues: [Float]
     private(set) var states: [SCTrackState]
-    private(set) var effective: [Float]
+    /// Post-modulation track params, per track.
+    private(set) var effective: [[Float]]
     private(set) var waveform: [Float] = []
     private(set) var grains: [Float] = []
     private(set) var masterPeak: Float = 0
@@ -45,7 +46,7 @@ final class AppModel {
             core.get(SCParamID(rawValue: UInt32($0)), track: 0)
         }
         states = (0..<CoreEngine.trackCount).map { core.state(track: $0) }
-        effective = core.effectiveParams(track: 0)
+        effective = (0..<CoreEngine.trackCount).map { core.effectiveParams(track: $0) }
     }
 
     func start() async {
@@ -65,10 +66,10 @@ final class AppModel {
         return trackValues[track ?? selectedTrack][i]
     }
 
-    /// Post-modulation value for the selected track (nil for globals).
-    func effectiveValue(_ p: SCParamID) -> Float? {
-        let i = Int(p.rawValue)
-        return i < effective.count ? effective[i] : nil
+    /// Post-modulation value for a track, the selected one by default (nil for globals).
+    func effectiveValue(_ p: SCParamID, track: Int? = nil) -> Float? {
+        let i = Int(p.rawValue), e = effective[track ?? selectedTrack]
+        return i < e.count ? e[i] : nil
     }
 
     func set(_ p: SCParamID, _ v: Float, track: Int? = nil) {
@@ -167,7 +168,7 @@ final class AppModel {
 
     private func tick() {
         states = (0..<CoreEngine.trackCount).map { core.state(track: $0) }
-        effective = core.effectiveParams(track: selectedTrack)
+        effective = (0..<CoreEngine.trackCount).map { core.effectiveParams(track: $0) }
         // SCAN moves POS inside the core; mirror it so the knob and its value follow.
         let pos = Int(SC_P_GRAIN_POS.rawValue)
         for t in states.indices where states[t].mode == SC_MODE_GRAIN {

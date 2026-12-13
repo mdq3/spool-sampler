@@ -123,6 +123,7 @@ struct PageControls: View {
                 .padding(.top, 18)
         }
         VStack(spacing: 8) {
+            if model.page == .master { MasterTransport() }
             ForEach(sections) { section in
                 if let title = section.title {
                     DeviceBox(title: title, params: section.params)
@@ -132,7 +133,7 @@ struct PageControls: View {
                     }
                 }
             }
-            if model.page == .master { MasterTransport() }
+            if model.page == .master { Mixer() }
         }
         .padding(.top, 4)
     }

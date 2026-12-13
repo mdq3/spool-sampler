@@ -1,30 +1,28 @@
 import SamplerCore
 
-/// Device pages, S4-style, in signal-flow order: the tape (always running) → the source that
-/// reads it (Loop, Chop or Grain, picked from the mode row on that page) → mix (drive, level,
-/// pan) → fx (filter, the delay/reverb sends, bitcrush, ringmod, phaser and chorus) → mod. MASTER holds what affects every track.
+/// Device pages, S4-style, in signal-flow order: TAPE (always running) → MODE, the source that
+/// reads it (Loop, Chop or Grain, picked from the mode row on that page) → fx (filter, the
+/// delay/reverb sends, bitcrush, ringmod, phaser and chorus) → mod. MIX holds the master output,
+/// all-track transport and a mixer strip (drive, level, pan) per track.
 enum Page: String, CaseIterable, Identifiable {
     case tape
     case source
-    case mix
     case fx
     case mod
     case master
 
     var id: String { rawValue }
 
-    /// MASTER is the only page that doesn't belong to the selected track.
+    /// MIX (`.master`) is the only page that doesn't belong to the selected track.
     var isGlobal: Bool { self == .master }
 
-    /// The source tab is named after the track's current mode.
     func title(mode: SCPlayMode) -> String {
         switch self {
         case .tape: "TAPE"
-        case .source: mode.title
-        case .mix: "MIX"
+        case .source: "MODE"
         case .fx: "FX"
-        case .mod: "MOD"
-        case .master: "MASTER"
+        case .mod: "LFO"
+        case .master: "MIX"
         }
     }
 
@@ -34,8 +32,8 @@ enum Page: String, CaseIterable, Identifiable {
         switch self {
         case .tape:
             // START/END are set with the waveform calipers (still modulatable); SCRUB with the
-            // waveform's SCRUB button.
-            [ParamSection([SC_P_SPEED, SC_P_DUB_FEEDBACK, SC_P_BRAKE])]
+            // waveform's SCRUB button. DUB FEEDBACK is left off for now and stays at its default.
+            [ParamSection([SC_P_SPEED, SC_P_BRAKE])]
         case .source:
             switch mode {
             case SC_MODE_CHOP:
@@ -46,8 +44,6 @@ enum Page: String, CaseIterable, Identifiable {
             default:
                 []
             }
-        case .mix:
-            [ParamSection([SC_P_DRIVE, SC_P_LEVEL, SC_P_PAN])]
         case .fx:
             // Each effect's track send first, then its shared (all-track) settings.
             [ParamSection("FILTER", [SC_P_FILTER, SC_P_RESONANCE]),
@@ -66,6 +62,11 @@ enum Page: String, CaseIterable, Identifiable {
             [ParamSection("OUTPUT", [SC_G_MASTER, SC_G_MONITOR])]
         }
     }
+}
+
+extension Page {
+    /// Each track's mixer strip on the MIX page, top to bottom.
+    static let mixerParams: [SCParamID] = [SC_P_DRIVE, SC_P_LEVEL, SC_P_PAN]
 }
 
 struct ParamSection: Identifiable {
@@ -147,11 +148,14 @@ extension Page {
             let modes: [SCPlayMode] = page == .source ? SCPlayMode.all : [SC_MODE_LOOP]
             for mode in modes {
                 for section in page.sections(mode: mode, modSlot: 0) {
-                    add(section.title ?? page.title(mode: mode), section.params)
+                    // Source params are grouped under their mode (CHOP, GRAIN), not the tab name.
+                    add(section.title ?? (page == .source ? mode.title : page.title(mode: mode)), section.params)
                 }
             }
             // START/END are set on the waveform, not the tape knobs.
             if page == .tape { add(page.title(mode: SC_MODE_LOOP), [SC_P_START, SC_P_END]) }
+            // The per-track mixer strips live on the MIX page; keep them after the source.
+            if page == .source { add("MIX", Page.mixerParams) }
         }
         // Anything modulatable that isn't on a page yet.
         add("OTHER", dests.filter { !placed.contains($0) }.map { sc_mod_dest_param(Int32($0)) })
