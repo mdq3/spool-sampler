@@ -166,6 +166,45 @@ import Testing
         }
     }
 
+    @Test func reopensTheLastOpenProjectOnLaunch() async throws {
+        let store = tempStore()
+        let a = AppModel(projectStore: store)
+        a.recordSine(track: 1)
+        a.set(SC_P_LEVEL, 0.4, track: 1)
+        try await a.saveProject(name: "First", asNew: true)
+        try await a.saveProject(name: "Second", asNew: true)
+        let first = try #require(a.projects.first { $0.name == "First" })
+        try await a.loadProject(first)
+        settleLoad(a)
+        let tape = try #require(a.core.copySample(track: 1))
+
+        let b = AppModel(projectStore: store)
+        #expect(b.currentProject == nil)
+        await b.reopenLastProject()
+        settleLoad(b)
+        #expect(b.currentProject?.id == first.id)
+        #expect(b.core.copySample(track: 1)?.left == tape.left)
+        #expect(approxEqual(b.value(SC_P_LEVEL, track: 1), 0.4))
+    }
+
+    @Test func newOrDeletedProjectIsNotReopened() async throws {
+        let store = tempStore()
+        let a = AppModel(projectStore: store)
+        try await a.saveProject(name: "A", asNew: true)
+        a.newProject()
+        let b = AppModel(projectStore: store)
+        await b.reopenLastProject()
+        #expect(b.currentProject == nil)
+
+        try await b.loadProject(try #require(b.projects.first))
+        #expect(store.lastOpened == b.currentProject?.id)
+        try b.deleteProject(try #require(b.currentProject))
+        #expect(store.lastOpened == nil)
+        let c = AppModel(projectStore: store)
+        await c.reopenLastProject()
+        #expect(c.currentProject == nil)
+    }
+
     @Test func missingParamsLoadAtDefaults() async throws {
         let store = tempStore()
         let m = AppModel(projectStore: store)

@@ -67,8 +67,11 @@ final class AppModel {
 
     /// Saved projects, most recent first.
     var projects: [ProjectInfo] = []
-    /// The project last loaded or saved (nil until then, or once it is deleted).
-    var currentProject: ProjectInfo?
+    /// The project last loaded or saved (nil until then, or once it is deleted, or after New Project).
+    /// Remembered across launches: `start()` reopens it.
+    var currentProject: ProjectInfo? {
+        didSet { if oldValue?.id != currentProject?.id { projectStore.setLastOpened(currentProject?.id) } }
+    }
     /// True while a project is being written or read.
     var projectBusy = false
     /// Samples of a loading project still waiting for the core's paste slot (see `pumpPastes`).
@@ -96,6 +99,8 @@ final class AppModel {
         await audio.start()
         audioStatus = audio.status
         startPolling()
+        // After the audio is up, so samples are converted to the running sample rate.
+        await reopenLastProject()
     }
 
     // MARK: - Params

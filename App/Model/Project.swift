@@ -102,6 +102,24 @@ struct ProjectStore: Sendable {
         try FileManager.default.removeItem(at: folder(id))
     }
 
+    private var lastOpenFile: URL { directory.appendingPathComponent(".last-open") }
+
+    /// The project that was open when the app last ran (nil for none, or unsaved work).
+    var lastOpened: UUID? {
+        guard let text = try? String(contentsOf: lastOpenFile, encoding: .utf8) else { return nil }
+        return UUID(uuidString: text.trimmingCharacters(in: .whitespacesAndNewlines))
+    }
+
+    func setLastOpened(_ id: UUID?) {
+        let fm = FileManager.default
+        if let id {
+            try? fm.createDirectory(at: directory, withIntermediateDirectories: true)
+            try? id.uuidString.write(to: lastOpenFile, atomically: true, encoding: .utf8)
+        } else {
+            try? fm.removeItem(at: lastOpenFile)
+        }
+    }
+
     // MARK: - Audio files
 
     private static func write(_ clip: SampleClip, sampleRate: Double, to url: URL) throws {
@@ -197,6 +215,20 @@ extension AppModel {
 
     func refreshProjects() {
         projects = projectStore.list()
+    }
+
+    /// Loads the project that was open when the app last ran, if it is still there.
+    func reopenLastProject() async {
+        guard currentProject == nil, let id = projectStore.lastOpened else { return }
+        guard let info = projectStore.list().first(where: { $0.id == id }) else {
+            projectStore.setLastOpened(nil)
+            return
+        }
+        do {
+            try await loadProject(info)
+        } catch {
+            projectStore.setLastOpened(nil)
+        }
     }
 
     /// Saves the current tracks and settings: over `target` if given, else over the current project
