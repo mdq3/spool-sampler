@@ -4,6 +4,7 @@ import SwiftUI
 /// Selector for enumerated (`SC_UNIT_CHOICE`) params, shown in the knob grid in place of a knob.
 /// A few options are laid out as a radio list so they're all visible at once; longer lists
 /// (LFO shape, mod destination), and params listed in `dropdownParams`, use a dropdown menu.
+/// LFO shapes also show a small waveform icon (`LFOShapeIcon`).
 /// Same footprint as a `Knob`.
 struct ChoiceSelector: View {
     let spec: ParamSpec
@@ -20,6 +21,7 @@ struct ChoiceSelector: View {
 
     private var options: [Int] { Array(Int(spec.minValue.rounded())...Int(spec.maxValue.rounded())) }
     private var selected: Int { Int(value.rounded()) }
+    private var isLFOShape: Bool { LFOShapeIcon.isShapeParam(spec.id) }
 
     var body: some View {
         VStack(spacing: 4) {
@@ -78,14 +80,22 @@ struct ChoiceSelector: View {
                 set: { onChange(Float($0)) }
             )) {
                 ForEach(options, id: \.self) { i in
-                    Text(optionLabel(i)).tag(i)
+                    if isLFOShape {
+                        Label { Text(optionLabel(i)) } icon: { LFOShapeIcon.image(i) }.tag(i)
+                    } else {
+                        Text(optionLabel(i)).tag(i)
+                    }
                 }
             }
         } label: {
             HStack(spacing: 4) {
+                if isLFOShape {
+                    LFOShapeView(shape: selected)
+                        .frame(width: 18, height: 11)
+                }
                 Text(optionLabel(selected))
                     .font(Theme.mono(10, weight: .semibold))
-                    .lineLimit(2)
+                    .lineLimit(3)
                     .minimumScaleFactor(0.7)
                     .multilineTextAlignment(.leading)
                 Spacer(minLength: 0)

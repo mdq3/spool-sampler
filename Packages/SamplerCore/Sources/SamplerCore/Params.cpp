@@ -141,7 +141,7 @@ float fromNorm(int id, float norm) {
 const char *choiceLabel(int id, int index) {
     static const char *modes[] = {"Loop", "Chop", "Grain"};
     static const char *orders[] = {"Forward", "Reverse", "Random", "Ping pong"};
-    static const char *shapes[] = {"Sine", "Tri", "Saw", "Ramp", "Square", "S&H", "Drift", "Pulse"};
+    static const char *shapes[] = {"Sine", "Tri", "Saw", "Ramp", "Square", "Random", "Glide", "Pulse"};
     static const char *syncs[] = {"Free", "Loop"};
     static const char *sources[] = {"Input", "Resample"};
     static const char *offOn[] = {"Off", "On"};
