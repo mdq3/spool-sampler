@@ -109,9 +109,9 @@ private struct TrackPad: View {
         case SC_TRACK_RECORDING, SC_TRACK_OVERDUBBING:
             Circle().fill(Theme.record).frame(width: 8, height: 8)
         case SC_TRACK_PLAYING:
-            Image(systemName: "play.fill").font(.system(size: 9))
+            Image(systemName: "play.fill").font(.system(size: 9)).foregroundStyle(Theme.ui)
         case SC_TRACK_STOPPED:
-            Image(systemName: "stop.fill").font(.system(size: 8))
+            Image(systemName: "stop.fill").font(.system(size: 8)).foregroundStyle(Theme.ui)
         default:
             EmptyView() // nothing recorded: no status to show
         }
