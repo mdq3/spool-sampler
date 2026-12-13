@@ -106,6 +106,10 @@ private:
     // tape head
     double pos_ = 0, prevRel_ = 0, tapePhase_ = 0;
     int64_t loopCount_ = 0;
+    // Clock for synced LFOs that modulate the tape speed: loops at the unmodulated speed, so the
+    // LFO can't slow its own clock (and stall the tape at the bottom of its swing).
+    double nominalLoopPos_ = 0;
+    bool resyncClock_ = true;
     double winStart_ = 0, winLen_ = 1;
     double tailPos_ = 0;
     float tailSpd_ = 0;

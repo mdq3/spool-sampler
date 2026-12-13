@@ -672,13 +672,41 @@ func destIndex(of p: SCParamID) -> Float {
         #expect(h.state().grainCenter < 1e-3) // POS 0 is the window start again
     }
 
+    @Test func lfoDepthIsFineNearZero() {
+        let depth = sc_mod_param(0, SC_MOD_DEPTH)
+        #expect(sc_param_info(depth).minValue == 0)
+        #expect(abs(sc_norm_to_param(depth, 0.5) - 0.25) < 1e-4)
+    }
+
+    // A tape-synced LFO on speed used to slow its own clock and stall the tape at the bottom of
+    // its swing (speed 0). It must keep sweeping through slow and reverse.
+    @Test func syncedSpeedLfoDoesNotStall() {
+        let h = Harness()
+        h.recordSine(seconds: 0.5)
+        h.set(sc_mod_param(0, SC_MOD_SHAPE), 0) // sine
+        h.set(sc_mod_param(0, SC_MOD_SYNC), 1)
+        h.set(sc_mod_param(0, SC_MOD_DEPTH), 0.6) // +-0.36 normalized: +-1.44x around 1x
+        h.set(sc_mod_param(0, SC_MOD_DEST), destIndex(of: SC_P_SPEED))
+        var speeds: [Float] = []
+        for _ in 0..<200 {
+            h.run(seconds: 0.03)
+            speeds.append(sc_effective_param(h.engine, 0, SC_P_SPEED))
+        }
+        // Every second of the last half keeps swinging between fast forward and reverse.
+        for chunk in stride(from: 100, through: 167, by: 33) {
+            let s = speeds[chunk..<chunk + 33]
+            #expect(s.max()! > 1.5)
+            #expect(s.min()! < 0)
+        }
+    }
+
     @Test func lfoModulatesDestination() {
         let h = Harness()
         h.dryOnly()
         h.set(sc_mod_param(0, SC_MOD_SHAPE), 4) // square
         h.set(sc_mod_param(0, SC_MOD_SYNC), 0)
         h.set(sc_mod_param(0, SC_MOD_RATE), 0.6)
-        h.set(sc_mod_param(0, SC_MOD_DEPTH), -0.8)
+        h.set(sc_mod_param(0, SC_MOD_DEPTH), 0.8)
         h.set(sc_mod_param(0, SC_MOD_DEST), destIndex(of: SC_P_LEVEL))
         h.recordSine(seconds: 0.5)
         var levels = Set<Float>()

@@ -104,6 +104,7 @@ void Track::clear() {
     len_ = recIdx_ = 0;
     pos_ = prevRel_ = tapePhase_ = 0;
     loopCount_ = 0;
+    resyncClock_ = true;
     tailRemaining_ = 0;
     scrubbing_ = false;
     scrubVel_ = 0;
@@ -138,6 +139,7 @@ void Track::finishRecording() {
     }
     pos_ = prevRel_ = tapePhase_ = 0;
     loopCount_ = 0;
+    resyncClock_ = true;
     status_ = SC_TRACK_PLAYING;
     playing_ = true;
     transport_ = 1;
@@ -188,6 +190,7 @@ void Track::handleCommand(SCCommand cmd) {
             pos_ = wrapd(winStart_ + rel, (double)len_);
             prevRel_ = rel;
             tapePhase_ = rel / winLen_;
+            resyncClock_ = true;
             lastTrigger_ = INT64_MIN;
         }
         break;
@@ -215,15 +218,28 @@ void Track::updateParams(int n) {
         eff_[p] = base_[p];
     }
     const double loopPosition = (double)loopCount_ + tapePhase_;
+    // A synced LFO on SPEED runs on the nominal clock: base speed x brake, not the modulated
+    // speed. It follows the tape everywhere else (and is re-locked to it when not in use).
+    bool speedSynced = false;
+    for (int m = 0; m < SC_NUM_MODS; ++m)
+        speedSynced |= base_[modParam(m, SC_MOD_SYNC)] > 0.5f && base_[modParam(m, SC_MOD_DEPTH)] != 0.0f &&
+                       modDestParam((int)base_[modParam(m, SC_MOD_DEST)]) == SC_P_SPEED;
+    if (!speedSynced || resyncClock_ || scrubbing_ || len_ == 0 || winLen_ <= 0) {
+        nominalLoopPos_ = loopPosition;
+        resyncClock_ = false;
+    } else {
+        nominalLoopPos_ += (double)base_[SC_P_SPEED] * transport_ * n / winLen_;
+    }
     for (int m = 0; m < SC_NUM_MODS; ++m) {
         const int shape = (int)base_[modParam(m, SC_MOD_SHAPE)];
         const float rate = base_[modParam(m, SC_MOD_RATE)];
         const float depth = base_[modParam(m, SC_MOD_DEPTH)];
         const bool synced = base_[modParam(m, SC_MOD_SYNC)] > 0.5f;
         const int dest = (int)base_[modParam(m, SC_MOD_DEST)];
-        const float value = lfos_[m].advance(shape, rate, synced, n, sr_, loopPosition, len_ > 0 && playing_);
-        modOut[m].store(value, std::memory_order_relaxed);
         const int p = modDestParam(dest);
+        const double clock = p == SC_P_SPEED ? nominalLoopPos_ : loopPosition;
+        const float value = lfos_[m].advance(shape, rate, synced, n, sr_, clock, len_ > 0 && playing_);
+        modOut[m].store(value, std::memory_order_relaxed);
         if (p >= 0 && depth != 0.0f) eff_[p] = fromNorm(p, toNorm(p, eff_[p]) + depth * value);
     }
     // fromNorm already rounds discrete params.
