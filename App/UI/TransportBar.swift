@@ -1,7 +1,7 @@
 import SamplerCore
 import SwiftUI
 
-/// Record/overdub, play/stop, retrigger, clear (confirmed). The record source (input or resample)
+/// Record/overdub, play/pause, stop (back to the loop start), clear (confirmed). The record source (input or resample)
 /// is on the TAPE page; the source mode is chosen from the mode row on the source page.
 struct TransportBar: View {
     @Environment(AppModel.self) private var model
@@ -14,14 +14,14 @@ struct TransportBar: View {
                       tint: Theme.record, lit: st.isWriting) {
                 model.command(SC_CMD_RECORD)
             }
-            PadButton(title: st.isRunning ? "STOP" : "PLAY",
-                      systemImage: st.isRunning ? "stop.fill" : "play.fill",
+            PadButton(title: st.isRunning ? "PAUSE" : "PLAY",
+                      systemImage: st.isRunning ? "pause.fill" : "play.fill",
                       tint: accent, lit: st.isRunning) {
                 model.command(SC_CMD_PLAY)
             }
             .disabled(st.isEmpty)
-            PadButton(title: "RETRIG", systemImage: "backward.end.fill", tint: accent, lit: false) {
-                model.command(SC_CMD_RETRIGGER)
+            PadButton(title: "STOP", systemImage: "stop.fill", tint: accent, lit: false) {
+                model.command(SC_CMD_STOP)
             }
             .disabled(st.isEmpty)
             ClearButton(trackNumber: model.selectedTrack + 1) { model.clearTrack() }

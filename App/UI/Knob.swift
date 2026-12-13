@@ -1,7 +1,8 @@
 import SwiftUI
 
 /// Rotary knob: drag vertically to change, double-tap to reset.
-/// Shows a dot for the live (post-modulation) value when it differs from the set value.
+/// Shows a bead for the live (post-modulation) value while the knob is held, when modulation moves
+/// it away from the set value, or always when `alwaysShowBead` is set (e.g. pan).
 struct Knob: View {
     let spec: ParamSpec
     let value: Float
@@ -10,9 +11,12 @@ struct Knob: View {
     let label: String
     let valueText: String
     var size: CGFloat = 62
+    var alwaysShowBead = false
     let onChange: (Float) -> Void
 
-    @State private var dragStartNorm: Float?
+    /// Normalized value when the current drag began; nil when the knob isn't held. A gesture state
+    /// so it also resets when the drag is cancelled (e.g. taken over by a scroll).
+    @GestureState private var dragStartNorm: Float?
 
     private static let startAngle = 135.0
     private static let sweep = 270.0
@@ -27,7 +31,9 @@ struct Knob: View {
                     .stroke(Theme.line, style: StrokeStyle(lineWidth: 4, lineCap: .round))
                 valueArc(norm: norm)
                     .stroke(accent, style: StrokeStyle(lineWidth: 4, lineCap: .round))
-                if let effNorm, abs(effNorm - norm) > 0.004 {
+                if dragStartNorm != nil || alwaysShowBead {
+                    modDot(norm: effNorm ?? norm)
+                } else if let effNorm, abs(effNorm - norm) > 0.004 {
                     modDot(norm: effNorm)
                 }
                 Text(valueText)
@@ -59,13 +65,12 @@ struct Knob: View {
 
     private func drag(currentNorm: Float) -> some Gesture {
         DragGesture(minimumDistance: 2)
-            .onChanged { g in
-                if dragStartNorm == nil { dragStartNorm = currentNorm }
+            .updating($dragStartNorm) { g, start, _ in
+                if start == nil { start = currentNorm }
                 let delta = Float(-g.translation.height + g.translation.width * 0.3) / Self.dragRange
-                let n = min(1, max(0, (dragStartNorm ?? currentNorm) + delta))
+                let n = min(1, max(0, (start ?? currentNorm) + delta))
                 onChange(spec.fromNorm(n))
             }
-            .onEnded { _ in dragStartNorm = nil }
     }
 
     private func angle(_ norm: Float) -> Angle {

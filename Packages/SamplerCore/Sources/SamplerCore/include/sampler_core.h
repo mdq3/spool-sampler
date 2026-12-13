@@ -41,9 +41,10 @@ typedef enum {
 
 typedef enum {
     SC_CMD_RECORD = 0,  /* empty→record, record→loop, loop→overdub, overdub→loop */
-    SC_CMD_PLAY,        /* toggle play/stop (ends a recording) */
+    SC_CMD_PLAY,        /* toggle play/pause (ends a recording) */
     SC_CMD_CLEAR,
-    SC_CMD_RETRIGGER    /* jump tape head to loop start */
+    SC_CMD_RETRIGGER,   /* jump tape head to loop start */
+    SC_CMD_STOP         /* stop (ends a recording); the head returns to loop start once braked */
 } SCCommand;
 
 typedef enum {

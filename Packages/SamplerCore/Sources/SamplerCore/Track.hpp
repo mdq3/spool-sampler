@@ -88,6 +88,7 @@ private:
 
     void clear();
     void finishRecording();
+    void rewind();
     void updateParams(int n);
     void updateWindow(int n);
     void stepWindow();
@@ -113,6 +114,7 @@ private:
 
     int status_ = SC_TRACK_EMPTY;
     bool playing_ = false;
+    bool rewindPending_ = false; // STOP: rewind once the tape has braked to a halt
     size_t len_ = 0, recIdx_ = 0;
 
     // tape head

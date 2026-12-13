@@ -196,6 +196,46 @@ func destIndex(of p: SCParamID) -> Float {
         #expect(rms(resumed.l) > 0.05)
     }
 
+    @Test func pauseKeepsPositionStopRewinds() {
+        let h = Harness()
+        h.dryOnly()
+        h.recordSine(seconds: 1.0)
+        h.run(seconds: 0.4)
+        h.command(SC_CMD_PLAY) // pause: brakes, stays where it stopped
+        h.run(seconds: 0.5)
+        let paused = h.state().playhead
+        #expect(h.state().status == SC_TRACK_STOPPED)
+        #expect(paused > 0.3)
+        h.command(SC_CMD_PLAY)
+        h.run(seconds: 0.4)
+        #expect(h.state().status == SC_TRACK_PLAYING)
+        h.command(SC_CMD_STOP) // stop: brakes, then returns to the loop start
+        h.run(seconds: 0.02)
+        #expect(h.state().status == SC_TRACK_STOPPED)
+        #expect(h.state().playhead > 0.5) // still braking
+        h.run(seconds: 0.5)
+        #expect(h.state().playhead < 1e-3)
+        let silent = h.run(seconds: 0.1)
+        #expect(rms(silent.l) < 1e-4)
+        h.command(SC_CMD_PLAY)
+        let out = h.run(seconds: 0.1)
+        #expect(rms(out.l) > 0.05)
+        let ph = h.state().playhead // from the start, ramping up through the brake
+        #expect(ph > 0.005 && ph < 0.1)
+    }
+
+    @Test func stopWhileRecordingLeavesLoopStopped() {
+        let h = Harness()
+        h.dryOnly()
+        h.command(SC_CMD_RECORD)
+        h.run(seconds: 0.5)
+        h.command(SC_CMD_STOP)
+        let out = h.run(seconds: 0.1)
+        #expect(h.state().status == SC_TRACK_STOPPED)
+        #expect(h.state().playhead < 1e-3)
+        #expect(rms(out.l) < 1e-4)
+    }
+
     @Test func reverseSpeedStillPlays() {
         let h = Harness()
         h.dryOnly()

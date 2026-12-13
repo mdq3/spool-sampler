@@ -226,28 +226,27 @@ struct ScopeLegend: View {
     }
 }
 
-/// Play/stop/retrigger for every track at once.
+/// Play/pause and stop for every track at once.
 struct MasterTransport: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
         let states = model.states
+        let anyRunning = states.contains { $0.isRunning }
         VStack(alignment: .leading, spacing: 6) {
             Text("ALL TRACKS")
                 .font(Theme.mono(10, weight: .bold))
                 .tracking(2)
                 .foregroundStyle(Theme.global)
             HStack(spacing: 8) {
-                PadButton(title: "PLAY ALL", systemImage: "play.fill", tint: Theme.global, lit: false) {
-                    model.playAll()
+                PadButton(title: anyRunning ? "PAUSE ALL" : "PLAY ALL",
+                          systemImage: anyRunning ? "pause.fill" : "play.fill",
+                          tint: Theme.global, lit: anyRunning) {
+                    if anyRunning { model.pauseAll() } else { model.playAll() }
                 }
-                .disabled(!states.contains { $0.status == SC_TRACK_STOPPED })
+                .disabled(states.allSatisfy(\.isEmpty))
                 PadButton(title: "STOP ALL", systemImage: "stop.fill", tint: Theme.global, lit: false) {
                     model.stopAll()
-                }
-                .disabled(!states.contains { $0.isRunning })
-                PadButton(title: "RETRIG ALL", systemImage: "backward.end.fill", tint: Theme.global, lit: false) {
-                    model.retriggerAll()
                 }
                 .disabled(states.allSatisfy(\.isEmpty))
             }

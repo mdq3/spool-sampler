@@ -119,13 +119,13 @@ final class AppModel {
         for t in states.indices where states[t].status == SC_TRACK_STOPPED { command(SC_CMD_PLAY, track: t) }
     }
 
-    func stopAll() {
+    func pauseAll() {
         for t in states.indices where states[t].isRunning { command(SC_CMD_PLAY, track: t) }
     }
 
-    /// Jump every playing track back to its loop start in the same render block, to line them up.
-    func retriggerAll() {
-        for t in states.indices where !states[t].isEmpty { command(SC_CMD_RETRIGGER, track: t) }
+    /// Stop every track and send each back to its loop start, so PLAY ALL starts them lined up.
+    func stopAll() {
+        for t in states.indices where !states[t].isEmpty { command(SC_CMD_STOP, track: t) }
     }
 
     var mode: SCPlayMode { SCPlayMode(rawValue: UInt32(value(SC_P_MODE))) }

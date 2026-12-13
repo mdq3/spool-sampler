@@ -124,6 +124,7 @@ void Track::prepare(float sampleRate, size_t capacityFrames, uint32_t seed, bool
 void Track::clear() {
     status_ = SC_TRACK_EMPTY;
     playing_ = false;
+    rewindPending_ = false;
     len_ = recIdx_ = 0;
     pos_ = prevRel_ = tapePhase_ = 0;
     loopCount_ = 0;
@@ -191,6 +192,24 @@ void Track::finishRecording() {
     lengthOut.store(len_);
 }
 
+/// Jump the tape head to the loop start (the end when running in reverse), crossfaded.
+void Track::rewind() {
+    rewindPending_ = false;
+    if (len_ == 0) return;
+    // At a standstill lastSpd_ is 0: take the direction from the speed knob.
+    const float spd = lastSpd_ != 0.0f ? lastSpd_ : base_[SC_P_SPEED];
+    startTail(pos_, lastSpd_ * dir_);
+    dir_ = 1;
+    const double rel = spd >= 0 ? 0.0 : std::max(0.0, winLen_ - 1.0);
+    pos_ = wrapd(winStart_ + rel, (double)len_);
+    prevRel_ = rel;
+    tapePhase_ = phaseOf(rel);
+    resyncClock_ = true;
+    trailing_ = wasInside_ = false;
+    jumpHold_ = 0;
+    lastTrigger_ = INT64_MIN;
+}
+
 void Track::handleCommand(SCCommand cmd) {
     switch (cmd) {
     case SC_CMD_RECORD:
@@ -204,12 +223,15 @@ void Track::handleCommand(SCCommand cmd) {
         case SC_TRACK_PLAYING: status_ = SC_TRACK_OVERDUBBING; break;
         case SC_TRACK_OVERDUBBING: status_ = SC_TRACK_PLAYING; break;
         case SC_TRACK_STOPPED:
+            if (rewindPending_) rewind();
             status_ = SC_TRACK_OVERDUBBING;
             playing_ = true;
             break;
         }
         break;
     case SC_CMD_PLAY:
+        // Restarting before a STOP has finished braking: go from the loop start now.
+        if (rewindPending_ && status_ == SC_TRACK_STOPPED) rewind();
         switch (status_) {
         case SC_TRACK_RECORDING: finishRecording(); break;
         case SC_TRACK_PLAYING:
@@ -226,18 +248,22 @@ void Track::handleCommand(SCCommand cmd) {
         break;
     case SC_CMD_CLEAR: clear(); break;
     case SC_CMD_RETRIGGER:
-        if (len_ > 0) {
-            startTail(pos_, lastSpd_ * dir_);
-            dir_ = 1;
-            const double rel = lastSpd_ >= 0 ? 0.0 : std::max(0.0, winLen_ - 1.0);
-            pos_ = wrapd(winStart_ + rel, (double)len_);
-            prevRel_ = rel;
-            tapePhase_ = phaseOf(rel);
-            resyncClock_ = true;
-            trailing_ = wasInside_ = false;
-            jumpHold_ = 0;
-            lastTrigger_ = INT64_MIN;
+        if (len_ > 0) rewind();
+        break;
+    case SC_CMD_STOP:
+        if (status_ == SC_TRACK_RECORDING) {
+            finishRecording(); // the head is already at the loop start
+            if (status_ == SC_TRACK_EMPTY) break;
+            status_ = SC_TRACK_STOPPED;
+            playing_ = false;
+            transport_ = 0;
+            break;
         }
+        if (status_ == SC_TRACK_EMPTY) break;
+        status_ = SC_TRACK_STOPPED;
+        playing_ = false;
+        if (transport_ <= 0.0f) rewind();
+        else rewindPending_ = true; // let the brake run out first
         break;
     }
     statusOut.store(status_);
@@ -904,6 +930,8 @@ void Track::process(const float *inL, const float *inR, const float *rsL, const 
         }
         if (scrubbing_) lastSpd_ = (float)scrubVel_;
         if (!playing_ && transport_ <= 0.0f && status_ != SC_TRACK_STOPPED) status_ = SC_TRACK_STOPPED;
+        if (scrubbing_) rewindPending_ = false; // the hand has the tape now
+        if (rewindPending_ && transport_ <= 0.0f) rewind();
     }
 
     // ---- insert fx: bitcrusher (bit depth + sample-and-hold) → ring modulator → phaser → chorus

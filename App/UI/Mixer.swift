@@ -66,7 +66,8 @@ private struct MixerStrip: View {
                     accent: Theme.tracks[track],
                     label: spec.shortName,
                     valueText: model.display(p, value),
-                    size: 46) { model.set(p, $0, track: track) }
+                    size: 46,
+                    alwaysShowBead: p == SC_P_PAN) { model.set(p, $0, track: track) }
     }
 }
 
