@@ -185,9 +185,10 @@ final class AppModel {
         clipboard = core.copySample(track: track)
     }
 
-    /// Replaces the track's sample with the clipboard's. It arrives stopped, calipers around all of it.
+    /// Replaces the track's sample with the clipboard's and selects the track. It arrives stopped, calipers around all of it.
     func pasteSample(_ track: Int) {
         guard let clip = clipboard else { return }
+        selectedTrack = track
         // A recording would keep writing to the old tape: end it first (the paste then replaces it).
         if states[track].status == SC_TRACK_RECORDING { command(SC_CMD_STOP, track: track) }
         replaceSample(track, with: clip, start: defaultStart, end: defaultEnd, resume: false, edit: "Paste")

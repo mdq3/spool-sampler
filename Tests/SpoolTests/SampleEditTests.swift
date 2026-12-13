@@ -115,6 +115,7 @@ import Testing
         #expect(m.status(2) == SC_TRACK_STOPPED)
         #expect(m.value(SC_P_START, track: 2) == ParamSpec(SC_P_START).defaultValue)
         #expect(m.value(SC_P_END, track: 2) == ParamSpec(SC_P_END).defaultValue)
+        #expect(m.selectedTrack == 2)
     }
 
     @Test func pasteOntoARecordingTrackEndsTheRecording() throws {

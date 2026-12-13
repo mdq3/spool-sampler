@@ -10,7 +10,7 @@ struct TrackPads: View {
             ForEach(0..<CoreEngine.trackCount, id: \.self) { t in
                 TrackPad(index: t, state: model.states[t], scope: model.scopes[t], selected: model.selectedTrack == t)
                     .onTapGesture { model.selectedTrack = t }
-                    .modifier(SampleMenu(track: t))
+                    .modifier(SampleMenu(track: t, menu: SampleMenuState(model, track: t)))
             }
         }
     }
@@ -18,21 +18,25 @@ struct TrackPads: View {
 
 /// Long press on a pad: copy, paste, edit (trim, reverse, normalize) or delete its sample. Deleting, or pasting over a sample, asks first.
 /// The last edit or paste can be undone from the top of the menu.
+///
+/// The menu reads only `menu`, a snapshot that changes when an item's state does, never `model`'s
+/// live telemetry: a body re-run at 30 Hz rebuilds the open menu, which swallows taps on its items.
 private struct SampleMenu: ViewModifier {
     @Environment(AppModel.self) private var model
     let track: Int
+    let menu: SampleMenuState
     @State private var confirmDelete = false
     @State private var confirmPaste = false
 
     func body(content: Content) -> some View {
-        let empty = model.states[track].isEmpty
+        let empty = menu.empty
         let number = track + 1
         content
             .contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: 8))
             .contextMenu {
-                if let edit = model.undoableEdit(track) {
+                if let edit = menu.undoableEdit {
                     Button("Undo \(edit)", systemImage: "arrow.uturn.backward") { model.undoSampleEdit(track) }
-                        .disabled(!model.canEditSample(track))
+                        .disabled(!menu.canEdit)
                     Divider()
                 }
                 Button("Copy Sample", systemImage: "doc.on.doc") { model.copySample(track) }
@@ -40,14 +44,14 @@ private struct SampleMenu: ViewModifier {
                 Button("Paste Sample", systemImage: "doc.on.clipboard") {
                     if empty { model.pasteSample(track) } else { confirmPaste = true }
                 }
-                .disabled(model.clipboard == nil)
+                .disabled(!menu.canPaste)
                 Divider()
                 Button("Trim", systemImage: "crop") { model.trimSample(track) }
-                    .disabled(!model.canTrimSample(track))
+                    .disabled(!menu.canTrim)
                 Button("Reverse", systemImage: "arrow.left.arrow.right") { model.reverseSample(track) }
-                    .disabled(!model.canEditSample(track))
+                    .disabled(!menu.canEdit)
                 Button("Normalize", systemImage: "waveform.badge.plus") { model.normalizeSample(track) }
-                    .disabled(!model.canEditSample(track))
+                    .disabled(!menu.canEdit)
                 Divider()
                 Button("Delete Sample", systemImage: "trash", role: .destructive) { confirmDelete = true }
                     .disabled(empty)
@@ -64,6 +68,23 @@ private struct SampleMenu: ViewModifier {
             } message: {
                 Text("The pasted sample takes the place of the one on this track.")
             }
+    }
+}
+
+/// What a pad's sample menu shows enabled, read from the model by the pad row.
+private struct SampleMenuState: Equatable {
+    let empty: Bool
+    let undoableEdit: String?
+    let canEdit: Bool
+    let canTrim: Bool
+    let canPaste: Bool
+
+    @MainActor init(_ model: AppModel, track: Int) {
+        empty = model.states[track].isEmpty
+        undoableEdit = model.undoableEdit(track)
+        canEdit = model.canEditSample(track)
+        canTrim = model.canTrimSample(track)
+        canPaste = model.clipboard != nil
     }
 }
 
