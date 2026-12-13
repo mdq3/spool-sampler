@@ -18,6 +18,8 @@ final class AppModel {
     var page: Page = .tape
     /// Whether the page tray (the selected page's controls) is pulled up over the bottom of the screen.
     var trayOpen = false
+    /// Counts tray openings, so each opening can be a fresh tray view.
+    private(set) var trayOpenings = 0
     var modSlot = 0
 
     /// A page tab was pressed: opens the tray on that page, or folds it if that page is already up.
@@ -27,6 +29,7 @@ final class AppModel {
                 trayOpen = false
             } else {
                 page = p
+                if !trayOpen { trayOpenings += 1 }
                 trayOpen = true
             }
         }
