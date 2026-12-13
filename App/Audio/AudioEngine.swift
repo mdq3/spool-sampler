@@ -1,5 +1,6 @@
 import AVFoundation
 import SamplerCore
+import UIKit
 
 /// Owns the audio session and the AVAudioEngine graph:
 ///   inputNode → AVAudioSinkNode (pushes into core) … AVAudioSourceNode (core renders) → mainMixer → output
@@ -30,10 +31,11 @@ final class AudioEngine {
         do {
             try configureSession()
             try rebuildAndStart()
-            installObservers()
         } catch {
             setStatus(.failed(error.localizedDescription))
         }
+        // Installed even if the first start failed, so coming back to the foreground retries.
+        installObservers()
     }
 
     // MARK: - Session & graph
@@ -92,13 +94,28 @@ final class AudioEngine {
         setStatus(.running(inputEnabled: inputEnabled))
     }
 
-    private func restart() {
+    /// Re-activates the session and rebuilds the graph. Can fail while the app is in the background
+    /// (e.g. an interruption ends but iOS won't let a backgrounded app start recording); in that case
+    /// the status shows the error and `resumeIfNeeded()` tries again when the app becomes active.
+    private func restart(reconfigure: Bool = false) {
         do {
-            try AVAudioSession.sharedInstance().setActive(true)
+            if reconfigure {
+                try configureSession()
+            } else {
+                try AVAudioSession.sharedInstance().setActive(true)
+            }
             try rebuildAndStart()
         } catch {
             setStatus(.failed(error.localizedDescription))
         }
+    }
+
+    /// Called when the app comes to the foreground: recover from a failed restart, or from an
+    /// interruption whose "ended" notification never arrived (iOS doesn't guarantee one).
+    private func resumeIfNeeded() {
+        let failed = if case .failed = status { true } else { false }
+        guard failed || !engine.isRunning else { return }
+        restart(reconfigure: true)
     }
 
     private func setStatus(_ s: Status) {
@@ -118,10 +135,10 @@ final class AudioEngine {
             Task { @MainActor in self?.restart() }
         })
         observers.append(center.addObserver(forName: AVAudioSession.mediaServicesWereResetNotification, object: nil, queue: .main) { [weak self] _ in
-            Task { @MainActor in
-                try? self?.configureSession()
-                self?.restart()
-            }
+            Task { @MainActor in self?.restart(reconfigure: true) }
+        })
+        observers.append(center.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
+            Task { @MainActor in self?.resumeIfNeeded() }
         })
     }
 
