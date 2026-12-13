@@ -95,6 +95,7 @@ final class AudioEngine {
 
         engine.prepare()
         try engine.start()
+        updateSpeakerMute()
         setStatus(.running(inputEnabled: inputEnabled))
     }
 
@@ -141,6 +142,14 @@ final class AudioEngine {
         restart(reconfigure: true)
     }
 
+    /// On the built-in speaker the mic hears the playback: a mic recording would pick up the other tracks, and an
+    /// overdub would write its loop back on top every pass (squealing feedback). Mute the output while recording or
+    /// overdubbing from the mic then. Headphones etc. stay audible.
+    private func updateSpeakerMute() {
+        let outputs = AVAudioSession.sharedInstance().currentRoute.outputs
+        core.setMuteOnMicOverdub(outputs.contains { $0.portType == .builtInSpeaker })
+    }
+
     private func setStatus(_ s: Status) {
         status = s
         onStatusChange?(s)
@@ -156,6 +165,9 @@ final class AudioEngine {
             let raw = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt
             guard raw == AVAudioSession.InterruptionType.ended.rawValue else { return }
             Task { @MainActor in self?.restart() }
+        })
+        observers.append(center.addObserver(forName: AVAudioSession.routeChangeNotification, object: nil, queue: .main) { [weak self] _ in
+            Task { @MainActor in self?.updateSpeakerMute() }
         })
         observers.append(center.addObserver(forName: AVAudioSession.mediaServicesWereResetNotification, object: nil, queue: .main) { [weak self] _ in
             Task { @MainActor in self?.restart(reconfigure: true) }

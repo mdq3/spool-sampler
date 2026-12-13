@@ -70,6 +70,12 @@ final class CoreEngine {
 
     var masterPeak: Float { sc_master_peak(handle) }
 
+    /// Mute the output while a track records or overdubs from the mic (when the mic can hear the speaker).
+    func setMuteOnMicOverdub(_ on: Bool) { sc_set_mute_on_mic_overdub(handle, on ? 1 : 0) }
+
+    /// True while that mute is in effect.
+    var outputMuted: Bool { sc_output_muted(handle) != 0 }
+
     /// The track's latest output samples (mono), oldest first.
     func scope(track: Int) -> [Float] {
         var out = [Float](repeating: 0, count: Int(SC_SCOPE_SAMPLES))

@@ -199,6 +199,12 @@ float sc_get_param(const SCEngine *engine, int32_t track, SCParamID param);
  * second, e.g. from the gesture): between calls the core keeps the target moving at that speed,
  * so the head runs smoothly instead of stepping once per touch event. Any non-audio thread. */
 void sc_scrub(SCEngine *engine, int32_t track, int32_t active, float position, float velocity);
+/* Mute the whole output while any track records or overdubs from the mic input (not resample). Turn it
+ * on when the output is a loudspeaker the mic can hear: otherwise the other tracks bleed into a new
+ * recording, and an overdub writes the loop back on top every pass (acoustic feedback that squeals).
+ * Resampling still hears the unmuted mix. Off by default. Any non-audio thread. */
+void sc_set_mute_on_mic_overdub(SCEngine *engine, int32_t enabled);
+int32_t sc_output_muted(const SCEngine *engine); /* 1 while that mute is in effect */
 
 /* metadata */
 SCParamInfo sc_param_info(SCParamID param);

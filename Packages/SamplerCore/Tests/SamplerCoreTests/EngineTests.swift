@@ -467,6 +467,57 @@ func destIndex(of p: SCParamID) -> Float {
         #expect(maxD2 < 0.01)
     }
 
+    /// Overdubbing a track from resample must not feed its own output back into itself (runaway feedback):
+    /// the loop decays by the dub feedback each pass instead of growing.
+    @Test func resampleOverdubExcludesOwnOutput() {
+        let h = Harness()
+        h.dryOnly()
+        h.recordSine(seconds: 0.5, track: 0, amp: 0.3)
+        let original = rms(Array(h.run(seconds: 0.4).l[2400...]))
+        h.set(SC_P_REC_SOURCE, 1)
+        h.command(SC_CMD_RECORD) // loop -> overdub
+        h.run(seconds: 2.5) // five passes
+        h.command(SC_CMD_RECORD) // overdub -> loop
+        let after = rms(Array(h.run(seconds: 0.4).l[2400...]))
+        #expect(after < original * 0.7, "\(after) vs \(original)")
+    }
+
+    /// With the speaker mute on, a mic overdub silences the output (and only then); a resample overdub doesn't.
+    @Test func micOverdubMutesOutput() {
+        let h = Harness()
+        h.dryOnly()
+        sc_set_mute_on_mic_overdub(h.engine, 1)
+        h.recordSine(seconds: 0.5, amp: 0.3)
+        #expect(rms(h.run(seconds: 0.2).l) > 0.05)
+        h.command(SC_CMD_RECORD) // loop -> overdub (mic)
+        let dub = h.run(seconds: 0.3).l
+        #expect(sc_output_muted(h.engine) == 1)
+        #expect(rms(Array(dub[960...])) < 1e-4)
+        h.command(SC_CMD_RECORD) // overdub -> loop
+        let after = h.run(seconds: 0.3).l
+        #expect(sc_output_muted(h.engine) == 0)
+        #expect(rms(Array(after[2400...])) > 0.05)
+
+        h.set(SC_P_REC_SOURCE, 1)
+        h.command(SC_CMD_RECORD) // resample overdub: stays audible
+        #expect(rms(Array(h.run(seconds: 0.2).l[960...])) > 0.02)
+        h.command(SC_CMD_RECORD)
+
+        // Recording another track from the mic mutes the playing ones too, then they come back.
+        h.set(SC_P_REC_SOURCE, 0)
+        h.command(SC_CMD_RECORD, track: 1)
+        let rec = h.run(seconds: 0.3).l
+        #expect(sc_output_muted(h.engine) == 1)
+        #expect(rms(Array(rec[960...])) < 1e-4)
+        h.command(SC_CMD_RECORD, track: 1)
+        h.set(SC_P_LEVEL, 0, track: 1) // only hear track 0
+        #expect(rms(Array(h.run(seconds: 0.3).l[2400...])) > 0.05)
+
+        sc_set_mute_on_mic_overdub(h.engine, 0)
+        h.command(SC_CMD_RECORD) // mute off: mic overdub stays audible
+        #expect(rms(Array(h.run(seconds: 0.2).l[960...])) > 0.02)
+    }
+
     /// At default levels a resampled loop plays back as loud as its source, generation after generation.
     @Test func resampleKeepsLoudness() {
         let h = Harness()

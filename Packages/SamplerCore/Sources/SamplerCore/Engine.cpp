@@ -63,6 +63,8 @@ void Engine::prepare(bool resetParams) {
     masterGain_.set(0);
     std::memset(resL_, 0, sizeof(resL_));
     std::memset(resR_, 0, sizeof(resR_));
+    std::memset(ownL_, 0, sizeof(ownL_));
+    std::memset(ownR_, 0, sizeof(ownR_));
     resWrite_ = 0;
 }
 
@@ -108,13 +110,29 @@ void Engine::processBlock(const float *inL, const float *inR, float *outL, float
     float dlyL[kBlock] = {}, dlyR[kBlock] = {};
     float revL[kBlock] = {}, revR[kBlock] = {};
     const BusSet bus{dryL, dryR, dlyL, dlyR, revL, revR};
-    float rsL[kBlock], rsR[kBlock];
-    for (int i = 0; i < n; ++i) {
-        const uint32_t k = (resWrite_ - (uint32_t)kBlock + (uint32_t)i) & kResMask;
-        rsL[i] = resL_[k];
-        rsR[i] = resR_[k];
+    // Resampling taps the mix before the master volume, and makes up the default track level, so a
+    // resampled loop played back at the default level is as loud as what it was recorded from.
+    const float defLevel = paramDef(SC_P_LEVEL).defaultValue;
+    const float resGain = 1.0f / (defLevel * defLevel);
+
+    for (int t = 0; t < SC_NUM_TRACKS; ++t) {
+        // What this track resamples: the mix one block ago, without its own dry output.
+        float rsL[kBlock], rsR[kBlock];
+        for (int i = 0; i < n; ++i) {
+            const uint32_t k = (resWrite_ - (uint32_t)kBlock + (uint32_t)i) & kResMask;
+            rsL[i] = softLimit((resL_[k] - ownL_[t][k]) * resGain);
+            rsR[i] = softLimit((resR_[k] - ownR_[t][k]) * resGain);
+        }
+        float beforeL[kBlock], beforeR[kBlock];
+        std::memcpy(beforeL, dryL, sizeof(float) * (size_t)n);
+        std::memcpy(beforeR, dryR, sizeof(float) * (size_t)n);
+        tracks_[t].process(inL, inR, rsL, rsR, bus, n);
+        for (int i = 0; i < n; ++i) {
+            const uint32_t k = (resWrite_ + (uint32_t)i) & kResMask;
+            ownL_[t][k] = dryL[i] - beforeL[i];
+            ownR_[t][k] = dryR[i] - beforeR[i];
+        }
     }
-    for (auto &t : tracks_) t.process(inL, inR, rsL, rsR, bus, n);
 
     float dOutL[kBlock], dOutR[kBlock];
     delay_.process(dlyL, dlyR, dOutL, dOutR, n, global(SC_G_DELAY_TIME), global(SC_G_DELAY_FEEDBACK),
@@ -130,21 +148,30 @@ void Engine::processBlock(const float *inL, const float *inR, float *outL, float
     const float master = global(SC_G_MASTER);
     masterGain_.target(master * master, n);
 
-    // Resampling taps the mix before the master volume, and makes up the default track level, so a
-    // resampled loop played back at the default level is as loud as what it was recorded from.
-    const float defLevel = paramDef(SC_P_LEVEL).defaultValue;
-    const float resGain = 1.0f / (defLevel * defLevel);
+    // Mute (fast) while any track records or overdubs from the mic, so the speaker isn't recorded along with it
+    // (and an overdub doesn't feed the loop back into the mic). Unmute more slowly: an overdub fades out over 10 ms.
+    bool micDub = false;
+    if (muteOnMicDub_.load(std::memory_order_relaxed))
+        for (const auto &t : tracks_) {
+            const int s = t.statusOut.load(std::memory_order_relaxed);
+            micDub |= (s == SC_TRACK_RECORDING || s == SC_TRACK_OVERDUBBING) &&
+                      t.params[SC_P_REC_SOURCE].load(std::memory_order_relaxed) < 0.5f;
+        }
+    outputMuted_.store(micDub, std::memory_order_relaxed);
+    const float muteTarget = micDub ? 0.0f : 1.0f;
+    const float muteStep = 1.0f / ((micDub ? 0.005f : 0.03f) * (float)sr_);
 
     float blockPeak = 0;
     for (int i = 0; i < n; ++i) {
-        const float g = masterGain_.next();
+        dubMute_ = muteTarget > dubMute_ ? std::min(muteTarget, dubMute_ + muteStep) : std::max(muteTarget, dubMute_ - muteStep);
+        const float g = masterGain_.next() * dubMute_;
         float l = dryL[i] + dOutL[i] * dl + rOutL[i] * rl + inL[i] * monitor;
         float r = dryR[i] + dOutR[i] * dl + rOutR[i] * rl + inR[i] * monitor;
         if (!std::isfinite(l)) l = 0;
         if (!std::isfinite(r)) r = 0;
         const uint32_t k = (resWrite_ + (uint32_t)i) & kResMask;
-        resL_[k] = softLimit(l * resGain);
-        resR_[k] = softLimit(r * resGain);
+        resL_[k] = l;
+        resR_[k] = r;
         l = softLimit(l * g);
         r = softLimit(r * g);
         outL[i] = l;

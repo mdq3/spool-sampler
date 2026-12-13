@@ -63,6 +63,8 @@ public:
     Track &track(int i) { return tracks_[i]; }
     const Track &track(int i) const { return tracks_[i]; }
     float masterPeak() const { return masterPeak_.load(std::memory_order_relaxed); }
+    void setMuteOnMicOverdub(bool on) { muteOnMicDub_.store(on, std::memory_order_relaxed); }
+    bool outputMuted() const { return outputMuted_.load(std::memory_order_relaxed); }
 
 private:
     struct Command {
@@ -83,13 +85,19 @@ private:
     PingPongDelay delay_;
     Reverb reverb_;
     Ramp masterGain_;
-    // Master mix history for resampling (pre master volume, see processBlock). Tracks record it delayed by exactly kBlock frames,
-    // so the recording stays contiguous whatever block sizes the host's buffers split into.
+    // Master mix history for resampling (pre master volume and limiter, see processBlock). Tracks record it delayed by exactly
+    // kBlock frames, so the recording stays contiguous whatever block sizes the host's buffers split into. Each track's own dry
+    // output is kept alongside so it can be left out of what that track resamples: overdubbing a track with its own output
+    // would add the loop to itself every pass (runaway feedback that squeals within a few passes).
     static constexpr uint32_t kResSize = 2 * kBlock, kResMask = kResSize - 1;
     float resL_[kResSize] = {}, resR_[kResSize] = {};
+    float ownL_[SC_NUM_TRACKS][kResSize] = {}, ownR_[SC_NUM_TRACKS][kResSize] = {};
     uint32_t resWrite_ = 0;
     float peakHold_ = 0;
     std::atomic<float> masterPeak_{0};
+    // Output mute while a track records or overdubs from the mic (see sc_set_mute_on_mic_overdub).
+    std::atomic<bool> muteOnMicDub_{false}, outputMuted_{false};
+    float dubMute_ = 1; // output gain, 0 = muted
 };
 
 } // namespace sc

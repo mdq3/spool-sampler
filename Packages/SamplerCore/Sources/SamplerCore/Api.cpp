@@ -174,6 +174,12 @@ int32_t sc_grain_positions(const SCEngine *e, int32_t track, float *out, int32_t
 
 float sc_master_peak(const SCEngine *e) { return e ? e->engine.masterPeak() : 0; }
 
+void sc_set_mute_on_mic_overdub(SCEngine *e, int32_t enabled) {
+    if (e) e->engine.setMuteOnMicOverdub(enabled != 0);
+}
+
+int32_t sc_output_muted(const SCEngine *e) { return e && e->engine.outputMuted() ? 1 : 0; }
+
 int32_t sc_scope(const SCEngine *e, int32_t track, float *out, int32_t count) {
     if (!e || !out || count <= 0 || !validTrack(track)) return 0;
     const sc::Track &t = e->engine.track(track);
