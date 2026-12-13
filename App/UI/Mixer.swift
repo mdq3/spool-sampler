@@ -2,12 +2,61 @@ import SamplerCore
 import SwiftUI
 
 /// One strip per track on the MIX page: a level fader beside the track's output meter, then
-/// pan, drive and the sends to the shared delay and reverb below.
+/// pan, drive and the sends to the shared delay and reverb below. A fifth strip holds the master
+/// level and, under it, the input monitor.
 struct Mixer: View {
     var body: some View {
-        HStack(spacing: 8) {
+        HStack(alignment: .top, spacing: 8) {
             ForEach(0..<CoreEngine.trackCount, id: \.self) { MixerStrip(track: $0) }
+            MasterStrip()
         }
+    }
+}
+
+/// The output strip: master fader beside the master meter, then the input monitor knob, laid
+/// out like a track strip so its fader and knob line up with theirs.
+private struct MasterStrip: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        let color = Theme.global
+        VStack(spacing: 8) {
+            Text("M")
+                .font(Theme.mono(13, weight: .bold))
+                .foregroundStyle(Theme.dim)
+                .frame(maxWidth: .infinity, minHeight: 20)
+                .accessibilityLabel("Master")
+
+            HStack(alignment: .bottom, spacing: 6) {
+                Fader(spec: model.spec(SC_G_MASTER),
+                      value: model.value(SC_G_MASTER),
+                      effective: nil,
+                      accent: color) { model.set(SC_G_MASTER, $0) }
+                    .frame(width: 22)
+                VerticalLevelMeter(level: model.masterPeak, color: color)
+                    .frame(width: 5)
+            }
+            .frame(height: 120)
+            .accessibilityElement(children: .contain)
+            Text(model.display(SC_G_MASTER, model.value(SC_G_MASTER)))
+                .font(Theme.mono(9))
+                .foregroundStyle(Theme.dim)
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+            let spec = model.spec(SC_G_MONITOR)
+            let value = model.value(SC_G_MONITOR)
+            Knob(spec: spec,
+                 value: value,
+                 effective: nil,
+                 accent: color,
+                 label: spec.shortName,
+                 valueText: model.display(SC_G_MONITOR, value),
+                 size: 46,
+                 alwaysShowBead: spec.restsAtCentre) { model.set(SC_G_MONITOR, $0) }
+        }
+        .padding(.horizontal, 6)
+        .padding(.vertical, 8)
+        .frame(maxWidth: .infinity)
     }
 }
 

@@ -89,7 +89,6 @@ enum MixTab: String, CaseIterable, Identifiable {
     var id: String { rawValue }
     var title: String { self == .mixer ? "MIXER" : "REVERB / DELAY" }
 
-    static let outputParams: [SCParamID] = [SC_G_MASTER, SC_G_MONITOR]
     static let reverbParams: [SCParamID] = [SC_G_REVERB_DECAY, SC_G_REVERB_DAMP, SC_G_SHIMMER, SC_G_REVERB_LEVEL]
     static let delayParams: [SCParamID] = [SC_G_DELAY_TIME, SC_G_DELAY_FEEDBACK, SC_G_DELAY_TONE, SC_G_DELAY_LEVEL]
 }
