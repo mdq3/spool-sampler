@@ -1,0 +1,140 @@
+import CoreGraphics
+import Foundation
+import SamplerCore
+
+/// What the waveform shows over the peaks for a track, worked out from its state. Positions are
+/// fractions of the recording. `WaveformView` only draws this, so the rules live here, testable.
+struct WaveformOverlay: Equatable {
+    /// The effective (modulated) loop window: shaded, its peaks drawn in the track colour, and
+    /// framed by the calipers. Nil while recording.
+    var window: ClosedRange<Float>?
+    /// Chop: slice boundaries, and the sounding slice (a faint fill).
+    var sliceLines: [Float] = []
+    var activeSlice: ClosedRange<Float>?
+    /// The tape head in Chop/Grain, drawn only while a finger holds it in scrub mode (thick).
+    var tapeHead: Float?
+    /// Loop with HEAD 2 on: the second read head (dashed).
+    var head2: Float?
+    /// Position marker: Loop's tape head, or Chop's sounding read position (hidden between gated
+    /// slices). Thick while scrubbing.
+    var marker: Float?
+    var markerThick = false
+    /// Grain: where new grains spawn (dashed), with the spray band around it, split where it
+    /// wraps around the loop window.
+    var grainCenter: Float?
+    var sprayBands: [ClosedRange<Float>] = []
+    /// Grip on the tape head while a finger holds it.
+    var scrubGrip: Float?
+    /// SCRUB mode locks the calipers: they are drawn dimmed.
+    var calipersLocked = false
+
+    init(state st: SCTrackState, scrubMode: Bool, scrubbing: Bool, spray: Float) {
+        guard st.status != SC_TRACK_EMPTY, st.status != SC_TRACK_RECORDING else { return }
+        let window = st.loopStart...min(1, st.loopStart + st.loopLength)
+        self.window = window
+        calipersLocked = scrubMode
+
+        if st.mode == SC_MODE_CHOP {
+            let n = max(1, Int(st.numSlices))
+            let sliceLen = st.loopLength / Float(n)
+            sliceLines = (0..<n).map { fract(st.loopStart + sliceLen * Float($0)) }
+            if st.chopPlayhead >= 0 {
+                let a = st.loopStart + sliceLen * Float(Int(st.currentSlice) % n)
+                activeSlice = a...(a + sliceLen)
+            }
+        }
+
+        // The tape head runs in every mode and is the clock for chop slice triggers and synced
+        // LFOs, but in Chop and Grain it isn't what you hear, so it stays hidden there unless the
+        // finger is holding it in scrub mode. (Loop draws it as its position marker.)
+        if st.mode != SC_MODE_LOOP && scrubbing { tapeHead = st.playhead }
+        if st.head2Playhead >= 0 { head2 = st.head2Playhead }
+
+        if st.mode == SC_MODE_LOOP {
+            marker = st.playhead
+        } else if st.mode == SC_MODE_CHOP {
+            marker = st.chopPlayhead >= 0 ? st.chopPlayhead : nil
+        } else if st.mode == SC_MODE_GRAIN {
+            grainCenter = st.grainCenter
+            sprayBands = Self.sprayBands(center: st.grainCenter, spray: spray,
+                                         loopStart: st.loopStart, loopLength: st.loopLength)
+        }
+        markerThick = scrubbing
+        if scrubbing { scrubGrip = st.playhead }
+    }
+
+    /// The spray band around `center`, `spray` wide in loop-window terms, wrapped inside the window.
+    static func sprayBands(center: Float, spray: Float, loopStart: Float, loopLength: Float) -> [ClosedRange<Float>] {
+        let spray = min(1, max(0, spray))
+        guard spray > 0, loopLength > 0 else { return [] }
+        let rel = fract((center - loopStart) / loopLength)
+        let lo = rel - spray / 2, hi = rel + spray / 2
+        var segs: [(Float, Float)] = [(max(0, lo), min(1, hi))]
+        if lo < 0 { segs.append((1 + lo, 1)) }
+        if hi > 1 { segs.append((0, hi - 1)) }
+        return segs.filter { $0.1 > $0.0 }.map { (loopStart + $0.0 * loopLength)...(loopStart + $0.1 * loopLength) }
+    }
+}
+
+private func fract(_ x: Float) -> Float { x - x.rounded(.down) }
+
+/// The waveform's touch rules: what a touch grabs, how a caliper drag moves the window, and when
+/// a touch was a tap (play/pause) rather than a drag or a scrub hold.
+enum CaliperGesture {
+    enum Target: Equatable { case start, end, window }
+
+    /// Smallest window the calipers allow (fraction of the recording).
+    static let minGap: Float = 0.01
+    /// How close (in points) a touch must be to grab a caliper.
+    static let grabRadius: CGFloat = 28
+    /// Movement (in points) below which a touch counts as a tap rather than a caliper drag.
+    static let tapSlop: CGFloat = 6
+    /// In scrub mode a touch also has to be shorter than this to count as a tap (a longer still
+    /// touch is holding the tape).
+    static let scrubTapTime: TimeInterval = 0.25
+
+    /// Nearest caliper within reach; otherwise inside the window moves it, outside grabs the
+    /// nearer caliper (so a drag starting outside the window snaps that edge to the touch).
+    static func pickTarget(at px: CGFloat, width: CGFloat, start: Float, end: Float) -> Target {
+        let x = Float(px / width)
+        let ds = abs(CGFloat(x - start)) * width
+        let de = abs(CGFloat(x - end)) * width
+        if min(ds, de) <= grabRadius {
+            if ds == de { return x < start ? .start : .end } // stacked calipers: pick by side
+            return ds < de ? .start : .end
+        }
+        if x > start && x < end { return .window }
+        return x <= start ? .start : .end
+    }
+
+    /// New calipers for a drag. `began` is the calipers when the drag started, `current` now;
+    /// `x` is the finger (0...1 of the width) and `dx` its travel since the drag began.
+    static func drag(_ target: Target, began: (start: Float, end: Float), current: (start: Float, end: Float),
+                     x: Float, dx: Float) -> (start: Float, end: Float) {
+        let x = min(max(0, x), 1)
+        switch target {
+        case .start:
+            return (min(x, current.end - minGap), current.end)
+        case .end:
+            return (current.start, max(x, current.start + minGap))
+        case .window:
+            let len = began.end - began.start
+            let s = min(max(0, began.start + dx), 1 - len)
+            return (s, s + len)
+        }
+    }
+
+    /// Whether a touch goes to the tape head: one already holding it carries on, and in scrub
+    /// mode a new touch grabs it (unless a caliper drag is under way).
+    static func scrubs(holdingTape: Bool, dragging: Bool, scrubMode: Bool) -> Bool {
+        holdingTape || (!dragging && scrubMode)
+    }
+
+    /// A touch that ended without moving the calipers is a tap. In scrub mode it also has to be
+    /// quick (a longer still touch was holding the tape); otherwise it must not have held the tape.
+    static func isTap(enabled: Bool, dragged: Bool, moved: CGFloat, duration: TimeInterval,
+                      scrubMode: Bool, heldTape: Bool) -> Bool {
+        guard enabled, !dragged, moved < tapSlop else { return false }
+        return scrubMode ? duration < scrubTapTime : !heldTape
+    }
+}

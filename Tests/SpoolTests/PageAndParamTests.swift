@@ -1,0 +1,126 @@
+import SamplerCore
+import Testing
+@testable import Spool
+
+/// Page layout and param metadata: catches a new param that was left off its page, or a page
+/// entry that points at the wrong thing.
+@MainActor
+@Suite struct PageTests {
+    @Test func everyModDestinationIsListedOnce() {
+        let groups = Page.modDestGroups
+        #expect(groups.first?.title == nil)
+        #expect(groups.first?.options.map(\.value) == [0])
+        #expect(groups.first?.options.first?.label == "None")
+        let values = groups.flatMap { $0.options.map(\.value) }
+        #expect(values.sorted() == Array(0...Int(sc_mod_dest_count())))
+    }
+
+    @Test func everyModDestinationSitsOnAPage() {
+        // Destinations nobody placed end up under OTHER: put a new modulatable param on its page.
+        let other = Page.modDestGroups.first { $0.title == "OTHER" }
+        #expect(other == nil, "unplaced: \(other?.options.map(\.label) ?? [])")
+    }
+
+    @Test func modDestLabelsDropTheirSectionName() {
+        let mix = Page.modDestGroups.first { $0.title == "MIX" }
+        #expect(mix?.options.contains { $0.label == "Level" } == true)
+        let crush = Page.modDestGroups.first { $0.title == "BITCRUSH" }
+        #expect(crush?.options.map(\.label).contains("Bits") == true)
+    }
+
+    @Test func everyInsertParamBelongsToExactlyOneEffect() {
+        let listed = SCInsert.all.flatMap { $0.params + [$0.mixParam] }.map(\.rawValue)
+        #expect(Set(listed).count == listed.count)
+        let range = SC_P_CRUSH_BITS.rawValue...SC_P_FILTER_MIX.rawValue
+        #expect(Set(listed) == Set(range))
+        #expect(Set(SCInsert.all.map(\.title)).count == SCInsert.all.count)
+    }
+
+    @Test(arguments: SCPlayMode.all)
+    func knobPagesHoldTrackParamsOnce(mode: SCPlayMode) {
+        for page in [Page.tape, .source, .mod] {
+            let ids = page.sections(mode: mode, modSlot: 1).flatMap(\.params).map { Int($0.rawValue) }
+            #expect(!ids.isEmpty)
+            #expect(Set(ids).count == ids.count, "\(page) repeats a param")
+            #expect(ids.allSatisfy { $0 < CoreEngine.trackParamCount }, "\(page) holds a global")
+        }
+    }
+
+    @Test(arguments: 0..<Int(SC_NUM_MODS))
+    func modPageShowsItsOwnSlot(slot: Int) {
+        let ids = Page.mod.sections(mode: SC_MODE_LOOP, modSlot: slot).flatMap(\.params)
+        #expect(ids.contains(sc_mod_param(Int32(slot), SC_MOD_DEST)))
+        #expect(ids.allSatisfy { Page.isModField($0, SC_MOD_SHAPE) || Page.isModField($0, SC_MOD_DEST)
+            || Page.isModField($0, SC_MOD_RATE) || Page.isModField($0, SC_MOD_DEPTH) || Page.isModField($0, SC_MOD_SYNC) })
+    }
+
+    @Test func modFieldsAreRecognised() {
+        #expect(Page.isModDestParam(SC_P_MOD3_DEST))
+        #expect(Page.isModField(SC_P_MOD4_SYNC, SC_MOD_SYNC))
+        #expect(!Page.isModField(SC_P_MOD4_SYNC, SC_MOD_DEST))
+        #expect(!Page.isModDestParam(SC_P_LEVEL))
+        #expect(!Page.isModDestParam(SC_G_DELAY_TIME))
+    }
+
+    @Test func wideControlsSpanColumns() {
+        #expect(Page.columnSpan(SC_P_ORDER) == 4)
+        #expect(Page.columnSpan(SC_P_REC_SOURCE) == 2)
+        #expect(Page.columnSpan(SC_P_MOD2_SYNC) == 2)
+        #expect(Page.columnSpan(SC_P_SPEED) == 1)
+    }
+}
+
+@MainActor
+@Suite struct ParamFormatTests {
+    @Test func offValuesReadAsMax() {
+        #expect(ParamSpec(SC_P_CRUSH_RATE).format(48000) == "MAX")
+        #expect(ParamSpec(SC_P_CRUSH_RATE).format(2000) == "2.0k")
+        #expect(ParamSpec(SC_P_CRUSH_BITS).format(16) == "MAX")
+        #expect(ParamSpec(SC_P_CRUSH_BITS).format(8) == "8.0bit")
+    }
+
+    @Test func centredParams() {
+        let filter = ParamSpec(SC_P_FILTER), pan = ParamSpec(SC_P_PAN)
+        #expect(filter.format(0) == "OPEN")
+        #expect(filter.format(-0.5) == "LP 50")
+        #expect(filter.format(0.25) == "HP 25")
+        #expect(pan.format(0.005) == "C")
+        #expect(pan.format(-1) == "L100")
+        #expect(pan.format(0.3) == "R30")
+        #expect(filter.restsAtCentre && pan.restsAtCentre)
+        #expect(!ParamSpec(SC_P_LEVEL).restsAtCentre)
+    }
+
+    @Test func unitsFormat() {
+        #expect(ParamSpec(SC_P_GRAIN_SIZE).format(120) == "120ms")
+        #expect(ParamSpec(SC_P_GRAIN_SIZE).format(1000) == "1.00s")
+        #expect(ParamSpec(SC_P_LEVEL).format(0.8) == "80%")
+        #expect(ParamSpec(SC_P_SPEED).format(-0.5) == "-0.50x")
+        #expect(ParamSpec(SC_P_GRAIN_PITCH).format(7) == "+7.0st")
+        #expect(ParamSpec(SC_P_PHASER_RATE).format(0.3) == "0.30Hz")
+        #expect(ParamSpec(SC_P_RING_FREQ).format(220) == "220Hz")
+        #expect(ParamSpec(SC_P_MODE).format(Float(SC_MODE_GRAIN.rawValue)) == "Grain"
+            || ParamSpec(SC_P_MODE).format(Float(SC_MODE_GRAIN.rawValue)).uppercased() == "GRAIN")
+    }
+
+    @Test func everyParamFormatsToSomething() {
+        for i in 0..<CoreEngine.paramCount {
+            let s = ParamSpec(SCParamID(rawValue: UInt32(i)))
+            #expect(s.name != "?" && s.shortName != "?")
+            for v in [s.minValue, s.defaultValue, s.maxValue] {
+                #expect(!s.format(v).isEmpty, "\(s.name) at \(v)")
+            }
+        }
+    }
+
+    @Test func knobNormRoundTrips() {
+        for i in 0..<CoreEngine.paramCount {
+            let s = ParamSpec(SCParamID(rawValue: UInt32(i)))
+            #expect(approxEqual(s.toNorm(s.minValue), 0, 1e-4), "\(s.name)")
+            #expect(approxEqual(s.toNorm(s.maxValue), 1, 1e-4), "\(s.name)")
+            for n: Float in [0.1, 0.5, 0.9] where !s.isDiscrete {
+                #expect(approxEqual(s.toNorm(s.fromNorm(n)), n, 1e-3), "\(s.name) at \(n)")
+            }
+        }
+    }
+}

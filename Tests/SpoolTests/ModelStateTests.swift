@@ -1,0 +1,169 @@
+import SamplerCore
+import Testing
+@testable import Spool
+
+/// MASTER transport, scrub, the page tray and other model state the UI hangs off.
+@MainActor
+@Suite struct TransportTests {
+    /// Track 0 stopped, 1 empty, 2 recording, 3 playing.
+    private func mixedTracks() -> AppModel {
+        let m = AppModel()
+        m.recordSine(track: 0, seconds: 0.3)
+        m.recordSine(track: 3, seconds: 0.3)
+        m.command(SC_CMD_STOP, track: 0)
+        m.command(SC_CMD_RECORD, track: 2)
+        m.render(seconds: 0.5)
+        #expect(m.states.map(\.status) == [SC_TRACK_STOPPED, SC_TRACK_EMPTY, SC_TRACK_RECORDING, SC_TRACK_PLAYING])
+        return m
+    }
+
+    @Test func playAllStartsStoppedTracksOnly() {
+        let m = mixedTracks()
+        m.playAll()
+        m.settle()
+        #expect(m.states.map(\.status) == [SC_TRACK_PLAYING, SC_TRACK_EMPTY, SC_TRACK_RECORDING, SC_TRACK_PLAYING])
+    }
+
+    @Test func pauseAllPausesRunningTracksOnly() {
+        let m = mixedTracks()
+        m.pauseAll()
+        m.render(seconds: 0.5)
+        #expect(m.states.map(\.status) == [SC_TRACK_STOPPED, SC_TRACK_EMPTY, SC_TRACK_RECORDING, SC_TRACK_STOPPED])
+    }
+
+    @Test func stopAllStopsEverythingThatHasTape() {
+        let m = mixedTracks()
+        m.stopAll()
+        m.render(seconds: 0.5)
+        #expect(m.states.map(\.status) == [SC_TRACK_STOPPED, SC_TRACK_EMPTY, SC_TRACK_STOPPED, SC_TRACK_STOPPED])
+    }
+
+    @Test func commandsGoToTheSelectedTrackByDefault() {
+        let m = AppModel()
+        m.selectedTrack = 2
+        m.command(SC_CMD_RECORD)
+        m.settle()
+        #expect(m.status(2) == SC_TRACK_RECORDING)
+        #expect(m.status(0) == SC_TRACK_EMPTY)
+    }
+}
+
+@MainActor
+@Suite struct ScrubTests {
+    @Test func scrubStaysOnItsTrackForTheWholeTouch() {
+        let m = AppModel()
+        m.recordSine(track: 0)
+        m.toggleScrubMode()
+        #expect(m.isScrubMode)
+        m.scrub(to: 0.5, velocity: 0)
+        #expect(m.scrubTrack == 0)
+        m.selectedTrack = 1
+        m.scrub(to: 0.6, velocity: 0)
+        #expect(m.scrubTrack == 0)
+        m.endScrub()
+        #expect(m.scrubTrack == nil)
+    }
+
+    @Test func togglingScrubModeEndsATouch() {
+        let m = AppModel()
+        m.recordSine(track: 0)
+        m.toggleScrubMode()
+        m.scrub(to: 0.5, velocity: 0)
+        m.toggleScrubMode()
+        #expect(m.scrubTrack == nil)
+        #expect(!m.isScrubMode)
+    }
+
+    @Test func scrubModeIsPerTrack() {
+        let m = AppModel()
+        m.toggleScrubMode()
+        m.selectedTrack = 1
+        #expect(!m.isScrubMode)
+        m.selectedTrack = 0
+        #expect(m.isScrubMode)
+    }
+}
+
+@MainActor
+@Suite struct TrayTests {
+    @Test func tappingAPageOpensAndFoldsTheTray() {
+        let m = AppModel()
+        #expect(!m.trayOpen)
+        m.tapPage(.fx)
+        #expect(m.trayOpen && m.page == .fx && m.trayOpenings == 1)
+        m.tapPage(.fx)
+        #expect(!m.trayOpen && m.page == .fx)
+        m.tapPage(.mod)
+        #expect(m.trayOpen && m.page == .mod && m.trayOpenings == 2)
+    }
+
+    @Test func switchingPagesKeepsTheTrayOpen() {
+        let m = AppModel()
+        m.tapPage(.tape)
+        m.tapPage(.source)
+        #expect(m.trayOpen && m.page == .source)
+        // Same tray, new page: not a new opening.
+        #expect(m.trayOpenings == 1)
+        m.closeTray()
+        #expect(!m.trayOpen)
+        m.closeTray()
+        #expect(!m.trayOpen && m.trayOpenings == 1)
+    }
+}
+
+@MainActor
+@Suite struct ParamModelTests {
+    @Test func setClampsAndMirrorsTheStoredValue() {
+        let m = AppModel()
+        m.set(SC_P_LEVEL, 5, track: 1)
+        #expect(m.value(SC_P_LEVEL, track: 1) == 1)
+        #expect(m.value(SC_P_LEVEL, track: 0) == ParamSpec(SC_P_LEVEL).defaultValue)
+    }
+
+    @Test func globalsAreSharedByAllTracks() {
+        let m = AppModel()
+        m.set(SC_G_DELAY_LEVEL, 0.33, track: 2)
+        for t in 0..<CoreEngine.trackCount { #expect(approxEqual(m.value(SC_G_DELAY_LEVEL, track: t), 0.33)) }
+        #expect(m.effectiveValue(SC_G_DELAY_LEVEL) == nil)
+    }
+
+    @Test func fxOrderRoundTripsAndRejectsBadChains() {
+        let m = AppModel()
+        #expect(m.fxOrder == [SC_FX_CRUSH, SC_FX_RING, SC_FX_PHASER, SC_FX_CHORUS, SC_FX_FILTER])
+        let reordered = [SC_FX_FILTER, SC_FX_CHORUS, SC_FX_CRUSH, SC_FX_PHASER, SC_FX_RING]
+        m.setFXOrder(reordered)
+        #expect(m.fxOrder == reordered)
+        m.setFXOrder([SC_FX_CRUSH, SC_FX_CRUSH, SC_FX_PHASER, SC_FX_CHORUS, SC_FX_FILTER])
+        #expect(m.fxOrder == reordered)
+    }
+
+    @Test func effectsAreOnOnlyWithSomeMix() {
+        let m = AppModel()
+        m.settle()
+        #expect(SCInsert.all.allSatisfy { !m.fxIsOn($0) })
+        m.set(SC_P_CHORUS_MIX, 0.5)
+        m.settle()
+        #expect(m.fxIsOn(SC_FX_CHORUS))
+        #expect(!m.fxIsOn(SC_FX_RING))
+    }
+
+    @Test func lfoRateReadsAsLoopsWhenSynced() {
+        let m = AppModel()
+        // LFOs start synced to the loop.
+        let rate = sc_mod_param(1, SC_MOD_RATE)
+        #expect(m.display(rate, 0.5).hasSuffix("loop"))
+        m.set(sc_mod_param(1, SC_MOD_SYNC), 0)
+        #expect(m.display(rate, 0.5).hasSuffix("Hz"))
+        // Each rate follows its own slot's SYNC.
+        #expect(m.display(sc_mod_param(0, SC_MOD_RATE), 0.5).hasSuffix("loop"))
+    }
+
+    @Test func modeFollowsTheSelectedTrack() {
+        let m = AppModel()
+        m.setMode(SC_MODE_GRAIN)
+        m.selectedTrack = 1
+        #expect(m.mode == SC_MODE_LOOP)
+        m.selectedTrack = 0
+        #expect(m.mode == SC_MODE_GRAIN)
+    }
+}

@@ -25,6 +25,7 @@ Packages/SamplerCore/            Swift package with the C++ DSP core
   Sources/SamplerCore/include/sampler_core.h   THE public C API (only thing Swift sees)
   Sources/SamplerCore/*.cpp/.hpp               DSP implementation (C++20)
   Tests/SamplerCoreTests/        Swift Testing tests that drive the core offline
+Tests/SpoolTests/                app unit tests (AppModel, pages, param formatting)
 docs/ROADMAP.md                  phased plan
 ```
 
@@ -34,10 +35,13 @@ docs/ROADMAP.md                  phased plan
 xcodegen generate                       # regenerate Spool.xcodeproj after adding/removing files
 cd Packages/SamplerCore && swift test   # fast DSP tests on macOS, no simulator needed
 xcodebuild -project Spool.xcodeproj -scheme Spool -destination 'platform=iOS Simulator,name=iPhone 17' build
+xcodebuild test -project Spool.xcodeproj -scheme Spool -destination 'platform=iOS Simulator,name=iPhone 17'  # app tests
 ```
 
 Always run `swift test` after touching the core, and build the app after touching the C header
-or Swift code. New Swift/C++ files under `App/` or the package are picked up automatically, but
+or Swift code; run the app tests (`Tests/SpoolTests`, Swift Testing, hosted by the app) after
+touching `App/Model`. They drive a real `AppModel` offline (its audio engine is never started
+under tests): `render(seconds:)` in `TestSupport.swift` feeds and renders the core, then calls `tick()`. New Swift/C++ files under `App/` or the package are picked up automatically, but
 the Xcode project must be regenerated (`xcodegen generate`) for new files in `App/`.
 
 ## Architecture

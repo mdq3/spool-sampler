@@ -5,11 +5,18 @@ import Testing
 /// Drives the engine offline: alternately pushes input and renders, like the real audio graph.
 final class Harness {
     let engine: OpaquePointer
-    let sampleRate: Double = 48_000
+    private(set) var sampleRate: Double
     private(set) var frame = 0
 
-    init(maxSeconds: Double = 10) {
+    init(maxSeconds: Double = 10, sampleRate: Double = 48_000) {
+        self.sampleRate = sampleRate
         engine = sc_create(sampleRate, maxSeconds)!
+    }
+
+    /// Changes the engine's rate (clears the loops), as the app does while audio is stopped.
+    func setSampleRate(_ sr: Double) {
+        sc_set_sample_rate(engine, sr)
+        sampleRate = sr
     }
 
     deinit { sc_destroy(engine) }
@@ -57,9 +64,9 @@ final class Harness {
     }
 
     /// Records `seconds` of a sine into the track and closes the loop.
-    func recordSine(seconds: Double, track: Int32 = 0, amp: Float = 0.5) {
+    func recordSine(seconds: Double, track: Int32 = 0, amp: Float = 0.5, chunk: Int = 256) {
         command(SC_CMD_RECORD, track: track)
-        run(seconds: seconds, input: sine(440, amp))
+        run(seconds: seconds, chunk: chunk, input: sine(440, amp))
         command(SC_CMD_RECORD, track: track)
     }
 }

@@ -304,7 +304,8 @@ final class AppModel {
         }
     }
 
-    private func tick() {
+    /// Pulls the core's telemetry into the model (internal so tests can drive it after rendering).
+    func tick() {
         states = (0..<CoreEngine.trackCount).map { core.state(track: $0) }
         effective = (0..<CoreEngine.trackCount).map { core.effectiveParams(track: $0) }
         // SCAN moves POS inside the core; mirror it so the knob and its value follow.

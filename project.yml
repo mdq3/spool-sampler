@@ -43,3 +43,22 @@ targets:
         TARGETED_DEVICE_FAMILY: "1,2"
         CODE_SIGN_STYLE: Automatic
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+    scheme:
+      testTargets: [SpoolTests]
+  SpoolTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: Tests/SpoolTests
+    dependencies:
+      - target: Spool
+      # For the C API's module only: its code is already linked into the host app.
+      - package: SamplerCore
+        product: SamplerCore
+        link: false
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.mdq3.spool.tests
+        DEVELOPMENT_TEAM: D648SSB8C4
+        GENERATE_INFOPLIST_FILE: YES
+        TARGETED_DEVICE_FAMILY: "1,2"
