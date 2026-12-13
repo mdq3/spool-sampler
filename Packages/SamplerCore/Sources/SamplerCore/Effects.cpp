@@ -80,6 +80,138 @@ float OctaveShifter::process(float x) {
     return y;
 }
 
+// ---------------------------------------------------------------- chorus
+
+namespace {
+constexpr float kChorusBaseMs = 7.0f;  // tap delay at the bottom of the sweep
+constexpr float kChorusSwingMs = 8.0f; // sweep width at full depth
+} // namespace
+
+void Chorus::prepare(float sr) {
+    sr_ = sr;
+    const size_t size = nextPow2((size_t)((kChorusBaseMs + kChorusSwingMs) * 0.001f * sr) + 8);
+    l_.assign(size, 0.0f);
+    r_.assign(size, 0.0f);
+    mask_ = size - 1;
+    reset();
+}
+
+void Chorus::reset() {
+    std::fill(l_.begin(), l_.end(), 0.0f);
+    std::fill(r_.begin(), r_.end(), 0.0f);
+    w_ = 0;
+    phase_ = 0;
+    delay_[0] = delay_[1] = kChorusBaseMs * 0.001f * sr_;
+    mix_.set(0);
+}
+
+float Chorus::read(const std::vector<float> &buf, float delay) const {
+    const double rp = (double)w_ + (double)(mask_ + 1) - (double)delay;
+    const size_t i = (size_t)rp;
+    const float f = (float)(rp - (double)i);
+    const float a = buf[i & mask_], b = buf[(i + 1) & mask_];
+    return a + (b - a) * f;
+}
+
+void Chorus::process(float *l, float *r, int n, float rateHz, float depth, float mix) {
+    phase_ += (double)rateHz * (double)n / (double)sr_;
+    phase_ -= std::floor(phase_);
+    const float base = kChorusBaseMs * 0.001f * sr_;
+    const float swing = clampf(depth, 0, 1) * kChorusSwingMs * 0.001f * sr_;
+    float step[2];
+    for (int c = 0; c < 2; ++c) {
+        const float lfo = std::sin(kTwoPi * (float)(phase_ + 0.25 * c));
+        step[c] = (base + swing * (0.5f + 0.5f * lfo) - delay_[c]) / (float)n;
+    }
+    mix = clampf(mix, 0, 1);
+    mix_.target(mix, n);
+    const bool active = mix > 0.0f || mix_.cur > 0.0f;
+    // The delay line is always written, so turning the mix up never replays stale audio.
+    for (int i = 0; i < n; ++i) {
+        l_[w_] = l[i];
+        r_[w_] = r[i];
+        delay_[0] += step[0];
+        delay_[1] += step[1];
+        if (active) {
+            const float m = mix_.next();
+            l[i] += m * (read(l_, delay_[0]) - l[i]);
+            r[i] += m * (read(r_, delay_[1]) - r[i]);
+        }
+        w_ = (w_ + 1) & mask_;
+    }
+    if (mix <= 0.0f && mix_.cur < 1e-6f) mix_.set(0); // ramp rounding: really off
+}
+
+// ---------------------------------------------------------------- phaser
+
+namespace {
+constexpr float kPhaserLowHz = 160.0f;  // allpass break frequency at the bottom of the sweep
+constexpr float kPhaserOctaves = 6.0f;  // sweep width at full depth
+constexpr float kPhaserMaxFeedback = 0.9f;
+} // namespace
+
+void Phaser::prepare(float sr) {
+    sr_ = sr;
+    phase_ = 0;
+    reset();
+}
+
+void Phaser::reset() {
+    for (auto &ch : state_)
+        for (float &s : ch) s = 0;
+    fbSig_[0] = fbSig_[1] = 0;
+    active_ = false;
+    mix_.set(0);
+}
+
+float Phaser::coeffAt(double phase, float depth) const {
+    const float lfo = 0.5f + 0.5f * std::sin(kTwoPi * (float)phase);
+    const float hz = std::min(kPhaserLowHz * std::exp2(clampf(depth, 0, 1) * kPhaserOctaves * lfo), 0.45f * sr_);
+    const float t = std::tan(kPi * hz / sr_);
+    return (t - 1.0f) / (t + 1.0f);
+}
+
+void Phaser::process(float *l, float *r, int n, float rateHz, float depth, float feedback, float mix) {
+    phase_ += (double)rateHz * (double)n / (double)sr_;
+    phase_ -= std::floor(phase_);
+    const float target[2] = {coeffAt(phase_, depth), coeffAt(phase_ + 0.25, depth)};
+    mix = clampf(mix, 0, 1);
+    mix_.target(mix, n);
+    if (mix <= 0.0f && mix_.cur <= 0.0f) {
+        if (active_) reset(); // next start rings up from silence
+        coeff_[0] = target[0];
+        coeff_[1] = target[1];
+        return;
+    }
+    if (!active_) {
+        coeff_[0] = target[0];
+        coeff_[1] = target[1];
+        active_ = true;
+    }
+    const float step[2] = {(target[0] - coeff_[0]) / (float)n, (target[1] - coeff_[1]) / (float)n};
+    const float fb = clampf(feedback, 0, 1) * kPhaserMaxFeedback;
+    float *io[2] = {l, r};
+    for (int i = 0; i < n; ++i) {
+        const float m = mix_.next();
+        for (int c = 0; c < 2; ++c) {
+            coeff_[c] += step[c];
+            const float a = coeff_[c];
+            const float x = io[c][i];
+            float v = x + fb * fbSig_[c];
+            for (float &s : state_[c]) {
+                const float y = a * v + s; // first-order allpass: (a + z^-1) / (1 + a z^-1)
+                s = v - a * y;
+                v = y;
+            }
+            fbSig_[c] = v;
+            // An allpass chain alone only shifts phase; the notches come from summing it with the
+            // dry signal. MIX 1 = equal sum (deepest notches), level kept by halving.
+            io[c][i] = x + 0.5f * m * (v - x);
+        }
+    }
+    if (mix <= 0.0f && mix_.cur < 1e-6f) mix_.set(0); // ramp rounding: really off
+}
+
 // ---------------------------------------------------------------- reverb
 
 void Reverb::prepare(float sr) {

@@ -75,6 +75,13 @@ typedef enum {
     SC_P_CRUSH_RATE,    /* sample-and-hold rate in Hz (max = off) */
     SC_P_RING_FREQ,     /* ring modulator carrier, Hz */
     SC_P_RING_MIX,      /* ring modulator wet amount (0 = off) */
+    SC_P_PHASER_RATE,   /* phaser sweep rate, Hz */
+    SC_P_PHASER_DEPTH,  /* sweep width, 0..1 (up to 6 octaves) */
+    SC_P_PHASER_FEEDBACK,
+    SC_P_PHASER_MIX,    /* effect amount (0 = off, 1 = dry + wet summed: deepest notches) */
+    SC_P_CHORUS_RATE,   /* chorus LFO rate, Hz */
+    SC_P_CHORUS_DEPTH,  /* delay sweep width, 0..1 */
+    SC_P_CHORUS_MIX,    /* wet/dry crossfade (0 = off, 0.5 = classic chorus, 1 = vibrato) */
     /* tone / output */
     SC_P_FILTER,
     SC_P_RESONANCE,

@@ -566,6 +566,14 @@ func destIndex(of p: SCParamID) -> Float {
             h.set(SC_P_CRUSH_RATE, 48_000)
             h.set(SC_P_RING_FREQ, 37)
             h.set(SC_P_RING_MIX, 0)
+            // Modulation fx with every other knob moved, still at zero mix.
+            h.set(SC_P_PHASER_RATE, 3)
+            h.set(SC_P_PHASER_DEPTH, 1)
+            h.set(SC_P_PHASER_FEEDBACK, 1)
+            h.set(SC_P_PHASER_MIX, 0)
+            h.set(SC_P_CHORUS_RATE, 4)
+            h.set(SC_P_CHORUS_DEPTH, 1)
+            h.set(SC_P_CHORUS_MIX, 0)
         }
         #expect(zip(plain, touched).allSatisfy { abs($0 - $1) < 1e-6 })
     }
@@ -602,6 +610,47 @@ func destIndex(of p: SCParamID) -> Float {
         let original = power(out, 440, h.sampleRate)
         #expect(power(out, 340, h.sampleRate) > 20 * original)
         #expect(power(out, 540, h.sampleRate) > 20 * original)
+    }
+
+    @Test func phaserSweepsNotchesThroughTone() {
+        func blockLevels(mix: Float) -> [Float] {
+            let h = Harness()
+            h.dryOnly()
+            h.recordSine(seconds: 1.0)
+            h.set(SC_P_PHASER_RATE, 1)
+            h.set(SC_P_PHASER_DEPTH, 1)
+            h.set(SC_P_PHASER_FEEDBACK, 0.5)
+            h.set(SC_P_PHASER_MIX, mix)
+            _ = h.run(seconds: 0.05)
+            let out = h.run(seconds: 1.0).l
+            return stride(from: 0, to: out.count - 480, by: 480).map { rms(out[$0..<$0 + 480]) }
+        }
+        // A steady 440 Hz tone gets louder and quieter as the notches sweep across it.
+        let dry = blockLevels(mix: 0)
+        let wet = blockLevels(mix: 1)
+        #expect(dry.max()! / dry.min()! < 1.2)
+        #expect(wet.max()! / wet.min()! > 5)
+    }
+
+    @Test func chorusModulatesPitchAndWidensStereo() {
+        func render(mix: Float) -> (l: [Float], r: [Float]) {
+            let h = Harness()
+            h.dryOnly()
+            h.recordSine(seconds: 1.0)
+            h.set(SC_P_CHORUS_RATE, 2)
+            h.set(SC_P_CHORUS_DEPTH, 1)
+            h.set(SC_P_CHORUS_MIX, mix)
+            _ = h.run(seconds: 0.05)
+            return h.run(seconds: 0.5)
+        }
+        let clean = render(mix: 0)
+        // Full wet = vibrato: the 440 Hz line spreads into sidebands but the level stays.
+        let wet = render(mix: 1)
+        #expect(power(wet.l, 440, 48_000) < 0.3 * power(clean.l, 440, 48_000))
+        #expect(rms(wet.l) > 0.7 * rms(clean.l))
+        // L and R sweep a quarter cycle apart.
+        let diff = zip(wet.l, wet.r).map { $0 - $1 }
+        #expect(rms(diff) > 0.1 * rms(wet.l))
     }
 
     @Test func scanMovesPosParam() {

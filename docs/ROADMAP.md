@@ -50,6 +50,7 @@ Design pillars
 - [ ] Mod-of-mod (LFO → LFO rate/depth), macro knobs, per-mod smoothing/slew
 - [ ] Per-track insert FX (tape saturation model, comb/resonator)
   - [x] Bitcrusher (bit depth + sample-rate hold) and ring modulator, before the filter, all modulatable
+  - [x] Phaser (8-stage, feedback) and stereo chorus, after the ringmod, all modulatable
 - [ ] Scenes/snapshots of all params with morphing
 - [ ] Slice editing: transient detection, manual slice points
 

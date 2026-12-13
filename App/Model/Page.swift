@@ -2,7 +2,7 @@ import SamplerCore
 
 /// Device pages, S4-style, in signal-flow order: the tape (always running) → the source that
 /// reads it (Loop, Chop or Grain, picked from the mode row on that page) → mix (drive, level,
-/// pan) → fx (filter, the delay/reverb sends, bitcrush and ringmod) → mod. MASTER holds what affects every track.
+/// pan) → fx (filter, the delay/reverb sends, bitcrush, ringmod, phaser and chorus) → mod. MASTER holds what affects every track.
 enum Page: String, CaseIterable, Identifiable {
     case tape
     case source
@@ -56,7 +56,9 @@ enum Page: String, CaseIterable, Identifiable {
              ParamSection("REVERB", [SC_P_SEND_REVERB, SC_G_REVERB_DECAY, SC_G_REVERB_DAMP,
                                      SC_G_SHIMMER, SC_G_REVERB_LEVEL]),
              ParamSection("BITCRUSH", [SC_P_CRUSH_BITS, SC_P_CRUSH_RATE]),
-             ParamSection("RINGMOD", [SC_P_RING_FREQ, SC_P_RING_MIX])]
+             ParamSection("RINGMOD", [SC_P_RING_FREQ, SC_P_RING_MIX]),
+             ParamSection("PHASER", [SC_P_PHASER_RATE, SC_P_PHASER_DEPTH, SC_P_PHASER_FEEDBACK, SC_P_PHASER_MIX]),
+             ParamSection("CHORUS", [SC_P_CHORUS_RATE, SC_P_CHORUS_DEPTH, SC_P_CHORUS_MIX])]
         case .mod:
             [ParamSection([SC_MOD_SHAPE, SC_MOD_RATE, SC_MOD_DEPTH, SC_MOD_SYNC, SC_MOD_DEST]
                 .map { sc_mod_param(Int32(modSlot), $0) })]

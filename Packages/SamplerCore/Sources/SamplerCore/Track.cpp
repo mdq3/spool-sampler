@@ -89,6 +89,8 @@ void Track::prepare(float sampleRate, size_t capacityFrames, uint32_t seed, bool
     crushHeld_[0] = crushHeld_[1] = 0;
     ringPhase_ = 0;
     ringMix_.set(0);
+    phaser_.prepare(sr_);
+    chorus_.prepare(sr_);
     gainL_.set(0);
     gainR_.set(0);
     sendDelay_.set(0);
@@ -618,7 +620,7 @@ void Track::process(const float *inL, const float *inR, const float *rsL, const 
         if (!playing_ && transport_ <= 0.0f && status_ != SC_TRACK_STOPPED) status_ = SC_TRACK_STOPPED;
     }
 
-    // ---- insert fx: bitcrusher (bit depth + sample-and-hold) → ring modulator
+    // ---- insert fx: bitcrusher (bit depth + sample-and-hold) → ring modulator → phaser → chorus
     const float bits = eff_[SC_P_CRUSH_BITS];
     const bool quantize = bits < 15.95f;
     const float levels = std::exp2(bits - 1.0f); // steps per unit amplitude (1 bit = -1, 0, +1)
@@ -661,6 +663,9 @@ void Track::process(const float *inL, const float *inR, const float *rsL, const 
     } else {
         crushPhase_ = 1; // next hold starts on a fresh sample
     }
+    phaser_.process(sigL, sigR, n, eff_[SC_P_PHASER_RATE], eff_[SC_P_PHASER_DEPTH], eff_[SC_P_PHASER_FEEDBACK],
+                    eff_[SC_P_PHASER_MIX]);
+    chorus_.process(sigL, sigR, n, eff_[SC_P_CHORUS_RATE], eff_[SC_P_CHORUS_DEPTH], eff_[SC_P_CHORUS_MIX]);
 
     // ---- tone: DJ filter (tames crush/ring aliasing) → drive → level/pan → buses
     const float f = eff_[SC_P_FILTER];

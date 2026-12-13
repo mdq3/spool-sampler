@@ -1,6 +1,7 @@
 #pragma once
 
 #include "DSP.hpp"
+#include "Effects.hpp"
 #include "sampler_core.h"
 
 #include <atomic>
@@ -147,6 +148,8 @@ private:
     float crushPhase_ = 1, crushHeld_[2] = {};
     double ringPhase_ = 0;
     Ramp ringMix_;
+    Phaser phaser_;
+    Chorus chorus_;
 
     SVF lp_[2], hp_[2];
     Ramp gainL_, gainR_, sendDelay_, sendReverb_;

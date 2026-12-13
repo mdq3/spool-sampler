@@ -52,6 +52,13 @@ struct Table {
         set(SC_P_CRUSH_RATE, "Bitcrush Rate", "RATE", 100, 48000, 48000, SC_UNIT_HZ, M, false, 3.0f);
         set(SC_P_RING_FREQ, "Ringmod Freq", "FREQ", 1, 5000, 220, SC_UNIT_HZ, M, false, 3.0f);
         set(SC_P_RING_MIX, "Ringmod Mix", "MIX", 0, 1, 0, SC_UNIT_PERCENT, M);
+        set(SC_P_PHASER_RATE, "Phaser Rate", "RATE", 0.02f, 5, 0.3f, SC_UNIT_HZ, M, false, 2.5f);
+        set(SC_P_PHASER_DEPTH, "Phaser Depth", "DEPTH", 0, 1, 0.7f, SC_UNIT_PERCENT, M);
+        set(SC_P_PHASER_FEEDBACK, "Phaser Feedback", "FDBK", 0, 1, 0.5f, SC_UNIT_PERCENT, M);
+        set(SC_P_PHASER_MIX, "Phaser Mix", "MIX", 0, 1, 0, SC_UNIT_PERCENT, M);
+        set(SC_P_CHORUS_RATE, "Chorus Rate", "RATE", 0.05f, 5, 0.6f, SC_UNIT_HZ, M, false, 2.5f);
+        set(SC_P_CHORUS_DEPTH, "Chorus Depth", "DEPTH", 0, 1, 0.5f, SC_UNIT_PERCENT, M);
+        set(SC_P_CHORUS_MIX, "Chorus Mix", "MIX", 0, 1, 0, SC_UNIT_PERCENT, M);
 
         set(SC_P_FILTER, "Filter", "FILTER", -1, 1, 0, SC_UNIT_FILTER, M);
         set(SC_P_RESONANCE, "Resonance", "RESO", 0, 1, 0.2f, SC_UNIT_PERCENT, M);

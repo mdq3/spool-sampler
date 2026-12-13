@@ -33,6 +33,45 @@ private:
     float window_ = 2048, phase_ = 0;
 };
 
+/// Stereo chorus: one modulated delay tap per channel, the two LFOs a quarter cycle apart.
+/// In place. mix is a wet/dry crossfade (0.5 = classic chorus, 1 = vibrato); at 0 the signal is
+/// left untouched once the mix ramp has settled.
+class Chorus {
+public:
+    void prepare(float sr);
+    void reset();
+    void process(float *l, float *r, int n, float rateHz, float depth, float mix);
+
+private:
+    float read(const std::vector<float> &buf, float delay) const;
+    std::vector<float> l_, r_;
+    size_t mask_ = 0, w_ = 0;
+    float sr_ = 48000;
+    double phase_ = 0;
+    float delay_[2] = {}; // current tap delays in samples, ramped toward a per-block target
+    Ramp mix_;
+};
+
+/// Stereo phaser: a chain of first-order allpasses swept by an LFO (L/R a quarter cycle apart),
+/// with feedback around the chain. In place. mix 0 = untouched … 1 = dry + wet summed equally
+/// (deepest notches).
+class Phaser {
+public:
+    void prepare(float sr);
+    void reset();
+    void process(float *l, float *r, int n, float rateHz, float depth, float feedback, float mix);
+
+private:
+    static constexpr int kStages = 8;
+    float coeffAt(double phase, float depth) const;
+    float state_[2][kStages] = {};
+    float fbSig_[2] = {}, coeff_[2] = {};
+    float sr_ = 48000;
+    double phase_ = 0;
+    bool active_ = false;
+    Ramp mix_;
+};
+
 /// 8-line feedback delay network reverb with input diffusion, modulation and shimmer feedback.
 class Reverb {
 public:
