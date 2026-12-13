@@ -77,8 +77,10 @@ private struct TrackPad: View {
         let color = Theme.tracks[index]
         VStack(alignment: .leading, spacing: 5) {
             HStack {
-                Text("\(index + 1)")
-                    .font(Theme.mono(15, weight: .bold))
+                Text("Track \(index + 1)")
+                    .font(Theme.mono(13, weight: .bold))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
                 Spacer()
                 statusDot
             }

@@ -66,7 +66,7 @@ private struct MixerStrip: View {
     var body: some View {
         let color = Theme.tracks[track]
         VStack(spacing: 8) {
-            Text("\(track + 1)")
+            Text("T\(track + 1)")
                 .font(Theme.mono(13, weight: .bold))
                 .foregroundStyle(model.selectedTrack == track ? Theme.ui : Theme.dim)
                 .frame(maxWidth: .infinity, minHeight: 20)
