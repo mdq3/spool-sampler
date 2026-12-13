@@ -6,6 +6,12 @@ struct RealtimeHandle: @unchecked Sendable {
     let raw: OpaquePointer
 }
 
+/// A track's tape on the clipboard.
+struct SampleClip: Sendable {
+    let left: [Float]
+    let right: [Float]
+}
+
 /// Main-thread wrapper around the C API of the DSP core.
 @MainActor
 final class CoreEngine {
@@ -69,6 +75,23 @@ final class CoreEngine {
     }
 
     var masterPeak: Float { sc_master_peak(handle) }
+
+    /// A copy of the track's tape (nil when empty).
+    func copySample(track: Int) -> SampleClip? {
+        let n = Int(sc_sample_frames(handle, Int32(track)))
+        guard n > 0 else { return nil }
+        var l = [Float](repeating: 0, count: n), r = l
+        let got = Int(sc_copy_sample(handle, Int32(track), &l, &r, Int32(n)))
+        guard got > 0 else { return nil }
+        return SampleClip(left: Array(l.prefix(got)), right: Array(r.prefix(got)))
+    }
+
+    /// Replaces the track's tape (applied at the next render). False if a paste is still pending.
+    func pasteSample(_ clip: SampleClip, track: Int) -> Bool {
+        sc_paste_sample(handle, Int32(track), clip.left, clip.right, Int32(clip.left.count)) != 0
+    }
+
+    var pastePending: Bool { sc_paste_pending(handle) != 0 }
 
     /// Mute the output while a track records or overdubs from the mic (when the mic can hear the speaker).
     func setMuteOnMicOverdub(_ on: Bool) { sc_set_mute_on_mic_overdub(handle, on ? 1 : 0) }

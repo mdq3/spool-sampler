@@ -10,8 +10,54 @@ struct TrackPads: View {
             ForEach(0..<CoreEngine.trackCount, id: \.self) { t in
                 TrackPad(index: t, state: model.states[t], scope: model.scopes[t], selected: model.selectedTrack == t)
                     .onTapGesture { model.selectedTrack = t }
+                    .modifier(SampleMenu(track: t))
             }
         }
+    }
+}
+
+/// Long press on a pad: copy, paste, edit (trim, reverse, normalize) or delete its sample. Deleting, or pasting over a sample, asks first.
+private struct SampleMenu: ViewModifier {
+    @Environment(AppModel.self) private var model
+    let track: Int
+    @State private var confirmDelete = false
+    @State private var confirmPaste = false
+
+    func body(content: Content) -> some View {
+        let empty = model.states[track].isEmpty
+        let number = track + 1
+        content
+            .contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: 8))
+            .contextMenu {
+                Button("Copy Sample", systemImage: "doc.on.doc") { model.copySample(track) }
+                    .disabled(empty)
+                Button("Paste Sample", systemImage: "doc.on.clipboard") {
+                    if empty { model.pasteSample(track) } else { confirmPaste = true }
+                }
+                .disabled(model.clipboard == nil)
+                Divider()
+                Button("Trim", systemImage: "crop") { model.trimSample(track) }
+                    .disabled(!model.canTrimSample(track))
+                Button("Reverse", systemImage: "arrow.left.arrow.right") { model.reverseSample(track) }
+                    .disabled(!model.canEditSample(track))
+                Button("Normalize", systemImage: "waveform.badge.plus") { model.normalizeSample(track) }
+                    .disabled(!model.canEditSample(track))
+                Divider()
+                Button("Delete Sample", systemImage: "trash", role: .destructive) { confirmDelete = true }
+                    .disabled(empty)
+            }
+            .alert("Delete Track \(number) Sample?", isPresented: $confirmDelete) {
+                Button("Delete", role: .destructive) { model.clearTrack(track) }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("The recorded sample on this track will be erased. This can't be undone.")
+            }
+            .alert("Replace Track \(number) Sample?", isPresented: $confirmPaste) {
+                Button("Replace", role: .destructive) { model.pasteSample(track) }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("The pasted sample takes the place of the one on this track. This can't be undone.")
+            }
     }
 }
 

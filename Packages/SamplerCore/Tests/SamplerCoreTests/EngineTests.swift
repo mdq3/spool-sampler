@@ -165,6 +165,57 @@ func destIndex(of p: SCParamID) -> Float {
         #expect(rms(out.l.suffix(4800)) < 1e-4)
     }
 
+    @Test func copyPasteMovesSampleBetweenTracks() {
+        let h = Harness()
+        h.dryOnly(track: 1)
+        h.recordSine(seconds: 1)
+        h.run(seconds: 0.05)
+        let frames = Int(sc_sample_frames(h.engine, 0))
+        #expect(frames > 40_000)
+        var l = [Float](repeating: 0, count: frames), r = l
+        #expect(Int(sc_copy_sample(h.engine, 0, &l, &r, Int32(frames))) == frames)
+
+        #expect(sc_paste_sample(h.engine, 1, l, r, Int32(frames)) == 1)
+        #expect(sc_paste_pending(h.engine) == 1)
+        #expect(sc_paste_sample(h.engine, 2, l, r, Int32(frames)) == 0) // one at a time
+        h.run(seconds: 0.01)
+        #expect(sc_paste_pending(h.engine) == 0)
+        #expect(h.state(1).status == SC_TRACK_STOPPED)
+        #expect(Int(sc_sample_frames(h.engine, 1)) == frames)
+        var l2 = [Float](repeating: 0, count: frames), r2 = l2
+        sc_copy_sample(h.engine, 1, &l2, &r2, Int32(frames))
+        #expect(l2 == l && r2 == r)
+
+        // Muting track 0 leaves only the pasted copy, which plays once started.
+        h.set(SC_P_LEVEL, 0, track: 0)
+        h.command(SC_CMD_PLAY, track: 1)
+        let out = h.run(seconds: 0.5)
+        #expect(rms(out.l.suffix(12_000)) > 0.1)
+
+        // A second paste replaces the tape again (the staging buffer came back from the swap).
+        let short = [Float](repeating: 0.25, count: 4800)
+        #expect(sc_paste_sample(h.engine, 1, short, nil, 4800) == 1)
+        h.run(seconds: 0.01)
+        #expect(sc_sample_frames(h.engine, 1) == 4800)
+        var back = [Float](repeating: 0, count: 4800)
+        sc_copy_sample(h.engine, 1, &back, nil, 4800)
+        #expect(back == short)
+        // Track 0 kept its own tape.
+        #expect(Int(sc_sample_frames(h.engine, 0)) == frames)
+    }
+
+    @Test func pasteClipsToCapacityAndIgnoresTinySamples() {
+        let h = Harness(maxSeconds: 1)
+        let cap = Int(sc_sample_capacity(h.engine))
+        let big = [Float](repeating: 0.1, count: cap + 1000)
+        #expect(sc_paste_sample(h.engine, 0, big, nil, Int32(big.count)) == 1)
+        h.run(seconds: 0.01)
+        #expect(Int(sc_sample_frames(h.engine, 0)) == cap)
+        #expect(sc_paste_sample(h.engine, 0, big, nil, 10) == 1)
+        h.run(seconds: 0.01)
+        #expect(h.state(0).status == SC_TRACK_EMPTY)
+    }
+
     @Test func overdubAddsMaterial() {
         let h = Harness()
         h.dryOnly()

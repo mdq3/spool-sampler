@@ -8,6 +8,7 @@
 #include <array>
 #include <atomic>
 #include <cstdint>
+#include <vector>
 
 namespace sc {
 
@@ -56,7 +57,11 @@ public:
     void pushInput(const float *l, const float *r, int n) { input_.write(l, r, n); }
     void render(float *outL, float *outR, int frames);
 
-    bool sendCommand(int track, SCCommand cmd) { return commands_.push(Command{track, cmd}); }
+    bool sendCommand(int track, SCCommand cmd) { return commands_.push(Command{track, (int)cmd}); }
+    /// Main thread (the command producer). Queues `frames` of l/r (r nullable) as the track's new tape.
+    /// False while an earlier paste is still pending, or if the track is invalid.
+    bool pasteSample(int track, const float *l, const float *r, size_t frames);
+    bool pastePending() const { return pasteBusy_.load(std::memory_order_acquire); }
     float setParam(int track, int id, float value);
     float getParam(int track, int id) const;
 
@@ -69,8 +74,9 @@ public:
 private:
     struct Command {
         int track;
-        SCCommand cmd;
+        int cmd; // an SCCommand, or kCmdPaste
     };
+    static constexpr int kCmdPaste = 1000;
     static constexpr int kGlobalCount = SC_PARAM_COUNT - SC_TRACK_PARAM_COUNT;
 
     void prepare(bool resetParams);
@@ -81,6 +87,11 @@ private:
     InputRing input_;
     SPSCQueue<Command, 256> commands_;
     Track tracks_[SC_NUM_TRACKS];
+    // Paste staging: filled by the main thread while pasteBusy_ is false, then swapped into a track
+    // by the audio thread (which hands back that track's old buffers and clears the flag).
+    std::vector<float> stageL_, stageR_;
+    size_t stageLen_ = 0;
+    std::atomic<bool> pasteBusy_{false};
     std::atomic<float> globals_[kGlobalCount];
     PingPongDelay delay_;
     Reverb reverb_;

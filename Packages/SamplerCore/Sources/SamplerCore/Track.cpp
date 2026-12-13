@@ -85,6 +85,8 @@ void Track::prepare(float sampleRate, size_t capacityFrames, uint32_t seed, bool
     cap_ = capacityFrames;
     bufL_.assign(cap_, 0.0f);
     bufR_.assign(cap_, 0.0f);
+    pubL_.store(bufL_.data(), std::memory_order_release);
+    pubR_.store(bufR_.data(), std::memory_order_release);
     rng_ = Rng(seed);
     for (int m = 0; m < SC_NUM_MODS; ++m) lfos_[m].rng = Rng(seed * 31u + (uint32_t)m * 7919u + 1u);
     xfadeLen_ = std::max(16, (int)(0.004f * sr_));
@@ -196,6 +198,27 @@ void Track::finishRecording() {
     lastTrigger_ = INT64_MIN;
     updateWindow(1);
     lengthOut.store(len_);
+}
+
+void Track::swapIn(std::vector<float> &l, std::vector<float> &r, size_t len) {
+    if (l.size() != cap_ || r.size() != cap_) return;
+    clear();
+    bufL_.swap(l);
+    bufR_.swap(r);
+    pubL_.store(bufL_.data(), std::memory_order_release);
+    pubR_.store(bufR_.data(), std::memory_order_release);
+    len_ = std::min(len, cap_);
+    if (len_ < 64) { // too short to loop
+        clear();
+        return;
+    }
+    // finishRecording's setup (no seam fades: the tape is taken as it is), then park the head.
+    updateWindow(1);
+    status_ = SC_TRACK_STOPPED;
+    playing_ = false;
+    transport_ = 0;
+    lengthOut.store(len_, std::memory_order_release);
+    statusOut.store(status_);
 }
 
 /// Jump the tape head to the loop start (the end when running in reverse), crossfaded.

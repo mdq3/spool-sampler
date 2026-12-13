@@ -39,8 +39,14 @@ public:
     /// Audio thread. n <= kBlock. inL/inR = live input, rsL/rsR = resample source (master).
     void process(const float *inL, const float *inR, const float *rsL, const float *rsR, const BusSet &bus, int n);
 
-    const float *dataL() const { return bufL_.data(); }
-    const float *dataR() const { return bufR_.data(); }
+    /// Audio thread. Takes `len` frames of `l`/`r` (each holding the track's capacity) as the new
+    /// tape by swapping buffers: the old tape is left in `l`/`r`. The track is stopped at the loop start.
+    void swapIn(std::vector<float> &l, std::vector<float> &r, size_t len);
+
+    /// UI thread: the tape as last published by the audio thread (see swapIn).
+    const float *dataL() const { return pubL_.load(std::memory_order_acquire); }
+    const float *dataR() const { return pubR_.load(std::memory_order_acquire); }
+    size_t capacity() const { return cap_; }
     float sampleRate() const { return sr_; }
 
     // ---- shared with UI thread ----
@@ -115,6 +121,7 @@ private:
     float sr_ = 48000;
     size_t cap_ = 0;
     std::vector<float> bufL_, bufR_;
+    std::atomic<const float *> pubL_{nullptr}, pubR_{nullptr}; // bufL_/bufR_ data, for other threads
 
     int status_ = SC_TRACK_EMPTY;
     bool playing_ = false;

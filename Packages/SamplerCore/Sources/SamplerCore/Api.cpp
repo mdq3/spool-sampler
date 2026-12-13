@@ -63,6 +63,33 @@ void sc_scrub(SCEngine *e, int32_t track, int32_t active, float position, float 
     t.scrubSeq.fetch_add(1, std::memory_order_release);
 }
 
+int32_t sc_sample_frames(const SCEngine *e, int32_t track) {
+    if (!e || !validTrack(track)) return 0;
+    return (int32_t)e->engine.track(track).lengthOut.load(std::memory_order_acquire);
+}
+
+int32_t sc_sample_capacity(const SCEngine *e) { return e ? (int32_t)e->engine.track(0).capacity() : 0; }
+
+int32_t sc_copy_sample(const SCEngine *e, int32_t track, float *left, float *right, int32_t maxFrames) {
+    if (!e || !left || maxFrames <= 0 || !validTrack(track)) return 0;
+    const sc::Track &t = e->engine.track(track);
+    const size_t len = t.lengthOut.load(std::memory_order_acquire);
+    const float *L = t.dataL();
+    const float *R = t.dataR();
+    const size_t n = std::min(len, (size_t)maxFrames);
+    // Like sc_waveform, this may read while an overdub writes: the copy then holds a mix of the passes.
+    std::memcpy(left, L, sizeof(float) * n);
+    if (right) std::memcpy(right, R, sizeof(float) * n);
+    return (int32_t)n;
+}
+
+int32_t sc_paste_sample(SCEngine *e, int32_t track, const float *left, const float *right, int32_t frames) {
+    if (!e || frames < 0) return 0;
+    return e->engine.pasteSample(track, left, right, (size_t)frames) ? 1 : 0;
+}
+
+int32_t sc_paste_pending(const SCEngine *e) { return e && e->engine.pastePending() ? 1 : 0; }
+
 SCParamInfo sc_param_info(SCParamID param) {
     SCParamInfo info{};
     if (!sc::isValidParam((int)param)) return info;

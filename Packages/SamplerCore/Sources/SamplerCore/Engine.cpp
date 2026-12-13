@@ -58,6 +58,10 @@ void Engine::prepare(bool resetParams) {
     const float sr = (float)sr_;
     const size_t cap = (size_t)(maxSeconds_ * sr_);
     for (int t = 0; t < SC_NUM_TRACKS; ++t) tracks_[t].prepare(sr, cap, 0x1234u + 977u * (uint32_t)t, resetParams);
+    stageL_.assign(cap, 0.0f);
+    stageR_.assign(cap, 0.0f);
+    stageLen_ = 0;
+    pasteBusy_.store(false, std::memory_order_release);
     delay_.prepare(sr);
     reverb_.prepare(sr);
     masterGain_.set(0);
@@ -66,6 +70,21 @@ void Engine::prepare(bool resetParams) {
     std::memset(ownL_, 0, sizeof(ownL_));
     std::memset(ownR_, 0, sizeof(ownR_));
     resWrite_ = 0;
+}
+
+bool Engine::pasteSample(int track, const float *l, const float *r, size_t frames) {
+    if (track < 0 || track >= SC_NUM_TRACKS || !l) return false;
+    if (pasteBusy_.load(std::memory_order_acquire)) return false;
+    const size_t n = std::min(frames, stageL_.size());
+    std::memcpy(stageL_.data(), l, sizeof(float) * n);
+    std::memcpy(stageR_.data(), r ? r : l, sizeof(float) * n);
+    stageLen_ = n;
+    pasteBusy_.store(true, std::memory_order_release);
+    if (!commands_.push(Command{track, kCmdPaste})) {
+        pasteBusy_.store(false, std::memory_order_release);
+        return false;
+    }
+    return true;
 }
 
 float Engine::setParam(int track, int id, float value) {
@@ -89,8 +108,15 @@ float Engine::getParam(int track, int id) const {
 void Engine::render(float *outL, float *outR, int frames) {
     if (!outL || frames <= 0) return;
     Command c;
-    while (commands_.pop(c))
-        if (c.track >= 0 && c.track < SC_NUM_TRACKS) tracks_[c.track].handleCommand(c.cmd);
+    while (commands_.pop(c)) {
+        if (c.track < 0 || c.track >= SC_NUM_TRACKS) continue;
+        if (c.cmd == kCmdPaste) {
+            tracks_[c.track].swapIn(stageL_, stageR_, stageLen_);
+            pasteBusy_.store(false, std::memory_order_release);
+        } else {
+            tracks_[c.track].handleCommand((SCCommand)c.cmd);
+        }
+    }
 
     float inL[kBlock], inR[kBlock], scratchR[kBlock];
     int done = 0;

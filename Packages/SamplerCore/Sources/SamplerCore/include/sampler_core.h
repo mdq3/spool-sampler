@@ -214,6 +214,17 @@ float sc_get_param(const SCEngine *engine, int32_t track, SCParamID param);
  * second, e.g. from the gesture): between calls the core keeps the target moving at that speed,
  * so the head runs smoothly instead of stepping once per touch event. Any non-audio thread. */
 void sc_scrub(SCEngine *engine, int32_t track, int32_t active, float position, float velocity);
+/* Sample clipboard (main thread, like sc_send_command).
+ * sc_sample_frames: frames on the track's tape (0 when empty).
+ * sc_copy_sample: copies up to maxFrames of the tape into left/right (right nullable); returns frames copied.
+ * sc_paste_sample: replaces the track's tape with `frames` of left/right (right nullable = mono; clipped to
+ *   the track's capacity, sc_sample_capacity). The track ends up stopped at the loop start, its params kept.
+ *   Applied at the next render; returns 0 while an earlier paste is still pending (sc_paste_pending). */
+int32_t sc_sample_frames(const SCEngine *engine, int32_t track);
+int32_t sc_sample_capacity(const SCEngine *engine);
+int32_t sc_copy_sample(const SCEngine *engine, int32_t track, float *left, float *right, int32_t maxFrames);
+int32_t sc_paste_sample(SCEngine *engine, int32_t track, const float *left, const float *right, int32_t frames);
+int32_t sc_paste_pending(const SCEngine *engine);
 /* Mute the whole output while any track records or overdubs from the mic input (not resample). Turn it
  * on when the output is a loudspeaker the mic can hear: otherwise the other tracks bleed into a new
  * recording, and an overdub writes the loop back on top every pass (acoustic feedback that squeals).

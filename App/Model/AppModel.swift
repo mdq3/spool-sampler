@@ -157,6 +157,97 @@ final class AppModel {
         set(SC_P_END, ParamSpec(SC_P_END).defaultValue, track: t)
     }
 
+    /// The sample copied with a track pad's Copy, for Paste.
+    private(set) var clipboard: SampleClip?
+    /// Tracks whose waveform must be redrawn once their pending paste lands.
+    @ObservationIgnored private var pastedTracks: Set<Int> = []
+
+    func copySample(_ track: Int) {
+        clipboard = core.copySample(track: track)
+    }
+
+    /// Replaces the track's sample with the clipboard's. It arrives stopped, calipers around all of it.
+    func pasteSample(_ track: Int) {
+        guard let clip = clipboard else { return }
+        // A recording would keep writing to the old tape: end it first (the paste then replaces it).
+        if states[track].status == SC_TRACK_RECORDING { command(SC_CMD_STOP, track: track) }
+        replaceSample(track, with: clip, start: defaultStart, end: defaultEnd, resume: false)
+    }
+
+    // MARK: - Sample edits (copy the tape, change it here, paste it back)
+
+    /// Whether the track holds a finished sample that the edits below can work on.
+    func canEditSample(_ track: Int) -> Bool {
+        let s = states[track].status
+        return s != SC_TRACK_EMPTY && s != SC_TRACK_RECORDING
+    }
+
+    /// Whether the calipers leave out part of the sample (so Trim has something to cut).
+    func canTrimSample(_ track: Int) -> Bool {
+        let (a, b) = caliperRange(track)
+        return canEditSample(track) && (a > 0.0005 || b < 0.9995)
+    }
+
+    /// Cuts the sample down to what lies between the calipers, which then open to the whole of it.
+    func trimSample(_ track: Int) {
+        guard canEditSample(track), let clip = core.copySample(track: track) else { return }
+        let n = clip.left.count
+        let (a, b) = caliperRange(track)
+        let from = min(n - 1, Int((Double(a) * Double(n)).rounded()))
+        let to = max(from + 1, min(n, Int((Double(b) * Double(n)).rounded())))
+        let fade = min((to - from) / 4, Int(0.003 * core.sampleRate)) // new seam: no click at the loop point
+        var l = Array(clip.left[from..<to]), r = Array(clip.right[from..<to])
+        for i in 0..<fade {
+            let g = Float(i) / Float(fade)
+            l[i] *= g; r[i] *= g
+            l[l.count - 1 - i] *= g; r[r.count - 1 - i] *= g
+        }
+        replaceSample(track, with: SampleClip(left: l, right: r), start: defaultStart, end: defaultEnd,
+                      resume: states[track].isRunning)
+    }
+
+    /// Plays the sample backwards. The calipers are mirrored so they keep framing the same audio.
+    func reverseSample(_ track: Int) {
+        guard canEditSample(track), let clip = core.copySample(track: track) else { return }
+        let (a, b) = caliperRange(track)
+        replaceSample(track, with: SampleClip(left: clip.left.reversed(), right: clip.right.reversed()),
+                      start: 1 - b, end: 1 - a, resume: states[track].isRunning)
+    }
+
+    /// Peak level normalizing aims for: 1 dB below full scale, leaving headroom for the effects.
+    static let normalizePeak: Float = 0.891
+
+    /// Scales the sample so its loudest peak sits at `normalizePeak`. Silent samples are left alone.
+    func normalizeSample(_ track: Int) {
+        guard canEditSample(track), let clip = core.copySample(track: track) else { return }
+        var peak: Float = 0
+        for i in clip.left.indices { peak = max(peak, abs(clip.left[i]), abs(clip.right[i])) }
+        guard peak > 1e-4 else { return }
+        let g = Self.normalizePeak / peak
+        let (a, b) = caliperRange(track)
+        replaceSample(track, with: SampleClip(left: clip.left.map { $0 * g }, right: clip.right.map { $0 * g }),
+                      start: a, end: b, resume: states[track].isRunning)
+    }
+
+    private var defaultStart: Float { ParamSpec(SC_P_START).defaultValue }
+    private var defaultEnd: Float { ParamSpec(SC_P_END).defaultValue }
+
+    /// The calipers' span on the track, as fractions of the recording, in order (they may be crossed).
+    private func caliperRange(_ track: Int) -> (Float, Float) {
+        let s = value(SC_P_START, track: track), e = value(SC_P_END, track: track)
+        return (min(s, e), max(s, e))
+    }
+
+    /// Swaps in a new tape with the given calipers. The core leaves it stopped at the loop start;
+    /// `resume` starts it again (the command is queued behind the paste, so it lands after it).
+    private func replaceSample(_ track: Int, with clip: SampleClip, start: Float, end: Float, resume: Bool) {
+        guard core.pasteSample(clip, track: track) else { return }
+        set(SC_P_START, start, track: track)
+        set(SC_P_END, end, track: track)
+        pastedTracks.insert(track)
+        if resume { command(SC_CMD_PLAY, track: track) }
+    }
+
     /// MASTER transport: start every stopped track (recordings are left running).
     func playAll() {
         for t in states.indices where states[t].status == SC_TRACK_STOPPED { command(SC_CMD_PLAY, track: t) }
@@ -226,6 +317,10 @@ final class AppModel {
         for t in scopes.indices {
             let s = core.scope(track: t)
             if s != scopes[t] { scopes[t] = s }
+        }
+        if !pastedTracks.isEmpty && !core.pastePending {
+            if pastedTracks.contains(selectedTrack) { refreshWaveform(force: true) }
+            pastedTracks.removeAll()
         }
         grains = selectedState.mode == SC_MODE_GRAIN ? core.grainPositions(track: selectedTrack) : []
         refreshWaveform(force: false)
