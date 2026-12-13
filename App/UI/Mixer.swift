@@ -65,9 +65,9 @@ private struct MixerStrip: View {
     let track: Int
 
     var body: some View {
-        let color = Theme.tracks[track]
-        // Silenced by its own mute or by another track's solo: the fader and meter fade back.
+        // Silenced by its own mute or by another track's solo: the fader and meter turn a faded grey.
         let silenced = !model.isAudible(track: track)
+        let color = silenced ? Theme.dim : Theme.tracks[track]
         VStack(spacing: 14) {
             Text("T\(track + 1)")
                 .font(Theme.mono(13, weight: .bold))
@@ -87,7 +87,7 @@ private struct MixerStrip: View {
             .frame(height: 120)
             // Flattened first so the fader cap stays opaque over its fill instead of each layer fading separately.
             .compositingGroup()
-            .opacity(silenced ? 0.4 : 1)
+            .opacity(silenced ? 0.15 : 1)
             .accessibilityElement(children: .contain)
             Text(model.display(SC_P_LEVEL, model.value(SC_P_LEVEL, track: track)))
                 .font(Theme.mono(9))
@@ -117,6 +117,7 @@ private struct MixerStrip: View {
 }
 
 /// A track's MUTE and SOLO toggles, side by side: mute lights warm sand, solo the track colour.
+/// Solo is exclusive (see `AppModel.toggleSolo`).
 private struct MuteSoloButtons: View {
     @Environment(AppModel.self) private var model
     let track: Int
@@ -134,7 +135,7 @@ private struct MuteSoloButtons: View {
     private func button(_ p: SCParamID, _ title: String, lit: Color, onLit: Color) -> some View {
         let on = model.value(p, track: track) > 0.5
         return Button {
-            model.set(p, on ? 0 : 1, track: track)
+            if p == SC_P_SOLO { model.toggleSolo(track: track) } else { model.set(p, on ? 0 : 1, track: track) }
         } label: {
             Text(title)
                 .font(Theme.mono(11, weight: .bold))

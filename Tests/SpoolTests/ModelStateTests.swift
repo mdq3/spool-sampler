@@ -131,6 +131,15 @@ import Testing
         #expect(!m.isAudible(track: 0))
     }
 
+    @Test func soloIsExclusive() {
+        let m = AppModel()
+        m.toggleSolo(track: 1)
+        m.toggleSolo(track: 3)
+        #expect((0..<CoreEngine.trackCount).map { m.value(SC_P_SOLO, track: $0) } == [0, 0, 0, 1])
+        m.toggleSolo(track: 3)
+        #expect((0..<CoreEngine.trackCount).allSatisfy { m.value(SC_P_SOLO, track: $0) == 0 })
+    }
+
     @Test func globalsAreSharedByAllTracks() {
         let m = AppModel()
         m.set(SC_G_DELAY_LEVEL, 0.33, track: 2)

@@ -125,6 +125,16 @@ final class AppModel {
         return value(SC_P_MUTE, track: track) < 0.5 && (!anySolo || value(SC_P_SOLO, track: track) > 0.5)
     }
 
+    /// Solo is exclusive: turning it on for a track turns it off on every other track; tapping a soloed
+    /// track's solo turns it off (and nothing is soloed).
+    func toggleSolo(track: Int) {
+        let on = value(SC_P_SOLO, track: track) < 0.5
+        for t in 0..<CoreEngine.trackCount where t != track && value(SC_P_SOLO, track: t) > 0.5 {
+            set(SC_P_SOLO, 0, track: t)
+        }
+        set(SC_P_SOLO, on ? 1 : 0, track: track)
+    }
+
     func set(_ p: SCParamID, _ v: Float, track: Int? = nil) {
         let t = track ?? selectedTrack
         let stored = core.set(p, v, track: t)
