@@ -32,9 +32,9 @@ private struct MasterStrip: View {
                       value: model.value(SC_G_MASTER),
                       effective: nil,
                       accent: color) { model.set(SC_G_MASTER, $0) }
-                    .frame(width: 22)
+                    .frame(width: 24)
                 VerticalLevelMeter(level: model.masterPeak, color: color)
-                    .frame(width: 5)
+                    .frame(width: 8)
             }
             .frame(height: 120)
             .accessibilityElement(children: .contain)
@@ -77,9 +77,9 @@ private struct MixerStrip: View {
                       value: model.value(SC_P_LEVEL, track: track),
                       effective: model.effectiveValue(SC_P_LEVEL, track: track),
                       accent: color) { model.set(SC_P_LEVEL, $0, track: track) }
-                    .frame(width: 22)
+                    .frame(width: 24)
                 VerticalLevelMeter(level: model.states[track].peak, color: color)
-                    .frame(width: 5)
+                    .frame(width: 8)
             }
             .frame(height: 120)
             .accessibilityElement(children: .contain)
@@ -128,16 +128,17 @@ struct Fader: View {
         let shown = effective.map { CGFloat(spec.toNorm($0)) } ?? norm
         GeometryReader { geo in
             let h = geo.size.height, w = geo.size.width
-            let thumbH: CGFloat = 10
+            let thumbH: CGFloat = 16
+            let trackW: CGFloat = 7
             let travel = h - thumbH
             ZStack(alignment: .bottom) {
-                Capsule().fill(Theme.line).frame(width: 4)
-                Capsule().fill(accent).frame(width: 4, height: thumbH / 2 + travel * shown)
-                RoundedRectangle(cornerRadius: 2)
-                    .fill(Theme.thumb)
-                    .strokeBorder(Theme.line, lineWidth: 0.5)
+                Capsule().fill(Theme.line).frame(width: trackW)
+                Capsule().fill(accent).frame(width: trackW, height: thumbH / 2 + travel * shown)
+                // Solid cap in the track colour with a dark grip line across its centre.
+                RoundedRectangle(cornerRadius: 3)
+                    .fill(accent)
                     .frame(width: w, height: thumbH)
-                    .overlay(Rectangle().fill(accent).frame(height: 2))
+                    .overlay(Rectangle().fill(Color.black.opacity(0.45)).frame(width: w - 8, height: 2))
                     .offset(y: -travel * shown)
             }
             .frame(width: w, height: h)
