@@ -83,7 +83,11 @@ private:
     PingPongDelay delay_;
     Reverb reverb_;
     Ramp masterGain_;
-    float resL_[kBlock] = {}, resR_[kBlock] = {};
+    // Master mix history for resampling (pre master volume, see processBlock). Tracks record it delayed by exactly kBlock frames,
+    // so the recording stays contiguous whatever block sizes the host's buffers split into.
+    static constexpr uint32_t kResSize = 2 * kBlock, kResMask = kResSize - 1;
+    float resL_[kResSize] = {}, resR_[kResSize] = {};
+    uint32_t resWrite_ = 0;
     float peakHold_ = 0;
     std::atomic<float> masterPeak_{0};
 };

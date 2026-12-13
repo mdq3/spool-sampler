@@ -15,17 +15,17 @@ final class Harness {
     deinit { sc_destroy(engine) }
 
     @discardableResult
-    func run(seconds: Double, input: (Int) -> Float = { _ in 0 }) -> (l: [Float], r: [Float]) {
+    func run(seconds: Double, chunk: Int = 256, input: (Int) -> Float = { _ in 0 }) -> (l: [Float], r: [Float]) {
         let total = Int(seconds * sampleRate)
         var outL = [Float](), outR = [Float]()
         outL.reserveCapacity(total)
         outR.reserveCapacity(total)
-        var inBuf = [Float](repeating: 0, count: 256)
-        var l = [Float](repeating: 0, count: 256)
-        var r = [Float](repeating: 0, count: 256)
+        var inBuf = [Float](repeating: 0, count: chunk)
+        var l = [Float](repeating: 0, count: chunk)
+        var r = [Float](repeating: 0, count: chunk)
         var done = 0
         while done < total {
-            let n = min(256, total - done)
+            let n = min(chunk, total - done)
             for i in 0..<n { inBuf[i] = input(frame + i) }
             sc_process_input(engine, inBuf, nil, Int32(n))
             sc_render(engine, &l, &r, Int32(n))
@@ -401,6 +401,49 @@ func destIndex(of p: SCParamID) -> Float {
         let out = h.run(seconds: 0.5)
         #expect(h.state(1).status == SC_TRACK_PLAYING)
         #expect(rms(out.l) > 0.02)
+    }
+
+    /// iOS hands us 240-frame buffers (5 ms at 48 kHz), which end on a partial 32-frame block.
+    /// The resampled recording must still be a clean, contiguous copy of the master.
+    @Test(arguments: [240, 256, 100])
+    func resampleIsContiguousWithOddBufferSizes(chunk: Int) {
+        let h = Harness()
+        h.dryOnly()
+        h.dryOnly(track: 1)
+        h.command(SC_CMD_RECORD, track: 0)
+        h.run(seconds: 0.5, chunk: chunk, input: h.sine(440, 0.5))
+        h.command(SC_CMD_RECORD, track: 0)
+        h.set(SC_P_REC_SOURCE, 1, track: 1)
+        h.command(SC_CMD_RECORD, track: 1)
+        h.run(seconds: 0.5, chunk: chunk)
+        h.command(SC_CMD_RECORD, track: 1)
+        h.command(SC_CMD_CLEAR, track: 0)
+        let out = h.run(seconds: 0.4, chunk: chunk).l
+        let body = Array(out[2400..<18000]) // skip the loop start, stay clear of the wrap
+        #expect(rms(body) > 0.02)
+        // A 440 Hz sine's second difference is tiny; stale samples spliced in are not.
+        var maxD2: Float = 0
+        for i in 1..<(body.count - 1) { maxD2 = max(maxD2, abs(body[i + 1] - 2 * body[i] + body[i - 1])) }
+        #expect(maxD2 < 0.01)
+    }
+
+    /// At default levels a resampled loop plays back as loud as its source, generation after generation.
+    @Test func resampleKeepsLoudness() {
+        let h = Harness()
+        for t: Int32 in 0..<3 { h.dryOnly(track: t) }
+        h.recordSine(seconds: 0.5, track: 0, amp: 0.3)
+        let original = rms(Array(h.run(seconds: 0.4).l[2400...]))
+        var source: Int32 = 0
+        for dest: Int32 in 1...2 {
+            h.set(SC_P_REC_SOURCE, 1, track: dest)
+            h.command(SC_CMD_RECORD, track: dest)
+            h.run(seconds: 0.5)
+            h.command(SC_CMD_RECORD, track: dest)
+            h.command(SC_CMD_CLEAR, track: source)
+            let gen = rms(Array(h.run(seconds: 0.4).l[2400...]))
+            #expect(abs(20 * log10(gen / original)) < 0.5, "generation \(dest): \(gen) vs \(original)")
+            source = dest
+        }
     }
 }
 

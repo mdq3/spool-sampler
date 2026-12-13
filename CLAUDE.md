@@ -56,7 +56,8 @@ the Xcode project must be regenerated (`xcodegen generate`) for new files in `Ap
 Grain, all reading the same loop buffer and following the tape speed) →
 DJ filter (LP⇄HP + resonance) → drive → level/pan → dry bus + delay send + reverb send.
 Master: dry + ping-pong tape delay + FDN reverb (with shimmer feedback) + input monitor →
-soft limiter. The master output is also the "resample" record source.
+soft limiter. The "resample" record source is the master mix before the master volume, with
+the default track level made up (so resampling at default levels keeps loudness).
 
 **Tape head model.** Each track has one tape head (`pos_`) moving at
 `speed × transport (brake)` inside a circular loop window (`START`, `LENGTH`, both

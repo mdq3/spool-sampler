@@ -63,6 +63,7 @@ void Engine::prepare(bool resetParams) {
     masterGain_.set(0);
     std::memset(resL_, 0, sizeof(resL_));
     std::memset(resR_, 0, sizeof(resR_));
+    resWrite_ = 0;
 }
 
 float Engine::setParam(int track, int id, float value) {
@@ -107,7 +108,13 @@ void Engine::processBlock(const float *inL, const float *inR, float *outL, float
     float dlyL[kBlock] = {}, dlyR[kBlock] = {};
     float revL[kBlock] = {}, revR[kBlock] = {};
     const BusSet bus{dryL, dryR, dlyL, dlyR, revL, revR};
-    for (auto &t : tracks_) t.process(inL, inR, resL_, resR_, bus, n);
+    float rsL[kBlock], rsR[kBlock];
+    for (int i = 0; i < n; ++i) {
+        const uint32_t k = (resWrite_ - (uint32_t)kBlock + (uint32_t)i) & kResMask;
+        rsL[i] = resL_[k];
+        rsR[i] = resR_[k];
+    }
+    for (auto &t : tracks_) t.process(inL, inR, rsL, rsR, bus, n);
 
     float dOutL[kBlock], dOutR[kBlock];
     delay_.process(dlyL, dlyR, dOutL, dOutR, n, global(SC_G_DELAY_TIME), global(SC_G_DELAY_FEEDBACK),
@@ -123,19 +130,28 @@ void Engine::processBlock(const float *inL, const float *inR, float *outL, float
     const float master = global(SC_G_MASTER);
     masterGain_.target(master * master, n);
 
+    // Resampling taps the mix before the master volume, and makes up the default track level, so a
+    // resampled loop played back at the default level is as loud as what it was recorded from.
+    const float defLevel = paramDef(SC_P_LEVEL).defaultValue;
+    const float resGain = 1.0f / (defLevel * defLevel);
+
     float blockPeak = 0;
     for (int i = 0; i < n; ++i) {
         const float g = masterGain_.next();
-        float l = (dryL[i] + dOutL[i] * dl + rOutL[i] * rl + inL[i] * monitor) * g;
-        float r = (dryR[i] + dOutR[i] * dl + rOutR[i] * rl + inR[i] * monitor) * g;
+        float l = dryL[i] + dOutL[i] * dl + rOutL[i] * rl + inL[i] * monitor;
+        float r = dryR[i] + dOutR[i] * dl + rOutR[i] * rl + inR[i] * monitor;
         if (!std::isfinite(l)) l = 0;
         if (!std::isfinite(r)) r = 0;
-        l = softLimit(l);
-        r = softLimit(r);
-        outL[i] = resL_[i] = l;
-        outR[i] = resR_[i] = r;
+        const uint32_t k = (resWrite_ + (uint32_t)i) & kResMask;
+        resL_[k] = softLimit(l * resGain);
+        resR_[k] = softLimit(r * resGain);
+        l = softLimit(l * g);
+        r = softLimit(r * g);
+        outL[i] = l;
+        outR[i] = r;
         blockPeak = std::max(blockPeak, std::max(std::fabs(l), std::fabs(r)));
     }
+    resWrite_ = (resWrite_ + (uint32_t)n) & kResMask;
     peakHold_ = std::max(blockPeak, peakHold_ * std::exp(-(float)n / (0.3f * (float)sr_)));
     masterPeak_.store(peakHold_, std::memory_order_relaxed);
 }
