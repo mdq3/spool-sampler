@@ -26,6 +26,8 @@ import Testing
         #expect(mix?.options.contains { $0.label == "Level" } == true)
         let crush = Page.modDestGroups.first { $0.title == "BITCRUSH" }
         #expect(crush?.options.map(\.label).contains("Bits") == true)
+        let reverb = Page.modDestGroups.first { $0.title == "REVERB" }
+        #expect(reverb?.options.map(\.label) == ["Send"])
     }
 
     @Test func everyInsertParamBelongsToExactlyOneEffect() {

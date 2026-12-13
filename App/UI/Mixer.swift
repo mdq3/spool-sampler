@@ -2,7 +2,7 @@ import SamplerCore
 import SwiftUI
 
 /// One strip per track on the MIX page: a level fader beside the track's output meter, then
-/// pan, drive and the sends to the shared delay and reverb below. A fifth strip holds the master
+/// pan and drive below (the reverb/delay sends are on the REVERB / DELAY tab). A fifth strip holds the master
 /// level and, under it, the input monitor.
 struct Mixer: View {
     var body: some View {
@@ -90,8 +90,6 @@ private struct MixerStrip: View {
                 .minimumScaleFactor(0.7)
             knob(SC_P_PAN)
             knob(SC_P_DRIVE)
-            knob(SC_P_SEND_DELAY)
-            knob(SC_P_SEND_REVERB)
         }
         .padding(.horizontal, 6)
         .padding(.vertical, 8)

@@ -1,8 +1,8 @@
 import SamplerCore
 import SwiftUI
 
-/// MIX page: a strip per track plus the output strip (MIXER), or the settings of the shared reverb and
-/// delay that the strips' sends feed.
+/// MIX page: a strip per track plus the output strip (MIXER), or the shared reverb and delay, each
+/// with its settings and a row of per-track send knobs (REVERB / DELAY).
 struct MixPage: View {
     @Environment(AppModel.self) private var model
 
@@ -12,19 +12,43 @@ struct MixPage: View {
             Mixer()
         case .buses:
             VStack(alignment: .leading, spacing: 20) {
-                bus("REVERB", MixTab.reverbParams)
-                bus("DELAY", MixTab.delayParams)
+                bus("REVERB", MixTab.reverbParams, send: SC_P_SEND_REVERB)
+                bus("DELAY", MixTab.delayParams, send: SC_P_SEND_DELAY)
             }
         }
     }
 
-    private func bus(_ title: String, _ params: [SCParamID]) -> some View {
+    private func bus(_ title: String, _ params: [SCParamID], send: SCParamID) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             Text(title)
                 .font(Theme.mono(10, weight: .bold))
                 .tracking(2)
                 .foregroundStyle(Theme.dim)
             KnobGrid(params: params)
+            SendRow(param: send)
+        }
+    }
+}
+
+/// One send knob per track (T1…T4, in the track's colour), lined up with the knob grid's columns.
+private struct SendRow: View {
+    @Environment(AppModel.self) private var model
+    let param: SCParamID
+
+    var body: some View {
+        let spec = model.spec(param)
+        HStack(spacing: 8) {
+            ForEach(0..<CoreEngine.trackCount, id: \.self) { t in
+                let value = model.value(param, track: t)
+                Knob(spec: spec,
+                     value: value,
+                     effective: model.effectiveValue(param, track: t),
+                     accent: Theme.tracks[t],
+                     label: "T\(t + 1) SEND",
+                     valueText: model.display(param, value)) { model.set(param, $0, track: t) }
+                    .frame(maxWidth: .infinity)
+                    .accessibilityLabel("Track \(t + 1) \(spec.name)")
+            }
         }
     }
 }

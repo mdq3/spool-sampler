@@ -3,7 +3,7 @@ import SamplerCore
 /// Device pages, S4-style, in signal-flow order: TAPE (always running) → MODE, the source that
 /// reads it (Loop, Chop or Grain, picked from the mode row on that page) → FX (the track's insert
 /// chain, in the order the track runs it) → mod. MIX holds the master output, a mixer strip (level,
-/// pan, drive and the delay/reverb sends) per track, and the shared delay and reverb.
+/// pan, drive) per track, and the shared reverb and delay with each track's send to them.
 enum Page: String, CaseIterable, Identifiable {
     case tape
     case source
@@ -79,10 +79,11 @@ extension Page {
     }
 
     /// Each track's mixer strip on the MIX page, top to bottom.
-    static let mixerParams: [SCParamID] = [SC_P_LEVEL, SC_P_PAN, SC_P_DRIVE, SC_P_SEND_DELAY, SC_P_SEND_REVERB]
+    static let mixerParams: [SCParamID] = [SC_P_LEVEL, SC_P_PAN, SC_P_DRIVE]
 }
 
-/// The MIX page's tabs: the track mixer, then the shared (all-track) reverb and delay the sends feed.
+/// The MIX page's tabs: the track mixer, then the shared (all-track) reverb and delay, each with
+/// every track's send to it.
 enum MixTab: String, CaseIterable, Identifiable {
     case mixer, buses
 
@@ -239,8 +240,12 @@ extension Page {
             }
             // START/END are set on the waveform, not the tape knobs.
             if page == .tape { add(page.title(mode: SC_MODE_LOOP), [SC_P_START, SC_P_END]) }
-            // The per-track mixer strips live on the MIX page; keep them after the source.
-            if page == .source { add("MIX", Page.mixerParams) }
+            // The per-track mixer strips and sends live on the MIX page; keep them after the source.
+            if page == .source {
+                add("MIX", Page.mixerParams)
+                add("REVERB", [SC_P_SEND_REVERB])
+                add("DELAY", [SC_P_SEND_DELAY])
+            }
         }
         // Anything modulatable that isn't on a page yet.
         add("OTHER", dests.filter { !placed.contains($0) }.map { sc_mod_dest_param(Int32($0)) })
