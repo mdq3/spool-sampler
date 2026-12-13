@@ -41,10 +41,10 @@ enum Theme {
     static let thumb = dyn(light: 0xFFFFFF, dark: 0xECE8E1)
 
     static let tracks: [Color] = [
-        dyn(light: 0xDCC25E, dark: 0xE0AB5C), // light: yellow, dark: amber
-        dyn(light: 0x6A93CB, dark: 0x81A9DA), // steel blue
-        dyn(light: 0xCC7493, dark: 0xD289A2), // rose
-        dyn(light: 0x5AA67C, dark: 0x74C392), // sage green
+        dyn(light: 0xDCC25E, dark: 0xDCC25E), // yellow
+        dyn(light: 0x6A93CB, dark: 0x3C6CAC), // steel blue
+        dyn(light: 0xCC7493, dark: 0xB24169), // rose
+        dyn(light: 0x5AA67C, dark: 0x5AA67C), // sage green
     ]
 
     private static func dyn(light: UInt32, dark: UInt32) -> Color {
