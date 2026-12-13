@@ -2,21 +2,30 @@ import SamplerCore
 import SwiftUI
 
 enum Theme {
-    static let background = Color(red: 0.055, green: 0.055, blue: 0.063)
-    static let bar = Color(white: 0.085)
-    static let panel = Color(white: 0.11)
-    static let panelHi = Color(white: 0.17)
-    static let line = Color(white: 0.24)
-    static let dim = Color(white: 0.5)
-    static let record = Color(red: 1.0, green: 0.27, blue: 0.23)
-    static let global = Color(white: 0.92)
+    // "Quiet chrome": neutral controls in bone white; muted track colours appear only where they
+    // carry meaning (the audio itself, and which knobs belong to the selected track).
+    static let background = hex(0x0F0F0F)
+    static let bar = hex(0x171717)
+    static let panel = hex(0x1E1E1E)
+    static let panelHi = hex(0x2A2A2A)
+    static let line = hex(0x3A3A3A)
+    static let dim = hex(0x868686)
+    static let record = hex(0xE5484D)
+    /// Selection and chrome: tabs, selected pad, lit transport buttons.
+    static let ui = hex(0xECE8E1)
+    /// Parameters shared by all tracks.
+    static let global = hex(0xECE8E1)
 
     static let tracks: [Color] = [
-        Color(red: 1.00, green: 0.58, blue: 0.20), // amber
-        Color(red: 0.32, green: 0.62, blue: 1.00), // blue
-        Color(red: 0.98, green: 0.42, blue: 0.68), // pink
-        Color(red: 0.72, green: 0.86, blue: 0.30), // lime
+        hex(0xC99A5B), // muted amber
+        hex(0x7F9CC0), // steel blue
+        hex(0xB98597), // dusty rose
+        hex(0x74A688), // sage green
     ]
+
+    private static func hex(_ v: UInt32) -> Color {
+        Color(red: Double((v >> 16) & 0xFF) / 255, green: Double((v >> 8) & 0xFF) / 255, blue: Double(v & 0xFF) / 255)
+    }
 
     static func mono(_ size: CGFloat, weight: Font.Weight = .medium) -> Font {
         .system(size: size, weight: weight, design: .monospaced)

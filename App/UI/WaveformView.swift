@@ -186,8 +186,8 @@ struct WaveformView: View {
                             .font(Theme.mono(9, weight: .bold))
                             .padding(.horizontal, 7)
                             .padding(.vertical, 4)
-                            .foregroundStyle(scrubMode ? Theme.background : accent)
-                            .background(RoundedRectangle(cornerRadius: 5).fill(scrubMode ? accent : Theme.panelHi))
+                            .foregroundStyle(scrubMode ? Theme.background : Theme.ui)
+                            .background(RoundedRectangle(cornerRadius: 5).fill(scrubMode ? Theme.ui : Theme.panelHi))
                     }
                     .buttonStyle(.plain)
                 }

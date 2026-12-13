@@ -40,8 +40,8 @@ private struct TrackPad: View {
         }
         .padding(8)
         .frame(maxWidth: .infinity)
-        .background(selected ? color.opacity(0.22) : Theme.panel, in: RoundedRectangle(cornerRadius: 8))
-        .foregroundStyle(selected ? color : Color.white)
+        .background(selected ? Theme.ui.opacity(0.12) : Theme.panel, in: RoundedRectangle(cornerRadius: 8))
+        .foregroundStyle(selected ? Theme.ui : Color.white)
         .accessibilityElement()
         .accessibilityLabel("Track \(index + 1), \(state.statusLabel)")
         .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
@@ -56,8 +56,7 @@ private struct TrackPad: View {
         case SC_TRACK_PLAYING:
             Image(systemName: "play.fill").font(.system(size: 9))
         case SC_TRACK_STOPPED:
-            // Coloured like the STOP button's icon: the track colour.
-            Image(systemName: "stop.fill").font(.system(size: 8)).foregroundStyle(Theme.tracks[index])
+            Image(systemName: "stop.fill").font(.system(size: 8))
         default:
             EmptyView() // nothing recorded: no status to show
         }

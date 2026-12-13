@@ -266,7 +266,7 @@ struct PageTabs: View {
     }
 
     private func accent(_ page: Page) -> Color {
-        page.isGlobal ? Theme.global : Theme.tracks[model.selectedTrack]
+        page.isGlobal ? Theme.global : Theme.ui
     }
 }
 
@@ -455,7 +455,7 @@ struct ModeBar: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        let accent = Theme.tracks[model.selectedTrack]
+        let accent = Theme.ui
         HStack(spacing: 6) {
             ForEach(SCPlayMode.all, id: \.rawValue) { mode in
                 let selected = model.mode == mode

@@ -20,7 +20,7 @@ private struct MixerStrip: View {
         VStack(spacing: 8) {
             Text("\(track + 1)")
                 .font(Theme.mono(13, weight: .bold))
-                .foregroundStyle(color)
+                .foregroundStyle(model.selectedTrack == track ? Theme.ui : Theme.dim)
                 .frame(maxWidth: .infinity, minHeight: 20)
                 .accessibilityLabel("Track \(track + 1)")
 

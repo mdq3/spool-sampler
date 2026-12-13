@@ -8,7 +8,7 @@ struct TransportBar: View {
 
     var body: some View {
         let st = model.selectedState
-        let accent = Theme.tracks[model.selectedTrack]
+        let accent = Theme.ui
         HStack(spacing: 8) {
             PadButton(title: recordTitle(st), systemImage: "circle.fill",
                       tint: Theme.record, lit: st.isWriting) {
