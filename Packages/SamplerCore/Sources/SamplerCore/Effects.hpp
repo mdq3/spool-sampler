@@ -7,17 +7,23 @@
 namespace sc {
 
 /// Stereo ping-pong delay with tape-style time glide, filtered & saturated feedback.
+/// Reverse mode swaps the fixed tap for two read heads that each play the last delay-time chunk backwards,
+/// half a chunk apart and Hann-windowed so they sum to unity. The heads sit inside the feedback loop, so
+/// repeats alternate reversed / forward like a classic reverse delay.
 class PingPongDelay {
 public:
     void prepare(float sr);
     void process(const float *inL, const float *inR, float *outL, float *outR, int n, float timeMs, float feedback,
-                 float tone);
+                 float tone, bool reverse);
 
 private:
     float read(const std::vector<float> &buf, float delay) const;
     std::vector<float> l_, r_;
     size_t size_ = 0, mask_ = 0, w_ = 0;
     float sr_ = 48000, cur_ = 0, lpL_ = 0, lpR_ = 0;
+    // Reverse heads: a shared phase (head B runs half a cycle after head A); each head latches its chunk
+    // length when its phase wraps. revMix_ crossfades between the forward tap and the reverse heads.
+    float revPhase_ = 0, revLen_[2] = {}, revMix_ = 0;
 };
 
 /// Pitch shifter (+1 octave) using two crossfaded sweeping delay taps.

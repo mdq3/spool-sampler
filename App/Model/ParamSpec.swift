@@ -30,6 +30,10 @@ struct ParamSpec: Identifiable, Sendable {
 
     var index: Int { Int(id.rawValue) }
     var isBipolar: Bool { minValue < 0 && maxValue > 0 }
+    /// A two-way Off/On choice, drawn as a switch rather than a selector.
+    var isOnOff: Bool {
+        unit == SC_UNIT_CHOICE && minValue == 0 && maxValue == 1 && choiceLabel(0) == "Off" && choiceLabel(1) == "On"
+    }
 
     func toNorm(_ v: Float) -> Float { sc_param_to_norm(id, v) }
     func fromNorm(_ n: Float) -> Float { sc_norm_to_param(id, n) }

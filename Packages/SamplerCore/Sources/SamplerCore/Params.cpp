@@ -98,6 +98,7 @@ struct Table {
         set(SC_G_DELAY_FEEDBACK, "Delay Feedback", "FDBK", 0, 1, 0.45f, SC_UNIT_PERCENT);
         set(SC_G_DELAY_TONE, "Delay Tone", "TONE", 0, 1, 0.6f, SC_UNIT_PERCENT);
         set(SC_G_DELAY_LEVEL, "Delay Return", "RETURN", 0, 1, 0.8f, SC_UNIT_PERCENT);
+        set(SC_G_DELAY_REVERSE, "Delay Reverse", "REVERSE", 0, 1, 0, SC_UNIT_CHOICE, false, D);
         set(SC_G_REVERB_DECAY, "Reverb Decay", "DECAY", 0.3f, 20, 3.5f, SC_UNIT_SECONDS, false, false, 2.0f);
         set(SC_G_REVERB_DAMP, "Reverb Damping", "DAMP", 0, 1, 0.4f, SC_UNIT_PERCENT);
         set(SC_G_SHIMMER, "Shimmer", "SHIMMER", 0, 1, 0, SC_UNIT_PERCENT);
@@ -170,7 +171,8 @@ const char *choiceLabel(int id, int index) {
     if (id == SC_P_MODE) return pick(modes, 3);
     if (id == SC_P_ORDER) return pick(orders, 4);
     if (id == SC_P_REC_SOURCE) return pick(sources, 2);
-    if (id == SC_P_SCRUB || id == SC_P_BOUNCE || id == SC_P_HEAD2) return pick(offOn, 2);
+    if (id == SC_P_SCRUB || id == SC_P_BOUNCE || id == SC_P_HEAD2 || id == SC_G_DELAY_REVERSE)
+        return pick(offOn, 2);
     if (id >= SC_P_MOD1_SHAPE && id <= SC_P_MOD4_DEST) {
         const int field = (id - SC_P_MOD1_SHAPE) % SC_MOD_FIELDS;
         if (field == SC_MOD_SHAPE) return pick(shapes, 8);

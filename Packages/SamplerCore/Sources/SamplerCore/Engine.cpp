@@ -162,7 +162,7 @@ void Engine::processBlock(const float *inL, const float *inR, float *outL, float
 
     float dOutL[kBlock], dOutR[kBlock];
     delay_.process(dlyL, dlyR, dOutL, dOutR, n, global(SC_G_DELAY_TIME), global(SC_G_DELAY_FEEDBACK),
-                   global(SC_G_DELAY_TONE));
+                   global(SC_G_DELAY_TONE), global(SC_G_DELAY_REVERSE) > 0.5f);
 
     float rOutL[kBlock], rOutR[kBlock];
     reverb_.process(revL, revR, rOutL, rOutR, n, global(SC_G_REVERB_DECAY), global(SC_G_REVERB_DAMP),

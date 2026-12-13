@@ -39,9 +39,9 @@ enum Page: String, CaseIterable, Identifiable {
                 [ParamSection([SC_P_GRAIN_POS, SC_P_GRAIN_SIZE, SC_P_GRAIN_DENSITY, SC_P_GRAIN_SPRAY,
                                SC_P_GRAIN_PITCH, SC_P_GRAIN_SPREAD, SC_P_GRAIN_SCAN])]
             default:
-                // Rows: the tape's character / the second read head (switch, offset, level) / BOUNCE.
-                [ParamSection([SC_P_WOW, SC_P_FLUTTER, SC_P_HISS,
-                               SC_P_HEAD2, SC_P_HEAD2_OFFSET, SC_P_HEAD2_LEVEL, SC_P_BOUNCE])]
+                // Rows: the tape's character and BOUNCE / the second read head (switch, offset, level).
+                [ParamSection([SC_P_WOW, SC_P_FLUTTER, SC_P_HISS, SC_P_BOUNCE,
+                               SC_P_HEAD2, SC_P_HEAD2_OFFSET, SC_P_HEAD2_LEVEL])]
             }
         case .fx:
             // Drawn by FXChain (a reorderable rail, one effect at a time); listed here per effect
@@ -71,10 +71,10 @@ extension Page {
 
     /// Grid columns (of 4) a control takes on a plain knob page. Wide choice params become split
     /// buttons, so every option is big enough to hit while performing: REC SOURCE and LFO SYNC
-    /// are two dials wide, chop ORDER a full row.
+    /// are two dials wide, chop ORDER a full row. Off/On switches take one, like a dial.
     static func columnSpan(_ id: SCParamID) -> Int {
         if id == SC_P_ORDER { return 4 }
-        if id == SC_P_REC_SOURCE || id == SC_P_BOUNCE || id == SC_P_HEAD2 || isModField(id, SC_MOD_SYNC) { return 2 }
+        if id == SC_P_REC_SOURCE || isModField(id, SC_MOD_SYNC) { return 2 }
         return 1
     }
 
@@ -90,7 +90,8 @@ enum MixTab: String, CaseIterable, Identifiable {
     var title: String { self == .mixer ? "MIXER" : "REVERB / DELAY" }
 
     static let reverbParams: [SCParamID] = [SC_G_REVERB_DECAY, SC_G_REVERB_DAMP, SC_G_SHIMMER, SC_G_REVERB_LEVEL]
-    static let delayParams: [SCParamID] = [SC_G_DELAY_TIME, SC_G_DELAY_FEEDBACK, SC_G_DELAY_TONE, SC_G_DELAY_LEVEL]
+    static let delayParams: [SCParamID] = [SC_G_DELAY_TIME, SC_G_DELAY_FEEDBACK, SC_G_DELAY_TONE, SC_G_DELAY_LEVEL,
+                                                SC_G_DELAY_REVERSE]
 }
 
 /// The insert effects of a track's chain (FX page).

@@ -9,13 +9,17 @@ namespace sc {
 
 void PingPongDelay::prepare(float sr) {
     sr_ = sr;
-    size_ = nextPow2((size_t)(2.6f * sr));
+    // Reverse heads read up to twice the delay time back (max time 2 s).
+    size_ = nextPow2((size_t)(4.2f * sr));
     mask_ = size_ - 1;
     l_.assign(size_, 0.0f);
     r_.assign(size_, 0.0f);
     w_ = 0;
     cur_ = 0.375f * sr;
     lpL_ = lpR_ = 0;
+    revPhase_ = 0;
+    revLen_[0] = revLen_[1] = cur_;
+    revMix_ = 0;
 }
 
 float PingPongDelay::read(const std::vector<float> &buf, float delay) const {
@@ -27,16 +31,41 @@ float PingPongDelay::read(const std::vector<float> &buf, float delay) const {
 }
 
 void PingPongDelay::process(const float *inL, const float *inR, float *outL, float *outR, int n, float timeMs,
-                            float feedback, float tone) {
+                            float feedback, float tone, bool reverse) {
     const float target = clampf(timeMs * 0.001f * sr_, 16.0f, (float)(size_ - 8));
     const float glide = 1.0f - std::exp(-1.0f / (0.12f * sr_));
     const float cutoff = 300.0f * std::pow(50.0f, clampf(tone, 0, 1));
     const float c = 1.0f - std::exp(-kTwoPi * cutoff / sr_);
     const float fb = clampf(feedback, 0.0f, 1.0f);
+    const float revTarget = reverse ? 1.0f : 0.0f;
+    const float revGlide = 1.0f - std::exp(-1.0f / (0.015f * sr_));
+    const float maxRev = (float)(size_ - 8);
     for (int i = 0; i < n; ++i) {
         cur_ += glide * (target - cur_);
-        const float yL = read(l_, cur_);
-        const float yR = read(r_, cur_);
+        float yL = read(l_, cur_);
+        float yR = read(r_, cur_);
+
+        // The heads keep running while reverse is off, so switching it on lands mid-chunk without a jump.
+        revPhase_ += 1.0f / cur_;
+        if (revPhase_ >= 1.0f) {
+            revPhase_ -= 1.0f;
+            revLen_[0] = cur_;
+        }
+        const float phB = revPhase_ < 0.5f ? revPhase_ + 0.5f : revPhase_ - 0.5f;
+        if (revPhase_ >= 0.5f && revPhase_ - 1.0f / cur_ < 0.5f) revLen_[1] = cur_;
+        revMix_ += revGlide * (revTarget - revMix_);
+        if (revMix_ > 1e-4f) {
+            // Head anchored at the write position when its chunk began reads backwards while the writer moves
+            // forwards: the tap delay grows 0 -> 2 x chunk. sin^2 + cos^2 windows keep the sum at unity.
+            const float dA = clampf(2.0f * revPhase_ * revLen_[0], 1.0f, maxRev);
+            const float dB = clampf(2.0f * phB * revLen_[1], 1.0f, maxRev);
+            const float sA = std::sin(kPi * revPhase_);
+            const float gA = sA * sA, gB = 1.0f - gA;
+            const float rL = gA * read(l_, dA) + gB * read(l_, dB);
+            const float rR = gA * read(r_, dA) + gB * read(r_, dB);
+            yL += revMix_ * (rL - yL);
+            yR += revMix_ * (rR - yR);
+        }
         lpL_ += c * (yL - lpL_);
         lpR_ += c * (yR - lpR_);
         const float in = 0.5f * (inL[i] + inR[i]);

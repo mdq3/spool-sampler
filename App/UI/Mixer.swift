@@ -112,7 +112,8 @@ private struct MixerStrip: View {
 }
 
 /// A vertical fader working in the param's normalized space. Drags are relative (no jump to the
-/// touch point); double tap resets. A white tick shows the modulated value when it differs.
+/// touch point) and start from the set value; double tap resets. The handle and fill show the live
+/// (post-modulation) value, so an LFO on the param moves the handle.
 struct Fader: View {
     let spec: ParamSpec
     let value: Float
@@ -124,26 +125,20 @@ struct Fader: View {
 
     var body: some View {
         let norm = CGFloat(spec.toNorm(value))
-        let effNorm = effective.map { CGFloat(spec.toNorm($0)) }
+        let shown = effective.map { CGFloat(spec.toNorm($0)) } ?? norm
         GeometryReader { geo in
             let h = geo.size.height, w = geo.size.width
             let thumbH: CGFloat = 10
             let travel = h - thumbH
             ZStack(alignment: .bottom) {
                 Capsule().fill(Theme.line).frame(width: 4)
-                Capsule().fill(accent).frame(width: 4, height: thumbH / 2 + travel * norm)
-                if let effNorm, abs(effNorm - norm) > 0.004 {
-                    Circle()
-                        .fill(Theme.text)
-                        .frame(width: 7, height: 7)
-                        .offset(y: -(thumbH / 2 - 3.5 + travel * effNorm))
-                }
+                Capsule().fill(accent).frame(width: 4, height: thumbH / 2 + travel * shown)
                 RoundedRectangle(cornerRadius: 2)
                     .fill(Theme.thumb)
                     .strokeBorder(Theme.line, lineWidth: 0.5)
                     .frame(width: w, height: thumbH)
                     .overlay(Rectangle().fill(accent).frame(height: 2))
-                    .offset(y: -travel * norm)
+                    .offset(y: -travel * shown)
             }
             .frame(width: w, height: h)
             .contentShape(Rectangle())

@@ -364,7 +364,9 @@ struct ParamControl: View {
         let spec = model.spec(p)
         let value = model.value(p)
         let accent = spec.isGlobal ? Theme.global : Theme.tracks[model.selectedTrack]
-        if spec.unit == SC_UNIT_CHOICE {
+        if spec.isOnOff {
+            ParamSwitch(spec: spec, isOn: value > 0.5, accent: accent, label: spec.shortName) { model.set(p, $0 ? 1 : 0) }
+        } else if spec.unit == SC_UNIT_CHOICE {
             ChoiceSelector(
                 spec: spec,
                 value: value,

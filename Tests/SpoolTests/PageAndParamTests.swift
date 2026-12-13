@@ -67,6 +67,13 @@ import Testing
         #expect(Page.columnSpan(SC_P_REC_SOURCE) == 2)
         #expect(Page.columnSpan(SC_P_MOD2_SYNC) == 2)
         #expect(Page.columnSpan(SC_P_SPEED) == 1)
+        #expect(Page.columnSpan(SC_P_HEAD2) == 1)
+        #expect(Page.columnSpan(SC_G_DELAY_REVERSE) == 1)
+    }
+
+    @Test func offOnParamsAreSwitches() {
+        for p in [SC_P_HEAD2, SC_P_BOUNCE, SC_P_SCRUB, SC_G_DELAY_REVERSE] { #expect(ParamSpec(p).isOnOff) }
+        for p in [SC_P_REC_SOURCE, SC_P_MOD1_SYNC, SC_P_MODE, SC_P_LEVEL] { #expect(!ParamSpec(p).isOnOff) }
     }
 }
 
