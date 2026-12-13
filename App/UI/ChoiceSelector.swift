@@ -19,7 +19,10 @@ struct ChoiceSelector: View {
 
     private static let radioLimit = 4
     /// Short lists that still read better as a dropdown.
-    private static let dropdownParams: Set<UInt32> = [SC_P_ORDER.rawValue]
+    private static let dropdownParams: Set<UInt32> = [
+        SC_P_ORDER.rawValue,
+        SC_P_MOD1_SYNC.rawValue, SC_P_MOD2_SYNC.rawValue, SC_P_MOD3_SYNC.rawValue, SC_P_MOD4_SYNC.rawValue,
+    ]
     private static let height: CGFloat = 62
 
     private var options: [Int] { Array(Int(spec.minValue.rounded())...Int(spec.maxValue.rounded())) }
@@ -124,7 +127,7 @@ struct ChoiceSelector: View {
             .padding(.horizontal, 8)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(Theme.panel, in: RoundedRectangle(cornerRadius: 6))
-            .overlay(RoundedRectangle(cornerRadius: 6).stroke(Theme.line, lineWidth: 1))
+            .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Theme.line, lineWidth: 1)) // inset, so the Menu's clipping doesn't cut it
             .contentShape(Rectangle())
         }
         .menuOrder(.fixed) // keep option order when the menu opens upward
