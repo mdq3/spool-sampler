@@ -21,6 +21,11 @@ final class AppModel {
     var trayOpen = false
     /// Counts tray openings, so each opening can be a fresh tray view.
     private(set) var trayOpenings = 0
+    /// The tray's drag in progress (points, positive = down). Kept here rather than in the tray: a
+    /// tray dismissed by a swipe can be revived mid-transition when reopened, still carrying the
+    /// old offset. Reset as the tray opens, in the same animation, so the recorder's room for the
+    /// tray follows the tray exactly.
+    var trayDrag: CGFloat = 0
     var modSlot = 0
     /// The effect shown on the FX page.
     var fxSlot: SCInsert = SC_FX_FILTER
@@ -33,7 +38,10 @@ final class AppModel {
                 trayOpen = false
             } else {
                 page = p
-                if !trayOpen { trayOpenings += 1 }
+                if !trayOpen {
+                    trayOpenings += 1
+                    trayDrag = 0
+                }
                 trayOpen = true
             }
         }

@@ -7,20 +7,21 @@ struct ContentView: View {
     @State private var trayExpanded = false
     /// Bottom of the track pads in the content area: the tall tray stops just under them.
     @State private var padsBottom: CGFloat = 0
-    /// Height of the transport rows under the waveform: the half tray covers them.
+    /// Height of the transport rows under the waveform: the tray slides over them.
     @State private var transportHeight: CGFloat = 0
-    /// The tray's drag in progress. Kept here rather than in the tray: a tray dismissed by a
-    /// swipe can be revived mid-transition when reopened, still carrying the old offset.
-    @State private var trayDrag: CGFloat = 0
 
     var body: some View {
         GeometryReader { geo in
             let full = geo.size.height
             let half = (full * 0.5).rounded()
             let tall = max(half, full - padsBottom - 12)
+            let trayHeight = model.trayOpen
+                ? PageTray.height(rest: trayExpanded ? tall : half, drag: model.trayDrag, tall: tall)
+                : 0
             ZStack(alignment: .bottom) {
-                // The recorder shrinks the waveform so it stays in view above the half tray, which
-                // covers the transport rows; pulled up tall, the tray covers all up to the pads.
+                // The rising tray slides over the transport rows, which stay put; once its top
+                // reaches the waveform it squeezes the waveform, so that stays in view above the
+                // half tray. Pulled up tall, the tray covers all up to the pads.
                 VStack(spacing: 12) {
                     HeaderBar()
                     TrackPads()
@@ -28,10 +29,11 @@ struct ContentView: View {
                             padsBottom = $0
                         }
                     WaveformView()
-                        .frame(minHeight: 60, maxHeight: .infinity) // squeezed by the half tray
+                        .frame(minHeight: 60, maxHeight: .infinity) // squeezed by the tray
                         // Covered by the tall tray, so hidden: its calipers' square corners would
                         // show past the tray's rounded top corners.
                         .opacity(model.trayOpen && trayExpanded ? 0 : 1)
+                        .modifier(TrayClearance(trayHeight: trayHeight, limit: half, covered: transportHeight + 24))
                     VStack(spacing: 12) {
                         TransportBar()
                         // Below the selected track's transport: play/stop for every track.
@@ -41,20 +43,17 @@ struct ContentView: View {
                     .onGeometryChange(for: CGFloat.self) { $0.size.height } action: {
                         transportHeight = $0
                     }
-                    // Under the tray, so hidden: their tops would show in the gap above it.
-                    .opacity(model.trayOpen ? 0 : 1)
+                    // Under the tray: out of reach of taps and VoiceOver.
+                    .allowsHitTesting(!model.trayOpen)
+                    .accessibilityHidden(model.trayOpen)
                 }
                 .padding(.bottom, 12) // same as the gap above the transport
-                // Lifts the waveform's bottom to 12pt above the half tray's top edge, the same as the
-                // gap above it (the recorder's 12pt bottom padding and 12pt spacing sit under the
-                // tray too, hence the 12).
-                .padding(.bottom, model.trayOpen ? max(0, half - transportHeight - 12) : 0)
                 // Tapping off the tray (anywhere on the recorder that isn't a control) folds it.
                 .contentShape(Rectangle())
                 .onTapGesture { model.closeTray() }
 
                 if model.trayOpen {
-                    PageTray(half: half, tall: tall, expanded: $trayExpanded, drag: $trayDrag)
+                    PageTray(half: half, tall: tall, expanded: $trayExpanded)
                         // A new tray per opening, never a revival of one still sliding away
                         // (a revived tray pops in controls added since instead of sliding them up).
                         .id(model.trayOpenings)
@@ -65,10 +64,6 @@ struct ContentView: View {
                 }
             }
             .coordinateSpace(.named(Self.space))
-        }
-        // Every opening starts at rest, whatever the last swipe left behind.
-        .onChange(of: model.trayOpen) { _, open in
-            if open { trayDrag = 0 }
         }
         .padding(.horizontal, 14)
         .padding(.top, 4)
@@ -82,6 +77,29 @@ struct ContentView: View {
     private static let space = "content"
 }
 
+/// Lifts the waveform's bottom to 12pt above the tray's top edge once the tray rises past the
+/// rows under the waveform (`covered`, from the screen's bottom to the waveform's bottom). Only
+/// up to the half tray (`limit`): pulled higher, the tray covers the waveform instead.
+///
+/// Animatable, so the lift is worked out from the tray's height on every frame of the tray's
+/// spring: the waveform stays still while the tray covers the transport, then moves with the
+/// tray's edge. (Animating the lift itself would start squeezing the waveform at once.) The tray
+/// slides in by `.move(edge: .bottom)` under the same spring, so the two edges stay together.
+private struct TrayClearance: ViewModifier, Animatable {
+    var trayHeight: CGFloat
+    let limit: CGFloat
+    let covered: CGFloat
+
+    nonisolated var animatableData: CGFloat {
+        get { trayHeight }
+        set { trayHeight = newValue }
+    }
+
+    func body(content: Content) -> some View {
+        content.padding(.bottom, max(0, min(trayHeight, limit) + 12 - covered))
+    }
+}
+
 /// The selected page's controls, in a tray that rises out of the tab bar over the recorder. It
 /// rests at half the screen or pulled up to just under the track pads; drag anywhere on it that
 /// isn't a control to move between the two. Folds when swiped down, when tapped off, or when its
@@ -91,14 +109,17 @@ struct PageTray: View {
     let half: CGFloat
     let tall: CGFloat
     @Binding var expanded: Bool
-    /// Vertical drag in progress (points, positive = down).
-    @Binding var drag: CGFloat
+
+    /// The tray's height resting at `rest` and dragged by `drag` (positive = down): it follows
+    /// the finger, and past the tall height only gives a little.
+    static func height(rest: CGFloat, drag: CGFloat, tall: CGFloat) -> CGFloat {
+        let pulled = rest - drag
+        return pulled > tall ? tall + (pulled - tall) * 0.2 : max(0, pulled)
+    }
 
     var body: some View {
         let rest = expanded ? tall : half
-        // Follows the finger; past the tall height it only gives a little.
-        let pulled = rest - drag
-        let height = pulled > tall ? tall + (pulled - tall) * 0.2 : max(0, pulled)
+        let height = Self.height(rest: rest, drag: model.trayDrag, tall: tall)
         VStack(spacing: 12) {
             if model.page == .source { ModeBar() }
             if model.page == .mod { ModSlotBar() }
@@ -144,7 +165,7 @@ struct PageTray: View {
     private func resize(rest: CGFloat) -> some Gesture<DragGesture.Value> {
         // Measured on screen: the tray's own frame moves with the finger as it resizes.
         DragGesture(minimumDistance: 10, coordinateSpace: .global)
-            .onChanged { drag = $0.translation.height }
+            .onChanged { model.trayDrag = $0.translation.height }
             .onEnded { g in
                 // Where the tray would come to rest with the swipe's momentum.
                 let landing = rest - g.predictedEndTranslation.height
@@ -153,7 +174,7 @@ struct PageTray: View {
                 } else {
                     withAnimation(.spring(response: 0.32, dampingFraction: 0.9)) {
                         expanded = landing > (half + tall) / 2
-                        drag = 0
+                        model.trayDrag = 0
                     }
                 }
             }
