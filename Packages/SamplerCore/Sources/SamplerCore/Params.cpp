@@ -136,7 +136,6 @@ struct Table {
         set(SC_G_METER, "Time Signature", "TIME SIG", 0, kMeterChoices - 1, 2, SC_UNIT_CHOICE, false, D);
         set(SC_G_CLICK, "Click", "CLICK", 0, 2, 0, SC_UNIT_CHOICE, false, D);
         set(SC_G_CLICK_LEVEL, "Click Level", "LEVEL", 0, 1, 0.3f, SC_UNIT_PERCENT);
-        set(SC_G_COUNT_IN, "Count In", "COUNT IN", 0, 1, 1, SC_UNIT_CHOICE, false, D);
         set(SC_G_REC_BARS, "Loop Bars", "BARS", 0, kRecBarsChoices - 1, 0, SC_UNIT_CHOICE, false, D);
         set(SC_G_LAUNCH, "Sync", "SYNC", 0, 2, 0, SC_UNIT_CHOICE, false, D);
 
@@ -274,8 +273,7 @@ const char *choiceLabel(int id, int index) {
     if (id == SC_G_REC_BARS) return pick(recBars, kRecBarsChoices);
     if (id == SC_P_SCRUB || id == SC_P_BOUNCE || id == SC_P_HEAD2 || id == SC_G_DELAY_REVERSE || id == SC_P_MUTE ||
         id == SC_P_SOLO || id == SC_G_REC_DUCK_ON || id == SC_G_REC_ECHO_CANCEL || id == SC_P_CRUSH_ON ||
-        id == SC_P_RING_ON || id == SC_P_PITCH_ON || id == SC_P_PHASER_ON || id == SC_P_CHORUS_ON || id == SC_P_FILTER_ON ||
-        id == SC_G_COUNT_IN)
+        id == SC_P_RING_ON || id == SC_P_PITCH_ON || id == SC_P_PHASER_ON || id == SC_P_CHORUS_ON || id == SC_P_FILTER_ON)
         return pick(offOn, 2);
     if (id >= SC_P_MOD1_SHAPE && id <= SC_P_MOD4_ON) {
         const int field = (id - SC_P_MOD1_SHAPE) % SC_MOD_FIELDS;

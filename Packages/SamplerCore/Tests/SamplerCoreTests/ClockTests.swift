@@ -92,12 +92,11 @@ private func startsAt(_ found: [Int], _ expected: [Int]) -> Bool {
         let h = Harness()
         h.dryOnly()
         h.set(SC_G_CLICK, 1)
-        h.set(SC_G_COUNT_IN, 0)
         h.run(seconds: 0.2)
         #expect(sc_clock_state(h.engine).running == 0)
         h.command(SC_CMD_RECORD)
-        let rec = h.run(seconds: 1.1) // beats at 0, 0.5 s and 1 s
-        #expect(startsAt(onsets(rec.l), [0, 24_000, 48_000]))
+        let rec = h.run(seconds: 3.1) // a bar of count-in, then recording from 2 s: a beat every 0.5 s
+        #expect(startsAt(onsets(rec.l), (0..<7).map { $0 * 24_000 }))
         h.command(SC_CMD_RECORD) // now looping silence, no click
         let after = h.run(seconds: 1.5)
         #expect(after.l[2400...].allSatisfy { abs($0) < 1e-3 })
@@ -107,9 +106,8 @@ private func startsAt(_ found: [Int], _ expected: [Int]) -> Bool {
     @Test func clickIsLeftOutOfResampling() {
         let h = Harness()
         h.set(SC_G_CLICK, 2)
-        h.set(SC_G_COUNT_IN, 0)
         h.set(SC_P_REC_SOURCE, 1) // record the master mix
-        h.recordSine(seconds: 1.2, amp: 0) // silent input; the click plays all along
+        h.recordSine(seconds: 4.2, amp: 0) // silent input; the click plays all along (recording from 2 s)
         h.run(seconds: 0.05)
         let frames = Int(sc_sample_frames(h.engine, 0))
         #expect(frames > 0)

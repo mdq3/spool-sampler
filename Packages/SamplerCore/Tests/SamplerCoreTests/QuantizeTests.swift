@@ -108,10 +108,11 @@ import Testing
     }
 
     @Test func withTheClockRunningItWaitsForTheDownbeat() {
-        let h = Harness()
-        h.set(SC_G_CLICK, 2)
-        h.set(SC_G_COUNT_IN, 0)
-        h.run(seconds: 0.75)
+        let h = Harness() // the click off (no count-in); a loop on track 1 keeps the clock going from 0
+        h.command(SC_CMD_RECORD, track: 1)
+        h.run(seconds: 0.7)
+        h.command(SC_CMD_RECORD, track: 1)
+        h.run(seconds: 0.05)
         h.set(SC_G_REC_BARS, oneBar)
         h.command(SC_CMD_RECORD)
         h.run(seconds: 1)

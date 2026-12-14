@@ -216,7 +216,7 @@ void Engine::trackCommand(int t, int cmd) {
     const int s = tracks_[t].status();
     if (cmd == SC_CMD_RECORD && arm == 0 &&
         (s == SC_TRACK_EMPTY || s == SC_TRACK_PLAYING || s == SC_TRACK_STOPPED)) {
-        const int bars = global(SC_G_COUNT_IN) > 0.5f && (int)global(SC_G_CLICK) > 0 ? 1 : 0; // a bar of count-in
+        const int bars = (int)global(SC_G_CLICK) > 0 ? 1 : 0; // with the click on, a bar of count-in
         // In whole bars, a new recording starts on a downbeat: after the count-in, or else on the next one (with the
         // clock stopped, it starts on this block, on its first frame).
         if (bars == 0 && s == SC_TRACK_EMPTY && (int)global(SC_G_REC_BARS) > 0) {

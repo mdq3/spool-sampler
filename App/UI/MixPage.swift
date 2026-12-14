@@ -32,8 +32,8 @@ struct MixPage: View {
     }
 }
 
-/// CLOCK tab: TEMPO, the click's LEVEL and TIME SIG; then CLICK (off, while recording, always), COUNT IN (a bar
-/// of click before a recording), BARS (loop lengths) and SYNC (PLAY / retrigger on the beat or bar).
+/// CLOCK tab: TEMPO, the click's LEVEL, TIME SIG and BARS (loop lengths); then CLICK (off, while recording, always;
+/// on, recording is counted in a bar) and SYNC (PLAY / retrigger on the beat or bar).
 private struct ClockPanel: View {
     var body: some View { KnobGrid(params: MixTab.clockParams) }
 }

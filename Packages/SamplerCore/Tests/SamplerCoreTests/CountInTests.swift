@@ -2,7 +2,7 @@ import Foundation
 import SamplerCore
 import Testing
 
-/// SC_G_COUNT_IN: RECORD on an empty track with the click on arms it, and it starts recording exactly on a downbeat.
+/// The count-in (a bar, whenever the click is on): RECORD on an empty track with the click on arms it, and it starts recording exactly on a downbeat.
 @Suite struct CountInTests {
     let bar = 96_000 // 4/4 at 120 BPM, 48 kHz
 
@@ -51,24 +51,18 @@ import Testing
         #expect(sc_clock_state(h.engine).running == 0)
     }
 
-    @Test func noCountInWithTheClickOffOrTheCountInOff() {
+    @Test func noCountInWithTheClickOff() {
         let off = Harness() // the click is off by default
         #expect(recorded(off, seconds: 0.5) == 24_000)
-        let none = Harness()
-        none.set(SC_G_CLICK, 1)
-        none.set(SC_G_COUNT_IN, 0)
-        #expect(recorded(none, seconds: 0.5) == 24_000)
     }
 
     @Test func anOverdubIsCountedInToo() {
-        let h = Harness()
-        h.set(SC_G_CLICK, 1)
-        h.set(SC_G_COUNT_IN, 0)
+        let h = Harness() // the click off: the take starts at once
         h.command(SC_CMD_RECORD)
         h.run(seconds: 1.3)
         h.command(SC_CMD_RECORD) // looping (the clock runs on: 62400 frames in, into beat 3)
         h.run(seconds: 0.1)
-        h.set(SC_G_COUNT_IN, 1)
+        h.set(SC_G_CLICK, 1)
         h.command(SC_CMD_RECORD)
         h.run(seconds: 0.25) // 1.65 s in
         var s = sc_track_state(h.engine, 0)
@@ -82,13 +76,11 @@ import Testing
 
     @Test func aStoppedLoopStartsWithItsOverdub() {
         let h = Harness()
-        h.set(SC_G_COUNT_IN, 0)
         h.command(SC_CMD_RECORD)
         h.run(seconds: 0.5)
         h.command(SC_CMD_STOP) // the clock stops with it
         h.run(seconds: 0.1)
         h.set(SC_G_CLICK, 1)
-        h.set(SC_G_COUNT_IN, 1)
         h.command(SC_CMD_RECORD)
         h.run(seconds: 1.5)
         #expect(sc_track_state(h.engine, 0).status == SC_TRACK_STOPPED) // still counting in
@@ -100,13 +92,11 @@ import Testing
     /// played, not squeezed by the tape spinning up (BRAKE) into a burst.
     @Test func anOverdubFromStoppedIsNotSqueezed() {
         let h = Harness()
-        h.set(SC_G_CLICK, 1)
-        h.set(SC_G_COUNT_IN, 0)
         h.command(SC_CMD_RECORD)
         h.run(seconds: 2) // a 2 s loop of silence
         h.command(SC_CMD_STOP)
         h.run(seconds: 1)
-        h.set(SC_G_COUNT_IN, 1)
+        h.set(SC_G_CLICK, 1)
         h.command(SC_CMD_RECORD)
         let tone: (Int) -> Float = { 0.1 * Float(sin(2 * .pi * 440 * Double($0) / 48_000)) }
         h.run(seconds: 3, input: tone) // a bar of count-in, then a second of overdub

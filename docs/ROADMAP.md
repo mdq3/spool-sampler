@@ -49,9 +49,9 @@ Design pillars
         downbeat accent and its own level, kept out of resampling and the duck; beat indicator in the transport
   - [x] Click kept out of mic takes on the speaker (`ClickCanceller`: per-accent echo templates learnt from the
         known clicks, overtones included; residue suppressed in the click's bands where nothing played masks it;
-        the click ducked with the loops). Without a count-in, the first click of each accent in a session is only cut
-        (about 24 dB, if the band is quiet), not cancelled: the count-in learns them before the take
-  - [x] Count-in (a bar, switched on/off, while the click is on): REC on an empty, playing or stopped track arms it,
+        the click ducked with the loops). The count-in learns each accent's click before the take (a click not yet
+        learnt is only cut, about 24 dB, if the band is quiet)
+  - [x] Count-in (a bar, always while the click is on): REC on an empty, playing or stopped track arms it,
         it counts down on the pad, REC button and waveform, and starts recording (exactly on the downbeat's frame)
         or overdubbing on the downbeat (with the clock running: after the rest of the bar, then whole bars)
   - [x] Quantized recording (BARS: Free / Auto / 1–16 bars): starts on a downbeat, fixed lengths stop by

@@ -164,13 +164,13 @@ typedef enum {
     SC_G_TEMPO,         /* BPM, in quarter notes (x/8 meters click eighths, twice as fast) */
     SC_G_METER,         /* time signature, a choice (sc_meter_beats / sc_meter_unit): 2/4 3/4 4/4 5/4 6/4 7/4 3/8 5/8
                            6/8 7/8 9/8 12/8. A beat (click) is the bottom number's note */
-    SC_G_CLICK,         /* metronome: 0 off, 1 while any track records or overdubs, 2 always (see SCClockState) */
+    SC_G_CLICK,         /* metronome: 0 off, 1 while any track records or overdubs, 2 always (see SCClockState).
+                           While it is on, recording is counted in: SC_CMD_RECORD that would start writing (on an
+                           empty, playing or stopped track) arms it (see SCTrackState.countIn), and it starts recording
+                           or overdubbing on a downbeat (a recording exactly on its frame): with the clock stopped,
+                           after a bar; with it running, after the rest of the current bar and then a whole one.
+                           RECORD again, PLAY, STOP or CLEAR disarm it. */
     SC_G_CLICK_LEVEL,
-    SC_G_COUNT_IN,      /* 0/1: a bar of click before recording or overdubbing. Only while SC_G_CLICK is on: then
-                           SC_CMD_RECORD that would start writing (on an empty, playing or stopped track) arms it (see
-                           SCTrackState.countIn), and it starts recording or overdubbing on a downbeat (a recording
-                           exactly on its frame): with the clock stopped, after a bar; with it running, after
-                           the rest of the current bar and then a whole one. RECORD again, PLAY, STOP or CLEAR disarm it. */
     SC_G_REC_BARS,      /* loop length of a new recording: 0 Free (as long as it is recorded), 1 Auto (whole bars:
                            stopping rounds it to the nearest, at least 1), 2.. that many bars (sc_rec_bars_count: it
                            stops by itself then; stopping earlier rounds as Auto). Any but Free starts it on a downbeat
@@ -243,14 +243,14 @@ typedef struct {
     int32_t numSlices;
     float modValues[SC_NUM_MODS]; /* -1..1 */
     float head2Playhead;  /* loop mode with HEAD 2 on: the second head, 0..1 of recorded length; -1 otherwise */
-    int32_t countIn;      /* armed (SC_G_COUNT_IN): beats left before it starts recording (counting down to 1); else 0 */
+    int32_t countIn;      /* armed (counted in, see SC_G_CLICK): beats left before it starts recording (counting down to 1); else 0 */
     int32_t finishing;    /* 1 while a recording told to stop records on to its bar line (SC_G_REC_BARS) */
     int32_t cued;         /* 1 while PLAY or RETRIGGER waits for its beat or bar (SC_G_LAUNCH) */
 } SCTrackState;
 
 /* The shared tempo clock (SC_G_TEMPO, SC_G_METER). It runs while any track plays, records or overdubs, or while
    SC_G_CLICK is 2 (always), starting from bar 0, beat 0, and stops when none of that holds. Every beat is a whole
-   number of frames. It also runs while a track is armed for a count-in (SC_G_COUNT_IN). The metronome click is added to the output after the master volume (it has its own level), ducked
+   number of frames. It also runs while a track is armed for a count-in. The metronome click is added to the output after the master volume (it has its own level), ducked
    along with the loops by the record duck (each click at the duck's level as it starts), and is left out of what tracks
    resample. */
 typedef struct {

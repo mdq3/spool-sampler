@@ -21,7 +21,7 @@ import Testing
 
     /// Overdubbing a stopped loop, with nothing played into the mic: what the dub adds to the loop (its echo and the
     /// click's, left after cancelling) against the loop (dB).
-    static func dubFromStopped(countIn: Float) -> Float {
+    static func dubFromStopped() -> Float {
         let room = EchoRoom()
         room.h.set(SC_G_CLICK, 1)
         let chord: (Int) -> Float = { i in
@@ -34,7 +34,6 @@ import Testing
         let frames = Int(sc_sample_frames(room.engine, 0))
         var before = [Float](repeating: 0, count: frames)
         sc_copy_sample(room.engine, 0, &before, nil, Int32(frames))
-        room.h.set(SC_G_COUNT_IN, countIn)
         room.h.set(SC_P_DUB_FEEDBACK, 1) // keep the loop as it was: only what the dub adds changes it
         _ = room.record(track: 0, seconds: 4)
         var after = [Float](repeating: 0, count: frames)
@@ -44,32 +43,19 @@ import Testing
     }
 
     @Test func dubbingAStoppedLoopAddsLittleToIt() {
-        let counted = Self.dubFromStopped(countIn: 1), straight = Self.dubFromStopped(countIn: 0)
-        print("dub from stopped: added \(counted) dB with a count-in, \(straight) dB without")
-        #expect(counted < -25)
+        let added = Self.dubFromStopped()
+        print("dub from stopped: added \(added) dB")
+        #expect(added < -25)
     }
 
     @Test func clickIsKeptOutOfATake() {
         let room = EchoRoom()
-        room.h.set(SC_G_CLICK, 1) // while recording (and its count-in, a bar by default)
+        room.h.set(SC_G_CLICK, 1) // while recording (and its count-in bar)
         let (take, echo) = room.record(track: 0, seconds: 6)
         let r = Self.perBeat(Self.residue(take, { _ in 0 }), echo)
         print("click reduction per beat:", r.map { Int($0) })
         // The count-in is how each accent's echo gets learnt: the take has every click cancelled.
         #expect(r.allSatisfy { $0 > 30 })
-    }
-
-    @Test func withoutACountInTheFirstClicksAreOnlyCut() {
-        let room = EchoRoom()
-        room.h.set(SC_G_CLICK, 1)
-        room.h.set(SC_G_COUNT_IN, 0)
-        let (take, echo) = room.record(track: 0, seconds: 6)
-        let r = Self.perBeat(Self.residue(take, { _ in 0 }), echo)
-        print("no count-in: click reduction per beat:", r.map { Int($0) })
-        // The first click of each accent is how its echo gets learnt (it is only cut, the band being quiet); from then on
-        // it's cancelled.
-        #expect(r.prefix(2).allSatisfy { $0 > 20 })
-        #expect(r.dropFirst(2).allSatisfy { $0 > 30 })
     }
 
     /// Something played into the mic: a held note in step with the beat (940 Hz repeats exactly every beat at 120 BPM,
@@ -115,8 +101,7 @@ import Testing
     @Test func aHeldNoteInStepWithTheBeatIsNotLearnt() {
         let room = EchoRoom()
         room.h.set(SC_G_CLICK, 1)
-        room.h.set(SC_G_COUNT_IN, 0)
-        // Playing from the first click: the 880 Hz click can't be learnt (it's left in, masked by the note), but
+        // Playing from the first click (of the count-in): the 880 Hz click can't be learnt (it's left in, masked by the note), but
         // nothing of the note gets into its template to be taken out of later beats, nor is the note cut.
         let voice = Self.heldNote()
         let (take, _) = room.record(track: 0, seconds: 6, nearEnd: voice)

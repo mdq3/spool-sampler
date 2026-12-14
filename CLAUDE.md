@@ -87,7 +87,7 @@ fractions of the recording; the window can wrap past the end). Its normalized ph
 LFOs are locked to the tape, so slowing the tape slows the rhythm. Jumps are crossfaded.
 
 **Clock and bars.** `Clock` (in `Engine`) is the shared tempo clock: beats are whole frames, so a bar is too. It
-runs while anything plays or records (or always with the click On). SC_G_COUNT_IN arms a track (`Engine::armLeft_`)
+runs while anything plays or records (or always with the click On). With the click on, RECORD arms a track for a bar of count-in (`Engine::armLeft_`)
 and it starts writing on a downbeat; SC_G_REC_BARS makes new loops whole bars, ending frame-exact
 (`Track::finishTake` / `recordUntil`), so they stay on the clock. SC_G_LAUNCH cues PLAY / RETRIGGER
 (`Engine::cued_`) to the next beat or bar (`Track::launch`). Live-input takes and overdubs are shifted back by the
