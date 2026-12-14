@@ -61,6 +61,9 @@ enum Page: String, CaseIterable, Identifiable {
 }
 
 extension Page {
+    /// Whether the page's tray stands tall (up to just under the track pads) rather than half the screen.
+    var tallTray: Bool { self == .master }
+
     /// SF Symbol for the page's tab (MODE and LFO draw their own icons instead).
     var systemImage: String {
         switch self {

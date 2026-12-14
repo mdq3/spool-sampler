@@ -3,8 +3,6 @@ import SwiftUI
 
 struct ContentView: View {
     @Environment(AppModel.self) private var model
-    /// Whether the tray is pulled up to its tall height (kept between openings).
-    @State private var trayExpanded = false
     /// Bottom of the track pads in the content area: the tall tray stops just under them.
     @State private var padsBottom: CGFloat = 0
     /// Height of the transport rows under the waveform: the tray slides over them.
@@ -15,13 +13,14 @@ struct ContentView: View {
             let full = geo.size.height
             let half = (full * 0.5).rounded()
             let tall = max(half, full - padsBottom - 12)
+            let trayTall = model.page.tallTray
             let trayHeight = model.trayOpen
-                ? PageTray.height(rest: trayExpanded ? tall : half, drag: model.trayDrag, tall: tall)
+                ? PageTray.height(rest: trayTall ? tall : half, drag: model.trayDrag)
                 : 0
             ZStack(alignment: .bottom) {
                 // The rising tray slides over the transport rows, which stay put; once its top
                 // reaches the waveform it squeezes the waveform, so that stays in view above the
-                // half tray. Pulled up tall, the tray covers all up to the pads.
+                // half tray. The tall tray (MIX) covers all up to the pads.
                 VStack(spacing: 12) {
                     HeaderBar()
                     TrackPads()
@@ -32,7 +31,7 @@ struct ContentView: View {
                         .frame(minHeight: 60, maxHeight: .infinity) // squeezed by the tray
                         // Covered by the tall tray, so hidden: its calipers' square corners would
                         // show past the tray's rounded top corners.
-                        .opacity(model.trayOpen && trayExpanded ? 0 : 1)
+                        .opacity(model.trayOpen && trayTall ? 0 : 1)
                         .modifier(TrayClearance(trayHeight: trayHeight, limit: half, covered: transportHeight + 24))
                     VStack(spacing: 12) {
                         TransportBar()
@@ -53,7 +52,7 @@ struct ContentView: View {
                 .onTapGesture { model.closeTray() }
 
                 if model.trayOpen {
-                    PageTray(half: half, tall: tall, expanded: $trayExpanded)
+                    PageTray(half: half, tall: tall)
                         // A new tray per opening, never a revival of one still sliding away
                         // (a revived tray pops in controls added since instead of sliding them up).
                         .id(model.trayOpenings)
@@ -100,49 +99,53 @@ private struct TrayClearance: ViewModifier, Animatable {
     }
 }
 
-/// The selected page's controls, in a tray that rises out of the tab bar over the recorder. It
-/// rests at half the screen or pulled up to just under the track pads; drag anywhere on it that
-/// isn't a control to move between the two. Folds when swiped down, when tapped off, or when its
-/// tab is pressed again.
+/// The tray's height, as an animatable frame: re-laid out on every frame of a height change.
+private struct TrayFrame: ViewModifier, Animatable {
+    var height: CGFloat
+
+    nonisolated var animatableData: CGFloat {
+        get { height }
+        set { height = newValue }
+    }
+
+    func body(content: Content) -> some View {
+        content.frame(height: height, alignment: .top)
+    }
+}
+
+/// The selected page's controls, in a tray that rises out of the tab bar over the recorder. Its
+/// height is fixed by the page: half the screen, or up to just under the track pads for MIX
+/// (`Page.tallTray`). Folds when swiped down (a drag anywhere on it that isn't a control), when
+/// tapped off, or when its tab is pressed again.
 struct PageTray: View {
     @Environment(AppModel.self) private var model
     let half: CGFloat
     let tall: CGFloat
-    @Binding var expanded: Bool
 
     /// The tray's height resting at `rest` and dragged by `drag` (positive = down): it follows
-    /// the finger, and past the tall height only gives a little.
-    static func height(rest: CGFloat, drag: CGFloat, tall: CGFloat) -> CGFloat {
+    /// the finger down, and pulled up only gives a little.
+    static func height(rest: CGFloat, drag: CGFloat) -> CGFloat {
         let pulled = rest - drag
-        return pulled > tall ? tall + (pulled - tall) * 0.2 : max(0, pulled)
+        return pulled > rest ? rest + (pulled - rest) * 0.2 : max(0, pulled)
     }
 
     var body: some View {
-        let rest = expanded ? tall : half
-        let height = Self.height(rest: rest, drag: model.trayDrag, tall: tall)
-        VStack(spacing: 12) {
-            if model.page == .source { ModeBar() }
-            if model.page == .mod { ModSlotBar() }
-            if model.page == .master { MixTabBar() }
-            if model.page == .fx {
-                // Its effect rail and settings each scroll on their own. A drag on the tray would
-                // win over their scrolling, so a column only moves the tray while it has nothing
-                // to scroll; the top strip always does.
-                FXChain(trayDrag: AnyGesture(resize(rest: rest)))
-            } else {
-                // Scrolls when a page is taller than the tray; knobs keep their drags.
-                ScrollView {
-                    PageControls()
-                        .padding(.bottom, 12)
-                }
-                .scrollBounceBehavior(.basedOnSize)
-                .scrollIndicators(.hidden)
-            }
+        let rest = model.page.tallTray ? tall : half
+        let height = Self.height(rest: rest, drag: model.trayDrag)
+        ZStack(alignment: .top) {
+            pageContents(rest: rest)
+                // Each page's contents are their own, swapped at once: a page leaving with the
+                // default fade would stay put where it last was while the tray moves under it.
+                .id(model.page)
+                .transition(.identity)
         }
         .padding(.horizontal, 14)
         .padding(.top, 40) // room for the grab handle
         .frame(maxWidth: .infinity)
-        .frame(height: height, alignment: .top)
+        // Laid out at the tray's height on every frame of its spring, so a page swapped in as it
+        // grows or shrinks (MIX ⇄ the half pages) rides its top edge instead of popping in at
+        // where it will end up.
+        .modifier(TrayFrame(height: height))
         .background(Theme.bar, in: UnevenRoundedRectangle(topLeadingRadius: 24, topTrailingRadius: 24))
         // Grab handle, drawn over the tray's contents: a tall strip so the tray is easy to catch
         // and drag by its top edge.
@@ -153,28 +156,49 @@ struct PageTray: View {
                 .padding(.top, 12)
                 .frame(maxWidth: .infinity, minHeight: 40, alignment: .top)
                 .contentShape(Rectangle())
-                .gesture(resize(rest: rest))
+                .gesture(swipe(rest: rest))
         }
         .contentShape(Rectangle())
-        // Controls keep their own gestures; a vertical drag anywhere else moves the tray. The FX
-        // page routes the drag itself (see above), so here it is left to the tray's contents.
-        .gesture(resize(rest: rest), including: model.page == .fx ? .subviews : .all)
+        // Controls keep their own gestures; a vertical drag anywhere else swipes the tray. The FX
+        // page routes the drag itself (see `pageContents`), so here it is left to the tray's contents.
+        .gesture(swipe(rest: rest), including: model.page == .fx ? .subviews : .all)
         .padding(.horizontal, -14) // edge to edge, past the screen's side padding
     }
 
-    private func resize(rest: CGFloat) -> some Gesture<DragGesture.Value> {
-        // Measured on screen: the tray's own frame moves with the finger as it resizes.
+    private func pageContents(rest: CGFloat) -> some View {
+        VStack(spacing: 12) {
+            if model.page == .source { ModeBar() }
+            if model.page == .mod { ModSlotBar() }
+            if model.page == .master { MixTabBar() }
+            if model.page == .fx {
+                // Its effect rail and settings each scroll on their own. A drag on the tray would
+                // win over their scrolling, so a column only moves the tray while it has nothing
+                // to scroll; the top strip always does.
+                FXChain(trayDrag: AnyGesture(swipe(rest: rest)))
+            } else {
+                // Scrolls when a page is taller than the tray; knobs keep their drags.
+                ScrollView {
+                    PageControls()
+                        .padding(.bottom, 12)
+                }
+                .scrollBounceBehavior(.basedOnSize)
+                .scrollIndicators(.hidden)
+            }
+        }
+    }
+
+    private func swipe(rest: CGFloat) -> some Gesture<DragGesture.Value> {
+        // Measured on screen: the tray's own frame moves with the finger as it's dragged.
         DragGesture(minimumDistance: 10, coordinateSpace: .global)
             .onChanged { model.trayDrag = $0.translation.height }
             .onEnded { g in
                 // Where the tray would come to rest with the swipe's momentum.
                 let landing = rest - g.predictedEndTranslation.height
-                if landing < half * 0.6 {
+                if landing < rest * 0.6 {
                     model.closeTray() // slides away from where the finger left it
                 } else {
                     withAnimation(.spring(response: 0.32, dampingFraction: 0.9)) {
-                        expanded = landing > (half + tall) / 2
-                        model.trayDrag = 0
+                        model.trayDrag = 0 // springs back to its height
                     }
                 }
             }

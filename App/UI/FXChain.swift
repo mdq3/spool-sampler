@@ -8,7 +8,7 @@ import SwiftUI
 /// without moving the other out of view. Fills the height it is given (the tray's).
 struct FXChain: View {
     @Environment(AppModel.self) private var model
-    /// The tray's resize drag: a column takes it only while its content fits, since it would
+    /// The tray's swipe-to-fold drag: a column takes it only while its content fits, since it would
     /// otherwise beat the column's scrolling.
     let trayDrag: AnyGesture<DragGesture.Value>
     @State private var railScrolls = false
