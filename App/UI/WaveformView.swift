@@ -35,8 +35,14 @@ struct WaveformView: View {
                 ctx.fill(Path(roundedRect: CGRect(origin: .zero, size: size), cornerRadius: 10), with: .color(Theme.panel))
 
                 guard !st.isEmpty else {
-                    ctx.draw(Text("EMPTY · press REC").font(Theme.mono(11)).foregroundStyle(Theme.dim),
-                             at: CGPoint(x: w / 2, y: h / 2))
+                    if st.isCountingIn {
+                        ctx.draw(Text("COUNT-IN · \(st.countIn)").font(Theme.mono(13, weight: .bold))
+                                    .foregroundStyle(Theme.record),
+                                 at: CGPoint(x: w / 2, y: h / 2))
+                    } else {
+                        ctx.draw(Text("EMPTY · press REC").font(Theme.mono(11)).foregroundStyle(Theme.dim),
+                                 at: CGPoint(x: w / 2, y: h / 2))
+                    }
                     return
                 }
 
@@ -107,7 +113,7 @@ struct WaveformView: View {
                     }
                 }
 
-                let label = recording ? String(format: "● REC %.1fs", st.lengthSeconds)
+                let label = recording ? model.recordingBars(st).map { "● REC \($0)" } ?? String(format: "● REC %.1fs", st.lengthSeconds)
                                       : String(format: "%.2fs · %@", st.lengthSeconds, st.statusLabel)
                 ctx.draw(Text(label).font(Theme.mono(10)).foregroundStyle(recording ? Theme.record : Theme.dim),
                          at: CGPoint(x: 10, y: 12), anchor: .leading)

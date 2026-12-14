@@ -1,5 +1,7 @@
 #pragma once
 
+#include "ClickCanceller.hpp"
+#include "Clock.hpp"
 #include "EchoCanceller.hpp"
 #include "DSP.hpp"
 #include "Effects.hpp"
@@ -70,9 +72,15 @@ public:
     const Track &track(int i) const { return tracks_[i]; }
     float masterPeak() const { return masterPeak_.load(std::memory_order_relaxed); }
     void setMuteOnMicOverdub(bool on) { muteOnMicDub_.store(on, std::memory_order_relaxed); }
+    void setIoLatency(int frames) { ioLatency_.store(std::max(0, frames), std::memory_order_relaxed); }
     bool outputMuted() const { return outputMuted_.load(std::memory_order_relaxed); }
     float echoReductionDb() const { return aec_.reductionDb(); }
     const EchoCanceller &echoCanceller() const { return aec_; }
+    const Clock &clock() const { return clock_; }
+    const ClickCanceller &clickCanceller() const { return clickCancel_; }
+    /// Beats left of an armed track's count-in (0: not armed).
+    int countIn(int track) const { return countInOut_[track].load(std::memory_order_relaxed); }
+    bool cued(int track) const { return cuedOut_[track].load(std::memory_order_relaxed); }
 
 private:
     struct Command {
@@ -111,7 +119,24 @@ private:
     std::atomic<float> masterPeak_{0};
     // Output duck while a track records or overdubs from the mic (see sc_set_mute_on_mic_overdub).
     std::atomic<bool> muteOnMicDub_{false}, outputMuted_{false};
+    std::atomic<int> ioLatency_{0};
+    int64_t barFrames() const; // a bar at the current tempo and meter
+    void stopRecording(int track, int cmd); // RECORD / PLAY / STOP on a recording track
     float dubMute_ = 1; // output gain, 0 = muted
+    // Tempo clock and metronome (see SCClockState).
+    Clock clock_;
+    float clickOut_[kBlock] = {}; // the click in the block just rendered
+    // Takes the click out of the mic on the speaker (see ClickCanceller: around the echo canceller).
+    ClickCanceller clickCancel_;
+    int64_t now_ = 0; // engine frames rendered: the time base for the click canceller
+    // Count-in: per armed track, the downbeats still to come before it starts recording (0: not armed).
+    int armLeft_[SC_NUM_TRACKS] = {};
+    // Launch quantize: per track, the PLAY or RETRIGGER waiting for its beat or bar (-1: none).
+    int cued_[SC_NUM_TRACKS] = {-1, -1, -1, -1};
+    std::atomic<bool> cuedOut_[SC_NUM_TRACKS] = {};
+    bool sounding_[SC_NUM_TRACKS] = {}; // each track's tape running and audible, last block (for playbackStarted)
+    std::atomic<int> countInOut_[SC_NUM_TRACKS] = {};
+    void trackCommand(int track, int cmd);
     // Cleans the mic of the speaker's playback (see sc_echo_reduction_db).
     EchoCanceller aec_;
 };

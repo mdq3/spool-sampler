@@ -157,6 +157,17 @@ private struct TrackPad: View {
     }
 
     @ViewBuilder private var statusDot: some View {
+        if state.isCountingIn {
+            Text("\(state.countIn)") // beats left of the count-in
+                .font(Theme.mono(11, weight: .bold))
+                .foregroundStyle(Theme.record)
+                .contentTransition(.numericText(countsDown: true))
+        } else {
+            statusIcon
+        }
+    }
+
+    @ViewBuilder private var statusIcon: some View {
         switch state.status {
         case SC_TRACK_RECORDING, SC_TRACK_OVERDUBBING:
             Circle().fill(Theme.record).frame(width: 8, height: 8)

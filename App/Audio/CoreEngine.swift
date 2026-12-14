@@ -76,6 +76,8 @@ final class CoreEngine {
 
     var masterPeak: Float { sc_master_peak(handle) }
 
+    var clockState: SCClockState { sc_clock_state(handle) }
+
     /// A copy of the track's tape (nil when empty).
     func copySample(track: Int) -> SampleClip? {
         let n = Int(sc_sample_frames(handle, Int32(track)))
@@ -95,6 +97,7 @@ final class CoreEngine {
 
     /// Mute the output while a track records or overdubs from the mic (when the mic can hear the speaker).
     func setMuteOnMicOverdub(_ on: Bool) { sc_set_mute_on_mic_overdub(handle, on ? 1 : 0) }
+    func setIoLatency(frames: Int) { sc_set_io_latency(handle, Int32(clamping: frames)) }
 
     /// True while that mute is in effect.
     var outputMuted: Bool { sc_output_muted(handle) != 0 }
@@ -106,6 +109,11 @@ final class CoreEngine {
     func echoStats() -> [Float] {
         var s = [Float](repeating: 0, count: 12)
         let n = Int(sc_echo_stats(handle, &s, Int32(s.count)))
+        return Array(s.prefix(n))
+    }
+    func clickCancelStats() -> [Float] {
+        var s = [Float](repeating: 0, count: 8)
+        let n = Int(sc_click_cancel_stats(handle, &s, Int32(s.count)))
         return Array(s.prefix(n))
     }
     func echoPathProfile() -> [Float] {

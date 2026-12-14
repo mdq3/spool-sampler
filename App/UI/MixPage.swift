@@ -1,8 +1,8 @@
 import SamplerCore
 import SwiftUI
 
-/// MIX page: a strip per track plus the output strip (MIXER), or the shared reverb and delay, each
-/// with its settings and a row of per-track send knobs (REVERB / DELAY).
+/// MIX page: a strip per track plus the output strip (MIXER), the shared reverb and delay, each
+/// with its settings and a row of per-track send knobs (REVERB / DELAY), or the tempo clock and metronome (CLOCK).
 struct MixPage: View {
     @Environment(AppModel.self) private var model
 
@@ -15,6 +15,8 @@ struct MixPage: View {
                 bus("REVERB", MixTab.reverbParams, send: SC_P_SEND_REVERB)
                 bus("DELAY", MixTab.delayParams, send: SC_P_SEND_DELAY)
             }
+        case .clock:
+            ClockPanel()
         }
     }
 
@@ -28,6 +30,12 @@ struct MixPage: View {
             SendRow(param: send)
         }
     }
+}
+
+/// CLOCK tab: TEMPO, the click's LEVEL and TIME SIG; then CLICK (off, while recording, always), COUNT IN (a bar
+/// of click before a recording), BARS (loop lengths) and SYNC (PLAY / retrigger on the beat or bar).
+private struct ClockPanel: View {
+    var body: some View { KnobGrid(params: MixTab.clockParams) }
 }
 
 /// One send knob per track (T1…T4, in the track's colour), lined up with the knob grid's columns.

@@ -257,6 +257,37 @@ final class AppModel {
         return spec(p).format(value(p))
     }
 
+    // MARK: - Clock
+
+    /// The tempo clock (bar, beat, whether it runs and clicks) as of the last tick.
+    private(set) var clock = SCClockState()
+    /// When the recent TAP presses were (seconds).
+
+    /// While a track records in whole bars (SC_G_REC_BARS not Free): "BAR 2/4" with a fixed length, else "BAR 2".
+    /// Nil in Free.
+    func recordingBars(_ st: SCTrackState) -> String? {
+        let setting = Int32(value(SC_G_REC_BARS).rounded())
+        guard setting > 0, st.status == SC_TRACK_RECORDING else { return nil }
+        let meter = Int32(value(SC_G_METER).rounded())
+        let beat = 60 / Double(max(1, value(SC_G_TEMPO))) * (sc_meter_unit(meter) == 8 ? 0.5 : 1)
+        let barSeconds = beat * Double(sc_meter_beats(meter))
+        let current = Int(Double(st.lengthSeconds) / barSeconds) + 1
+        let fixed = Int(sc_rec_bars_count(setting))
+        return fixed > 0 ? "BAR \(min(current, fixed))/\(fixed)" : "BAR \(current)"
+    }
+
+    /// The time signature as written: "4/4", "6/8".
+    var meterText: String {
+        let meter = Int32(value(SC_G_METER).rounded())
+        return "\(sc_meter_beats(meter))/\(sc_meter_unit(meter))"
+    }
+
+    /// Opens the MIX page's CLOCK tab (the tempo pad in the master transport).
+    func showClock() {
+        mixTab = .clock
+        if !(trayOpen && page == .master) { tapPage(.master) }
+    }
+
     // MARK: - Transport
 
     var selectedState: SCTrackState { states[selectedTrack] }
@@ -288,6 +319,7 @@ final class AppModel {
         selectedTrack = track
         // A recording would keep writing to the old tape: end it first (the paste then replaces it).
         if states[track].status == SC_TRACK_RECORDING { command(SC_CMD_STOP, track: track) }
+        if states[track].isCountingIn { command(SC_CMD_RECORD, track: track) } // and a count-in is called off
         replaceSample(track, with: clip, start: defaultStart, end: defaultEnd, resume: false, edit: "Paste")
     }
 
@@ -476,6 +508,11 @@ final class AppModel {
             if v != trackValues[t][pos] { trackValues[t][pos] = v }
         }
         masterPeak = core.masterPeak
+        let c = core.clockState
+        if c.running != clock.running || c.clicking != clock.clicking || c.bar != clock.bar || c.beat != clock.beat
+            || c.beatsPerBar != clock.beatsPerBar {
+            clock = c // the phase alone doesn't redraw anything
+        }
         for t in scopes.indices {
             let s = core.scope(track: t)
             if s != scopes[t] { scopes[t] = s }

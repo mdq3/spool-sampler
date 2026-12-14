@@ -28,6 +28,16 @@ float clampParam(int id, float value);
 float toNorm(int id, float value);
 float fromNorm(int id, float norm);
 const char *choiceLabel(int id, int index);
+// SC_G_REC_BARS: its choices, and the fixed length (bars) of each (0: Free, Auto).
+constexpr int kMeterChoices = 12;
+constexpr int kMeterBeats[kMeterChoices] = {2, 3, 4, 5, 6, 7, 3, 5, 6, 7, 9, 12};
+constexpr int kMeterUnits[kMeterChoices] = {4, 4, 4, 4, 4, 4, 8, 8, 8, 8, 8, 8};
+inline int meterIndex(float value) { int v = (int)value; return v < 0 ? 0 : v >= kMeterChoices ? kMeterChoices - 1 : v; }
+inline int meterBeats(float value) { return kMeterBeats[meterIndex(value)]; }
+inline bool meterEighths(float value) { return kMeterUnits[meterIndex(value)] == 8; }
+constexpr int kRecBarsChoices = 10;
+constexpr int kRecBarsCounts[kRecBarsChoices] = {0, 0, 1, 2, 3, 4, 6, 8, 12, 16};
+inline int recBarsCount(int value) { return value >= 0 && value < kRecBarsChoices ? kRecBarsCounts[value] : 0; }
 // Comb filter type: the comb's delay as a frequency (sample rate / delay), from |SC_P_FILTER|.
 constexpr float kCombLowHz = 30.0f, kCombHighHz = 4000.0f;
 float combDelayHz(float filter);

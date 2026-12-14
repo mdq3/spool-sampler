@@ -65,6 +65,15 @@ void Engine::prepare(bool resetParams) {
     delay_.prepare(sr);
     reverb_.prepare(sr);
     masterGain_.set(0);
+    clock_.prepare(sr);
+    clickCancel_.prepare(sr, clock_);
+    for (int t = 0; t < SC_NUM_TRACKS; ++t) {
+        armLeft_[t] = 0;
+        countInOut_[t].store(0, std::memory_order_relaxed);
+        cued_[t] = -1;
+        cuedOut_[t].store(false, std::memory_order_relaxed);
+    }
+    now_ = 0;
     std::memset(resL_, 0, sizeof(resL_));
     std::memset(resR_, 0, sizeof(resR_));
     std::memset(ownL_, 0, sizeof(ownL_));
@@ -107,6 +116,14 @@ float Engine::getParam(int track, int id) const {
 
 void Engine::render(float *outL, float *outR, int frames) {
     if (!outL || frames <= 0) return;
+    // The input's round trip, for tracks recording from it (see sc_set_io_latency); the echo canceller adds a block.
+    // Set before the commands, which may start a recording.
+    {
+        const bool cancelling = muteOnMicDub_.load(std::memory_order_relaxed) && global(SC_G_REC_ECHO_CANCEL) > 0.5f;
+        const int liveLatency = ioLatency_.load(std::memory_order_relaxed) + (cancelling ? EchoCanceller::kB : 0);
+        for (auto &tr : tracks_)
+            tr.setInputLatency(tr.params[SC_P_REC_SOURCE].load(std::memory_order_relaxed) < 0.5f ? liveLatency : 0);
+    }
     Command c;
     while (commands_.pop(c)) {
         if (c.track < 0 || c.track >= SC_NUM_TRACKS) continue;
@@ -114,7 +131,7 @@ void Engine::render(float *outL, float *outR, int frames) {
             tracks_[c.track].swapIn(stageL_, stageR_, stageLen_);
             pasteBusy_.store(false, std::memory_order_release);
         } else {
-            tracks_[c.track].handleCommand((SCCommand)c.cmd);
+            trackCommand(c.track, c.cmd);
         }
     }
 
@@ -123,20 +140,102 @@ void Engine::render(float *outL, float *outR, int frames) {
     while (done < frames) {
         const int n = std::min(kBlock, frames - done);
         input_.read(inL, inR, n);
-        // On the speaker, take the playback out of the mic (the canceller learns from what was sent out before).
+        // On the speaker, take the playback out of the mic (the cancellers learn from what was sent out before): first
+        // the click, whose every sample is known, then the loops (the echo canceller). The click canceller learns from
+        // what is left after both.
         const bool cancel = muteOnMicDub_.load(std::memory_order_relaxed) && global(SC_G_REC_ECHO_CANCEL) > 0.5f;
-        aec_.process(inL, inR, n, cancel);
+        clickCancel_.subtract(inL, inR, n, now_, cancel);
+        aec_.process(inL, inR, n, cancel, clickCancel_.echoing(now_, n));
+        clickCancel_.observe(inL, inR, n, now_);
         float *dstR = outR ? outR + done : scratchR;
         processBlock(inL, inR, outL + done, dstR, n);
         // While cancelling, play mono: the phone's two speakers sit in different places, so the difference between
         // left and right (stereo reverb, delay, panning) reaches the mic by two paths that one filter can't model.
         if (cancel)
             for (int i = 0; i < n; ++i) outL[done + i] = dstR[i] = 0.5f * (outL[done + i] + dstR[i]);
-        aec_.pushReference(outL + done, dstR, n);
+        // The echo canceller's reference leaves the click out: it is out of the mic already.
+        float refL[kBlock], refR[kBlock];
+        for (int i = 0; i < n; ++i) {
+            refL[i] = outL[done + i] - clickOut_[i];
+            refR[i] = dstR[i] - clickOut_[i];
+        }
+        aec_.pushReference(refL, refR, n);
+        now_ += n;
         if (!outR)
             for (int i = 0; i < n; ++i) outL[done + i] = 0.5f * (outL[done + i] + scratchR[i]);
         done += n;
     }
+}
+
+int64_t Engine::barFrames() const {
+    return Clock::beatFrames(sr_, global(SC_G_TEMPO), meterEighths(global(SC_G_METER))) *
+           meterBeats(global(SC_G_METER));
+}
+
+void Engine::stopRecording(int t, int cmd) {
+    Track &tr = tracks_[t];
+    if ((int)global(SC_G_REC_BARS) == 0) { // Free: as long as it was recorded
+        tr.handleCommand((SCCommand)cmd);
+        return;
+    }
+    // Whole bars, the nearest (at least one, and what the tape holds): trimmed back to that bar line, or recorded on
+    // to it. It began on a downbeat, so either way it loops in step with the clock.
+    const int64_t bar = barFrames();
+    const int64_t taken = (int64_t)tr.recorded();
+    const int64_t fits = std::max<int64_t>(1, (int64_t)tr.capacity() / bar);
+    const int64_t bars = std::clamp<int64_t>((taken + bar / 2) / bar, 1, fits);
+    const size_t length = (size_t)(bars * bar);
+    if ((int64_t)length <= taken) tr.finishTake(length, cmd == SC_CMD_STOP);
+    else tr.recordUntil(length, cmd == SC_CMD_STOP);
+}
+
+void Engine::trackCommand(int t, int cmd) {
+    int &arm = armLeft_[t];
+    // Launch quantize: PLAY on a stopped loop and RETRIGGER wait for the next beat or bar, while the clock runs (with
+    // it stopped there is nothing to be in step with: they go now, and the clock starts with them).
+    int &cue = cued_[t];
+    if (cue >= 0) { // anything said to a cued track calls the launch off (PLAY again: just that)
+        cue = -1;
+        cuedOut_[t].store(false, std::memory_order_relaxed);
+        if (cmd == SC_CMD_PLAY || cmd == SC_CMD_RETRIGGER) return;
+    }
+    if ((int)global(SC_G_LAUNCH) > 0 && clock_.running() && tracks_[t].status() != SC_TRACK_EMPTY &&
+        ((cmd == SC_CMD_PLAY && tracks_[t].status() == SC_TRACK_STOPPED) ||
+         (cmd == SC_CMD_RETRIGGER &&
+          (tracks_[t].status() == SC_TRACK_PLAYING || tracks_[t].status() == SC_TRACK_OVERDUBBING)))) {
+        cue = cmd;
+        cuedOut_[t].store(true, std::memory_order_relaxed);
+        return;
+    }
+    if (tracks_[t].status() == SC_TRACK_RECORDING &&
+        (cmd == SC_CMD_RECORD || cmd == SC_CMD_PLAY || cmd == SC_CMD_STOP)) {
+        stopRecording(t, cmd);
+        return;
+    }
+    // RECORD to start writing (a new recording, or an overdub of a playing or stopped loop) is counted in.
+    const int s = tracks_[t].status();
+    if (cmd == SC_CMD_RECORD && arm == 0 &&
+        (s == SC_TRACK_EMPTY || s == SC_TRACK_PLAYING || s == SC_TRACK_STOPPED)) {
+        const int bars = global(SC_G_COUNT_IN) > 0.5f && (int)global(SC_G_CLICK) > 0 ? 1 : 0; // a bar of count-in
+        // In whole bars, a new recording starts on a downbeat: after the count-in, or else on the next one (with the
+        // clock stopped, it starts on this block, on its first frame).
+        if (bars == 0 && s == SC_TRACK_EMPTY && (int)global(SC_G_REC_BARS) > 0) {
+            arm = 1;
+            return;
+        }
+        if (bars > 0) {
+            // The next downbeat starts the count-in (with the clock stopped, it starts on this block): whole bars of
+            // it then, after the rest of the current bar.
+            arm = bars + 1;
+            return;
+        }
+    }
+    if (arm > 0) { // anything else said to an armed track disarms it (RECORD again: cancel)
+        arm = 0;
+        countInOut_[t].store(0, std::memory_order_relaxed);
+        if (cmd == SC_CMD_RECORD) return;
+    }
+    tracks_[t].handleCommand((SCCommand)cmd);
 }
 
 void Engine::processBlock(const float *inL, const float *inR, float *outL, float *outR, int n) {
@@ -155,6 +254,77 @@ void Engine::processBlock(const float *inL, const float *inR, float *outL, float
         t.audible = t.params[SC_P_MUTE].load(std::memory_order_relaxed) < 0.5f &&
                     (!anySolo || t.params[SC_P_SOLO].load(std::memory_order_relaxed) > 0.5f);
 
+    // The clock runs while any track's tape moves or records (or always, with the click always on), so it starts with
+    // the first recording or play, on that block's first frame.
+    bool anyRunning = false, anyWriting = false, anyArmed = false;
+    for (int a : armLeft_) anyArmed |= a > 0;
+    for (int c : cued_) anyArmed |= c >= 0; // a cued launch keeps the clock going too (its beat is the clock's)
+    for (const auto &t : tracks_) {
+        const int s = t.status();
+        anyRunning |= s == SC_TRACK_PLAYING || s == SC_TRACK_RECORDING || s == SC_TRACK_OVERDUBBING;
+        anyWriting |= s == SC_TRACK_RECORDING || s == SC_TRACK_OVERDUBBING;
+    }
+    // Duck (fast) while any track records or overdubs from the mic, so the speaker is recorded along with it only at
+    // the duck level (and an overdub feeds the loop back into the mic that much quieter). Come back up more slowly:
+    // an overdub fades out over 10 ms. The click is ducked too, each click at the duck's level as it starts.
+    bool micDub = false;
+    // A track armed to record from the mic ducks already: its count-in is heard as the take will be.
+    if (muteOnMicDub_.load(std::memory_order_relaxed) && global(SC_G_REC_DUCK_ON) > 0.5f)
+        for (int k = 0; k < SC_NUM_TRACKS; ++k) {
+            const auto &t = tracks_[k];
+            const int s = t.status();
+            micDub |= (s == SC_TRACK_RECORDING || s == SC_TRACK_OVERDUBBING || armLeft_[k] > 0) &&
+                      t.params[SC_P_REC_SOURCE].load(std::memory_order_relaxed) < 0.5f;
+        }
+    outputMuted_.store(micDub, std::memory_order_relaxed);
+    const float muteTarget = micDub ? std::pow(10.0f, global(SC_G_REC_DUCK) / 20.0f) : 1.0f;
+
+    const int clickMode = (int)global(SC_G_CLICK);
+    float click[kBlock] = {};
+    const int beatsPerBar = meterBeats(global(SC_G_METER));
+    clock_.process(click, n, anyRunning || anyArmed || clickMode == 2,
+                   clickMode == 2 || (clickMode == 1 && (anyWriting || anyArmed)), global(SC_G_TEMPO), beatsPerBar,
+                   meterEighths(global(SC_G_METER)), global(SC_G_CLICK_LEVEL), muteTarget);
+    // Cued launches: on the beat or bar.
+    {
+        const int launch = (int)global(SC_G_LAUNCH);
+        const int boundary = launch == 2 ? clock_.downbeat() : clock_.beatStart();
+        const double beat = (double)Clock::beatFrames(sr_, global(SC_G_TEMPO), meterEighths(global(SC_G_METER)));
+        for (int k = 0; k < SC_NUM_TRACKS; ++k) {
+            if (cued_[k] < 0 || boundary < 0) continue;
+            tracks_[k].launch(cued_[k], boundary, launch == 2 ? beat * beatsPerBar : beat);
+            cued_[k] = -1;
+            cuedOut_[k].store(false, std::memory_order_relaxed);
+        }
+    }
+    // Armed tracks: count the downbeats; the last starts the recording on its frame.
+    const int downbeat = clock_.downbeat();
+    for (int k = 0; k < SC_NUM_TRACKS; ++k) {
+        int &arm = armLeft_[k];
+        if (arm == 0) continue;
+        if (downbeat >= 0 && --arm == 0) {
+            // A new recording starts on the downbeat's frame; an overdub on this block (under a millisecond early).
+            if (tracks_[k].status() == SC_TRACK_EMPTY) {
+                // A fixed length stops by itself, on the downbeat that many bars on.
+                const int fixed = recBarsCount((int)global(SC_G_REC_BARS));
+                const int64_t bar = barFrames();
+                const int64_t fits = std::max<int64_t>(1, (int64_t)tracks_[k].capacity() / bar);
+                tracks_[k].startRecording(downbeat, fixed > 0 ? (size_t)(std::min<int64_t>(fixed, fits) * bar) : 0);
+            }
+            else tracks_[k].handleCommand(SC_CMD_RECORD);
+            countInOut_[k].store(0, std::memory_order_relaxed);
+            continue;
+        }
+        const int beatsLeft = clock_.running() ? (arm - 1) * beatsPerBar + (beatsPerBar - clock_.beat())
+                                               : (arm - 1) * beatsPerBar;
+        countInOut_[k].store(beatsLeft, std::memory_order_relaxed);
+    }
+    for (int k = 0; k < clock_.onsetCount(); ++k) {
+        const auto &o = clock_.onset(k);
+        clickCancel_.addClick(now_ + o.offset, o.accent, o.amp);
+    }
+    std::memcpy(clickOut_, click, sizeof(float) * (size_t)n);
+
     for (int t = 0; t < SC_NUM_TRACKS; ++t) {
         // What this track resamples: the mix one block ago, without its own dry output.
         float rsL[kBlock], rsR[kBlock];
@@ -167,6 +337,10 @@ void Engine::processBlock(const float *inL, const float *inR, float *outL, float
         std::memcpy(beforeL, dryL, sizeof(float) * (size_t)n);
         std::memcpy(beforeR, dryR, sizeof(float) * (size_t)n);
         tracks_[t].process(inL, inR, rsL, rsR, bus, n);
+        const int st = tracks_[t].status();
+        const bool sounding = (st == SC_TRACK_PLAYING || st == SC_TRACK_OVERDUBBING) && tracks_[t].audible;
+        if (sounding && !sounding_[t]) clickCancel_.playbackStarted(now_);
+        sounding_[t] = sounding;
         for (int i = 0; i < n; ++i) {
             const uint32_t k = (resWrite_ + (uint32_t)i) & kResMask;
             ownL_[t][k] = dryL[i] - beforeL[i];
@@ -188,18 +362,6 @@ void Engine::processBlock(const float *inL, const float *inR, float *outL, float
     const float master = global(SC_G_MASTER);
     masterGain_.target(master * master, n);
 
-    // Duck (fast) while any track records or overdubs from the mic, so the speaker is recorded along with it only at
-    // the duck level (and an overdub feeds the loop back into the mic that much quieter). Come back up more slowly:
-    // an overdub fades out over 10 ms.
-    bool micDub = false;
-    if (muteOnMicDub_.load(std::memory_order_relaxed) && global(SC_G_REC_DUCK_ON) > 0.5f)
-        for (const auto &t : tracks_) {
-            const int s = t.statusOut.load(std::memory_order_relaxed);
-            micDub |= (s == SC_TRACK_RECORDING || s == SC_TRACK_OVERDUBBING) &&
-                      t.params[SC_P_REC_SOURCE].load(std::memory_order_relaxed) < 0.5f;
-        }
-    outputMuted_.store(micDub, std::memory_order_relaxed);
-    const float muteTarget = micDub ? std::pow(10.0f, global(SC_G_REC_DUCK) / 20.0f) : 1.0f;
     const float muteStep = 1.0f / ((micDub ? 0.005f : 0.03f) * (float)sr_);
 
     float blockPeak = 0;
@@ -213,8 +375,9 @@ void Engine::processBlock(const float *inL, const float *inR, float *outL, float
         const uint32_t k = (resWrite_ + (uint32_t)i) & kResMask;
         resL_[k] = l;
         resR_[k] = r;
-        l = softLimit(l * g);
-        r = softLimit(r * g);
+        // The click goes on after the resample tap, the master volume and the duck (it is ducked by the clock).
+        l = softLimit(l * g + click[i]);
+        r = softLimit(r * g + click[i]);
         outL[i] = l;
         outR[i] = r;
         blockPeak = std::max(blockPeak, std::max(std::fabs(l), std::fabs(r)));

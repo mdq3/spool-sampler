@@ -435,6 +435,53 @@ struct MasterTransport: View {
                 model.stopAll()
             }
             .disabled(states.allSatisfy(\.isEmpty))
+            TempoPad()
+        }
+    }
+}
+
+/// The tempo and time signature, with a light per beat that follows the clock while it runs (the metronome icon
+/// filled while the click sounds). Opens the CLOCK tab.
+struct TempoPad: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        let c = model.clock
+        let beats = Int(sc_meter_beats(Int32(model.value(SC_G_METER).rounded())))
+        Button { model.showClock() } label: {
+            VStack(spacing: 6) {
+                HStack(spacing: 5) {
+                    Image(systemName: c.clicking != 0 ? "metronome.fill" : "metronome")
+                        .font(.system(size: 12, weight: .semibold))
+                    Text("\(Int(model.value(SC_G_TEMPO).rounded())) · \(model.meterText)")
+                        .font(Theme.mono(10, weight: .semibold))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                }
+                BeatLights(count: beats, current: c.running != 0 ? Int(c.beat) : nil)
+            }
+            .foregroundStyle(Theme.global)
+            .frame(maxWidth: .infinity, minHeight: 52)
+            .background(Theme.panel, in: RoundedRectangle(cornerRadius: 10))
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Tempo \(Int(model.value(SC_G_TEMPO).rounded())) BPM, \(model.meterText)")
+        .accessibilityHint("Opens the clock settings")
+    }
+}
+
+/// A light per beat of the bar; the current beat's is lit, the downbeat's is wider.
+private struct BeatLights: View {
+    let count: Int
+    let current: Int?
+
+    var body: some View {
+        HStack(spacing: count > 8 ? 2 : 3) {
+            ForEach(0..<count, id: \.self) { b in
+                Capsule()
+                    .fill(b == current ? Theme.text : Theme.line)
+                    .frame(width: b == 0 ? 9 : 5, height: 5)
+            }
         }
     }
 }

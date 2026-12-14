@@ -132,6 +132,13 @@ struct Table {
         set(SC_G_REC_DUCK, "Duck Amount", "DUCK AMOUNT", -60, 0, -12, SC_UNIT_DB);
         set(SC_G_REC_ECHO_CANCEL, "Echo Cancel", "ECHO CANCEL", 0, 1, 1, SC_UNIT_CHOICE, false, D);
         set(SC_G_MASTER, "Master", "MASTER", 0, 1, 0.85f, SC_UNIT_PERCENT);
+        set(SC_G_TEMPO, "Tempo", "TEMPO", 40, 240, 120, SC_UNIT_BPM, false, D);
+        set(SC_G_METER, "Time Signature", "TIME SIG", 0, kMeterChoices - 1, 2, SC_UNIT_CHOICE, false, D);
+        set(SC_G_CLICK, "Click", "CLICK", 0, 2, 0, SC_UNIT_CHOICE, false, D);
+        set(SC_G_CLICK_LEVEL, "Click Level", "LEVEL", 0, 1, 0.3f, SC_UNIT_PERCENT);
+        set(SC_G_COUNT_IN, "Count In", "COUNT IN", 0, 1, 1, SC_UNIT_CHOICE, false, D);
+        set(SC_G_REC_BARS, "Loop Bars", "BARS", 0, kRecBarsChoices - 1, 0, SC_UNIT_CHOICE, false, D);
+        set(SC_G_LAUNCH, "Sync", "SYNC", 0, 2, 0, SC_UNIT_CHOICE, false, D);
 
         dests[0] = -1;
         for (int p = 0; p < SC_TRACK_PARAM_COUNT; ++p)
@@ -245,6 +252,10 @@ const char *choiceLabel(int id, int index) {
     static const char *filterTypes[] = {"DJ", "Comb"};
     static const char *scales[] = {"Off", "Chromatic", "Major", "Minor", "Dorian", "Mixolydian", "Major Pent",
                                    "Minor Pent"};
+    static const char *meters[] = {"2/4", "3/4", "4/4", "5/4", "6/4", "7/4", "3/8", "5/8", "6/8", "7/8", "9/8", "12/8"};
+    static const char *clicks[] = {"Off", "Rec", "On"};
+    static const char *launches[] = {"Off", "Beat", "Bar"};
+    static const char *recBars[] = {"Free", "Auto", "1", "2", "3", "4", "6", "8", "12", "16"};
     static const char *notes[] = {"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"};
 
     auto pick = [index](const char *const *arr, int count) -> const char * {
@@ -257,9 +268,14 @@ const char *choiceLabel(int id, int index) {
     if (id == SC_P_FILTER_TYPE) return pick(filterTypes, 2);
     if (id == SC_P_FILTER_KEY) return pick(scales, SC_SCALE_COUNT);
     if (id == SC_P_FILTER_ROOT) return pick(notes, 12);
+    if (id == SC_G_METER) return pick(meters, kMeterChoices);
+    if (id == SC_G_CLICK) return pick(clicks, 3);
+    if (id == SC_G_LAUNCH) return pick(launches, 3);
+    if (id == SC_G_REC_BARS) return pick(recBars, kRecBarsChoices);
     if (id == SC_P_SCRUB || id == SC_P_BOUNCE || id == SC_P_HEAD2 || id == SC_G_DELAY_REVERSE || id == SC_P_MUTE ||
         id == SC_P_SOLO || id == SC_G_REC_DUCK_ON || id == SC_G_REC_ECHO_CANCEL || id == SC_P_CRUSH_ON ||
-        id == SC_P_RING_ON || id == SC_P_PITCH_ON || id == SC_P_PHASER_ON || id == SC_P_CHORUS_ON || id == SC_P_FILTER_ON)
+        id == SC_P_RING_ON || id == SC_P_PITCH_ON || id == SC_P_PHASER_ON || id == SC_P_CHORUS_ON || id == SC_P_FILTER_ON ||
+        id == SC_G_COUNT_IN)
         return pick(offOn, 2);
     if (id >= SC_P_MOD1_SHAPE && id <= SC_P_MOD4_ON) {
         const int field = (id - SC_P_MOD1_SHAPE) % SC_MOD_FIELDS;

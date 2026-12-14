@@ -38,6 +38,7 @@ final class EchoRoom {
         tapsR = path(delay + 23, gain * 0.6) // the earpiece: further from the mic, quieter
         self.twoSpeakers = twoSpeakers
         self.distortion = distortion
+        h.set(SC_G_CLICK_LEVEL, 0.6) // the click tests were tuned at this level (louder than the default)
         sc_set_mute_on_mic_overdub(h.engine, 1) // on the speaker: the canceller runs
         h.set(SC_G_REC_DUCK_ON, 0) // keep the playback at full level, to test the canceller alone
     }
@@ -97,12 +98,21 @@ final class EchoRoom {
         h.command(SC_CMD_PLAY, track: track)
     }
 
-    /// Records `seconds` from the mic into `track` (playing `nearEnd(frames since the recording started)` into it);
-    /// returns the take and the echo that reached the mic meanwhile.
+    /// Records `seconds` from the mic into `track` (playing `nearEnd(frames since the recording started)` into it), after
+    /// the count-in if there is one; returns the take and the echo that reached the mic meanwhile.
     func record(track: Int32, seconds: Double, nearEnd: @escaping (Int) -> Float = { _ in 0 }) -> (take: [Float], echo: [Float]) {
         h.command(SC_CMD_RECORD, track: track)
-        let start = frame
-        let echo = run(seconds: seconds) { nearEnd($0 - start) }
+        // Wait out a count-in (if the click is on), a block at a time; the take starts within the last one.
+        var last = [Float]()
+        func writing() -> Bool {
+            let s = sc_track_state(engine, track).status
+            return s == SC_TRACK_RECORDING || s == SC_TRACK_OVERDUBBING
+        }
+        repeat { last = run(seconds: 32 / h.sampleRate, chunk: 32) } while !writing()
+        let into = sc_track_state(engine, track).status == SC_TRACK_RECORDING ? Int(sc_sample_frames(engine, track)) : 32
+        let start = frame - into
+        var echo = Array(last.suffix(into))
+        echo += run(seconds: seconds - Double(into) / h.sampleRate) { nearEnd($0 - start) }
         h.command(SC_CMD_RECORD, track: track)
         run(seconds: 0.01)
         let frames = Int(sc_sample_frames(engine, track))

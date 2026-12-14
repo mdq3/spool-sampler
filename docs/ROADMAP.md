@@ -44,8 +44,29 @@ Design pillars
       `sc_echo_reduction_db` they use)
 - [ ] Import audio from Files; export loops / master recording
 - [ ] Overdub undo (one level, snapshot on overdub start)
-- [ ] Loop-length quantization: lock later loops to multiples/divisions of the first loop
-      (a global "tape clock" so tracks stay in phase)
+- [ ] Tempo clock and loop-length quantization (one shared clock; BPM is quarter notes, x/8 meters click eighths)
+  - [x] Clock + metronome: tempo (typed or tapped), time signature, click (off / while recording / on) with
+        downbeat accent and its own level, kept out of resampling and the duck; beat indicator in the transport
+  - [x] Click kept out of mic takes on the speaker (`ClickCanceller`: per-accent echo templates learnt from the
+        known clicks, overtones included; residue suppressed in the click's bands where nothing played masks it;
+        the click ducked with the loops). Without a count-in, the first click of each accent in a session is only cut
+        (about 24 dB, if the band is quiet), not cancelled: the count-in learns them before the take
+  - [x] Count-in (a bar, switched on/off, while the click is on): REC on an empty, playing or stopped track arms it,
+        it counts down on the pad, REC button and waveform, and starts recording (exactly on the downbeat's frame)
+        or overdubbing on the downbeat (with the clock running: after the rest of the bar, then whole bars)
+  - [x] Quantized recording (BARS: Free / Auto / 1–16 bars): starts on a downbeat, fixed lengths stop by
+        themselves, Auto (and stopping a fixed length early) rounds to the nearest bar (records on to it, or trims
+        back and plays on in step); frame-exact, so whole-bar loops never drift from the clock or each other
+  - [x] Mic takes and overdubs shifted back by the round-trip latency (route's output + input latency + a buffer,
+        plus the echo canceller's 64 frames)
+  - [x] First loop sets the tempo (when no tempo is set: BPM from its length and the bars setting). Tried and
+        taken out (2026-12-14): a first loop with the click off in bars set TEMPO from its length; too complicated.
+  - [x] Launch quantize (SYNC: Off / Beat / Bar): while the clock runs, PLAY on a stopped loop and retrigger wait
+        for the next beat or bar and start on it at full speed (a paused loop resumes snapped back to its beat or
+        bar), so a loop brought back is in step; PLAY shows CUED meanwhile, PLAY again cancels
+  - [ ] Tape page START/END dials mirroring the waveform calipers, each free or snapped to a fraction of a bar
+        (1/16, 1/8, 1/4, 1/3, 1/2, 1 …): with START/END modulated, every pass plays a different in-time
+        section of the loop
 - [x] Waveform calipers: drag start/end, drag inside to move the window
 - [ ] Waveform gestures: pinch to zoom, tap to set grain position
 - [ ] Better varispeed overdub (interpolated write head) and loop-seam crossfade on record end
@@ -53,7 +74,7 @@ Design pillars
 - [ ] Haptics, accessibility labels, landscape/iPad layout
 - [x] Show mute/solo status in track button. Disable non-playing track buttons.
 - [x] Do not allow saving over other projects - save button only appears for loaded project.
-- [ ] Detect project changes. If no changes do not warn when new/changing project.
+- [x] Detect project changes. If no changes do not warn when new/changing project.
 
 ## Phase 3 — deeper modulation & performance
 
@@ -65,7 +86,7 @@ Design pillars
   - [x] Phaser (8-stage, feedback) and stereo chorus, after the ringmod, all modulatable
 - [ ] Scenes/snapshots of all params with morphing
 - [ ] Slice editing: transient detection, manual slice points
-- [ ] When starting new project, reset the view
+- [x] When starting new project, reset the view
 - [ ] More fx
   - [x] Reverse delay
   - [x] Pitch shifter (with doubler)

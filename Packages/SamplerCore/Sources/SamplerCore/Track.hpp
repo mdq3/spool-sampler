@@ -49,10 +49,38 @@ public:
     size_t capacity() const { return cap_; }
     float sampleRate() const { return sr_; }
 
+    /// Audio thread: the transport state (SCTrackStatus) as of the last command or block.
+    int status() const { return status_; }
+    /// Starts a new recording `offset` frames into the next process() (an empty track only). With `target` > 0 it
+    /// finishes by itself after that many frames, on the exact frame (see finishTake).
+    void startRecording(int offset, size_t target = 0);
+    /// Frames recorded so far (the take's length if it finished now).
+    size_t recorded() const { return recIdx_; }
+    /// Ends the recording as a loop of `length` (<= recorded()) frames, playing on as if it had started looping at
+    /// that length: the head is `recorded() - length` frames into it (so a loop trimmed to a bar line stays on the
+    /// clock). `stop`: stopped at the loop start instead.
+    void finishTake(size_t length, bool stop);
+    /// Keeps recording up to `length` frames (> recorded()), then finishes as finishTake(length, stop).
+    void recordUntil(size_t length, bool stop) {
+        recTarget_ = std::min(length, cap_);
+        recStopAfter_ = stop;
+        finishingOut.store(true, std::memory_order_relaxed);
+    }
+    /// Frames the input reaches the track after it was played along with the output (the round trip: output, air,
+    /// input; set each block by the engine for a live source, 0 otherwise). Recordings and overdubs are shifted back
+    /// by it, so what is played in time with the loops and the click lands in time with them.
+    /// Launch quantize (SC_G_LAUNCH): PLAY (a stopped track) or RETRIGGER, landing on a beat or bar `offset` frames
+    /// into the next process(), at full speed. `grid`: frames of that beat or bar; a paused loop resumes from where it
+    /// paused snapped back to it, so it stays in step.
+    void launch(int cmd, int offset, double grid);
+    void setInputLatency(int frames) { inLatency_ = std::clamp(frames, 0, kMaxLatency); }
+    static constexpr int kMaxLatency = 8192;
+
     // ---- shared with UI thread ----
     std::atomic<float> params[SC_TRACK_PARAM_COUNT];
     std::atomic<float> effectiveOut[SC_TRACK_PARAM_COUNT];
     std::atomic<int> statusOut{SC_TRACK_EMPTY};
+    std::atomic<bool> finishingOut{false}; // told to stop, recording on to the bar line (recordUntil)
     std::atomic<int> modeOut{SC_MODE_LOOP};
     std::atomic<size_t> lengthOut{0};
     std::atomic<float> playheadOut{0}, chopPlayheadOut{-1}, grainCenterOut{0}, loopStartOut{0}, loopLengthOut{1}, peakOut{0};
@@ -129,6 +157,13 @@ private:
     std::atomic<const float *> pubL_{nullptr}, pubR_{nullptr}; // bufL_/bufR_ data, for other threads
 
     int status_ = SC_TRACK_EMPTY;
+    int recSkip_ = 0; // frames of the next block before the recording starts
+    // A recording is shifted back by recLat_ (inLatency_ when it started): input frame k is tape frame k - recLat_;
+    // the first recLat_ frames (played before the take's start, as heard) are kept apart, and become the loop's end.
+    int inLatency_ = 0, recLat_ = 0;
+    std::vector<float> preL_, preR_; // kMaxLatency each
+    size_t recTarget_ = 0;     // finish by itself at this many frames (0: when told)
+    bool recStopAfter_ = false; // ...and stop then
     bool playing_ = false;
     bool rewindPending_ = false; // STOP: rewind once the tape has braked to a halt
     size_t len_ = 0, recIdx_ = 0;

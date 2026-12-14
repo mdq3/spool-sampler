@@ -85,6 +85,8 @@ void Track::prepare(float sampleRate, size_t capacityFrames, uint32_t seed, bool
     cap_ = capacityFrames;
     bufL_.assign(cap_, 0.0f);
     bufR_.assign(cap_, 0.0f);
+    preL_.assign(kMaxLatency, 0.0f);
+    preR_.assign(kMaxLatency, 0.0f);
     pubL_.store(bufL_.data(), std::memory_order_release);
     pubR_.store(bufR_.data(), std::memory_order_release);
     rng_ = Rng(seed);
@@ -141,6 +143,9 @@ void Track::clear() {
     playing_ = false;
     rewindPending_ = false;
     len_ = recIdx_ = 0;
+    recLat_ = 0;
+    recTarget_ = 0;
+    finishingOut.store(false, std::memory_order_relaxed);
     pos_ = prevRel_ = tapePhase_ = 0;
     loopCount_ = 0;
     resyncClock_ = true;
@@ -188,6 +193,15 @@ void Track::resetLfos() {
 }
 
 void Track::finishRecording() {
+    // The take was shifted back by recLat_: its first frames, kept apart, are its end.
+    const size_t lat = std::min((size_t)recLat_, recIdx_);
+    if (lat > 0) {
+        std::copy(preL_.begin(), preL_.begin() + (long)lat, bufL_.begin() + (long)(recIdx_ - lat));
+        std::copy(preR_.begin(), preR_.begin() + (long)lat, bufR_.begin() + (long)(recIdx_ - lat));
+    }
+    recLat_ = 0;
+    recTarget_ = 0;
+    finishingOut.store(false, std::memory_order_relaxed);
     len_ = recIdx_;
     if (len_ < (size_t)(0.05f * sr_)) { // too short to be a loop
         clear();
@@ -262,15 +276,73 @@ void Track::rewind() {
     lastTrigger_ = INT64_MIN;
 }
 
+void Track::launch(int cmd, int offset, double grid) {
+    if (len_ == 0) return;
+    double rel = 0; // where in the window the head is on the boundary
+    if (cmd == SC_CMD_PLAY) {
+        if (status_ != SC_TRACK_STOPPED) return;
+        if (rewindPending_) rewind(); // STOP (still braking): from the start; it rewound already once braked
+        else if (grid > 0) rel = std::floor(wrapd(pos_ - winStart_, (double)len_) / grid) * grid; // paused
+        status_ = SC_TRACK_PLAYING;
+        playing_ = true;
+    } else if (cmd == SC_CMD_RETRIGGER) {
+        if (status_ != SC_TRACK_PLAYING && status_ != SC_TRACK_OVERDUBBING) return;
+        rewind();
+    } else {
+        return;
+    }
+    transport_ = 1; // at full speed at once: spinning up would put it behind
+    // On the boundary, `offset` frames into the block: so the block starts that far before.
+    const double spd = (double)base_[SC_P_SPEED];
+    const double win = std::max(1.0, winLen_);
+    rel = wrapd(rel - (double)offset * spd, win);
+    pos_ = wrapd(winStart_ + rel, (double)len_);
+    prevRel_ = rel;
+    tapePhase_ = phaseOf(rel);
+    resyncClock_ = true;
+    lastTrigger_ = INT64_MIN;
+    statusOut.store(status_);
+}
+
+void Track::finishTake(size_t length, bool stop) {
+    if (status_ != SC_TRACK_RECORDING) return;
+    const size_t taken = recIdx_;
+    length = std::clamp(length, (size_t)1, taken);
+    // Shifted back by recLat_, frame k of the take sits at k - recLat_ (its first frames kept apart): trimmed, the
+    // frames kept apart still end the loop.
+    if (length < taken && recLat_ > 0 && (size_t)recLat_ > length) recLat_ = (int)length;
+    recIdx_ = length;
+    finishRecording();
+    if (status_ != SC_TRACK_PLAYING) return; // too short: cleared
+    if (stop) {
+        status_ = SC_TRACK_STOPPED;
+        playing_ = false;
+        transport_ = 0;
+    } else if (taken > length) {
+        const double rel = (double)((taken - length) % length);
+        pos_ = prevRel_ = rel;
+        tapePhase_ = phaseOf(rel);
+    }
+    statusOut.store(status_);
+}
+
+void Track::startRecording(int offset, size_t target) {
+    if (status_ != SC_TRACK_EMPTY) return;
+    status_ = SC_TRACK_RECORDING;
+    recIdx_ = len_ = 0;
+    recLat_ = inLatency_;
+    recTarget_ = std::min(target, cap_);
+    recStopAfter_ = false;
+    recSkip_ = offset;
+    lengthOut.store(0);
+    statusOut.store(status_);
+}
+
 void Track::handleCommand(SCCommand cmd) {
     switch (cmd) {
     case SC_CMD_RECORD:
         switch (status_) {
-        case SC_TRACK_EMPTY:
-            status_ = SC_TRACK_RECORDING;
-            recIdx_ = len_ = 0;
-            lengthOut.store(0);
-            break;
+        case SC_TRACK_EMPTY: startRecording(0); break;
         case SC_TRACK_RECORDING: finishRecording(); break;
         case SC_TRACK_PLAYING: status_ = SC_TRACK_OVERDUBBING; break;
         case SC_TRACK_OVERDUBBING: status_ = SC_TRACK_PLAYING; break;
@@ -278,6 +350,9 @@ void Track::handleCommand(SCCommand cmd) {
             if (rewindPending_) rewind();
             status_ = SC_TRACK_OVERDUBBING;
             playing_ = true;
+            // At full speed at once: a tape spinning up (BRAKE) would keep only a sample of the input per position
+            // it passes, squeezing the start of the overdub into a burst played back many times faster.
+            transport_ = 1.0f;
             break;
         }
         break;
@@ -676,8 +751,11 @@ void Track::applyHiss(float &l, float &r) {
 
 void Track::writeOverdub(float inL, float inR, float feedback) {
     const int64_t L = (int64_t)len_;
-    int64_t idx = (int64_t)pos_;
-    if (idx >= L) idx = L - 1;
+    // Where the head was when what is coming in now was played (the input's round trip behind it).
+    double at = pos_;
+    if (inLatency_ > 0) at -= (double)inLatency_ * (double)lastSpd_ * (double)dir_;
+    int64_t idx = (int64_t)std::floor(at);
+    idx = ((idx % L) + L) % L;
     const float f = 1.0f - dubGain_ * (1.0f - feedback);
     const float il = inL * dubGain_, ir = inR * dubGain_;
     auto write = [&](int64_t k) {
@@ -1075,12 +1153,31 @@ void Track::process(const float *inL, const float *inR, const float *rsL, const 
     float sigL[kBlock] = {}, sigR[kBlock] = {};
 
     if (status_ == SC_TRACK_RECORDING) {
-        for (int i = 0; i < n && recIdx_ < cap_; ++i, ++recIdx_) {
-            bufL_[recIdx_] = srcL[i];
-            bufR_[recIdx_] = srcR[i];
+        const int from = std::min(recSkip_, n);
+        recSkip_ = 0;
+        const size_t lat = (size_t)recLat_;
+        const size_t end = recTarget_ > 0 ? recTarget_ : cap_;
+        int i = from;
+        for (; i < n && recIdx_ < end; ++i, ++recIdx_) {
+            if (recIdx_ < lat) {
+                preL_[recIdx_] = srcL[i];
+                preR_[recIdx_] = srcR[i];
+            } else {
+                bufL_[recIdx_ - lat] = srcL[i];
+                bufR_[recIdx_ - lat] = srcR[i];
+            }
         }
         lengthOut.store(recIdx_, std::memory_order_relaxed);
-        if (recIdx_ >= cap_) finishRecording();
+        if (recIdx_ >= end) {
+            // On its exact frame: the loop starts there, so it is n - i frames in when the next block starts.
+            const bool stop = recTarget_ > 0 && recStopAfter_;
+            finishTake(recIdx_, stop);
+            if (!stop && status_ == SC_TRACK_PLAYING && len_ > 0) {
+                const double rel = (double)((size_t)(n - i) % len_);
+                pos_ = prevRel_ = rel;
+                tapePhase_ = phaseOf(rel);
+            }
+        }
     } else if (len_ > 0) {
         // Transport (tape start/stop with brake time).
         const float target = playing_ ? 1.0f : 0.0f;

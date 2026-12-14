@@ -71,12 +71,27 @@ of the mic with its echo estimate, and starts over only when cancelling keeps ma
 ducked by `SC_G_REC_DUCK` while a track records from the mic (switch `SC_G_REC_DUCK_ON`). Tune it against
 `EchoCancelTests` (a simulated speaker, room and player); `sc_echo_stats` and the DEBUG log in `AudioEngine` show how it
 behaves on a device.
+The metronome click (`Clock`, ducked with the loops) is handled apart by `ClickCanceller`, on the same switch: one echo
+template per click accent, learnt from the clicks (the engine knows each one's waveform and start frame; the ping is
+made spectrally narrow, and its band and its overtones' are learnt). It subtracts the click's echo before
+`EchoCanceller`, whose reference leaves the click out, learns from what is left after it, and tells it not to learn
+while a click it can't yet cancel well is coming back. Then it suppresses the residue: narrow cuts at the click's pitch
+and overtones while its echo comes back, only as deep as the expected residue makes up what is in the band (a note
+played there masks it and is left alone). Tune it against `ClickCancelTests`; `sc_click_cancel_stats` is in the DEBUG
+log too.
 
 **Tape head model.** Each track has one tape head (`pos_`) moving at
 `speed × transport (brake)` inside a circular loop window (`START`, `LENGTH`, both
 fractions of the recording; the window can wrap past the end). Its normalized phase in the window
 (`tapePhase_`) + a loop counter is the time base for everything rhythmic: chop slice triggers and synced
 LFOs are locked to the tape, so slowing the tape slows the rhythm. Jumps are crossfaded.
+
+**Clock and bars.** `Clock` (in `Engine`) is the shared tempo clock: beats are whole frames, so a bar is too. It
+runs while anything plays or records (or always with the click On). SC_G_COUNT_IN arms a track (`Engine::armLeft_`)
+and it starts writing on a downbeat; SC_G_REC_BARS makes new loops whole bars, ending frame-exact
+(`Track::finishTake` / `recordUntil`), so they stay on the clock. SC_G_LAUNCH cues PLAY / RETRIGGER
+(`Engine::cued_`) to the next beat or bar (`Track::launch`). Live-input takes and overdubs are shifted back by the
+round trip (`sc_set_io_latency`, set by `AudioEngine` from the route, plus the echo canceller's block).
 
 **Modulation.** 4 LFOs per track (`SC_P_MODn_*`). Destination is an index into the list of
 modulatable params (`sc_mod_dest_param`). Modulation is applied in *normalized* space at control

@@ -149,8 +149,13 @@ final class AudioEngine {
     /// overdub would write its loop back on top every pass (squealing feedback). Mute the output while recording or
     /// overdubbing from the mic then. Headphones etc. stay audible.
     private func updateSpeakerMute() {
-        let outputs = AVAudioSession.sharedInstance().currentRoute.outputs
-        core.setMuteOnMicOverdub(outputs.contains { $0.portType == .builtInSpeaker })
+        let session = AVAudioSession.sharedInstance()
+        core.setMuteOnMicOverdub(session.currentRoute.outputs.contains { $0.portType == .builtInSpeaker })
+        // The round trip from a rendered frame to the mic's frame of the same moment: what the route reports for
+        // output and input, plus a buffer (the output is rendered a buffer ahead of the hardware). Takes and overdubs
+        // are shifted back by it, so playing in time with the loops lands in time. It changes with the route.
+        let seconds = session.outputLatency + session.inputLatency + session.ioBufferDuration
+        core.setIoLatency(frames: Int(seconds * session.sampleRate))
     }
 
     private func setStatus(_ s: Status) {
@@ -232,6 +237,11 @@ final class AudioEngine {
         if s.count == 12 {
             Self.log(String(format: "AEC stats: coherence mean %.2f min %.2f | playing %.0f%% | warming %.0f%% | mic %.0f dB, out %.0f dB | last reset: mic %.0f dB, error %.0f dB, floor %.0f dB, playback %.0f dB, coherence %.2f, %.1f s ago",
                             s[0], s[1], s[2] * 100, s[3] * 100, s[4], s[5], s[6], s[7], s[10], s[11], s[8], Double(s[9]) * 64 / core.sampleRate))
+        }
+        let c = core.clickCancelStats()
+        if c.count == 7 {
+            Self.log(String(format: "Click cancel: learnt %.0f/%.0f/%.0f (down/group/beat) | resets %.0f | last click: band %.0f dB over before, residue %.0f dB vs echo | skipped %.0f",
+                            c[0], c[1], c[2], c[3], c[4], c[5], c[6]))
         }
     }
     #endif

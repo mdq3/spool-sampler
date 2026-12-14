@@ -166,6 +166,9 @@ SCTrackState sc_track_state(const SCEngine *e, int32_t track) {
     s.currentSlice = t.sliceOut.load(r);
     s.numSlices = t.numSlicesOut.load(r);
     s.head2Playhead = t.head2PlayheadOut.load(r);
+    s.countIn = e->engine.countIn(track);
+    s.finishing = t.finishingOut.load(r) ? 1 : 0;
+    s.cued = e->engine.cued(track) ? 1 : 0;
     for (int m = 0; m < SC_NUM_MODS; ++m) s.modValues[m] = t.modOut[m].load(r);
     return s;
 }
@@ -215,6 +218,33 @@ int32_t sc_grain_positions(const SCEngine *e, int32_t track, float *out, int32_t
 }
 
 float sc_master_peak(const SCEngine *e) { return e ? e->engine.masterPeak() : 0; }
+
+int32_t sc_click_cancel_stats(const SCEngine *e, float *out, int32_t maxCount) {
+    if (!e || !out || maxCount <= 0) return 0;
+    return e->engine.clickCanceller().stats(out, maxCount);
+}
+
+SCClockState sc_clock_state(const SCEngine *e) {
+    SCClockState s{};
+    if (!e) return s;
+    const auto &c = e->engine.clock();
+    const auto r = std::memory_order_relaxed;
+    s.running = c.runningOut.load(r) ? 1 : 0;
+    s.clicking = c.clickingOut.load(r) ? 1 : 0;
+    s.bar = c.barOut.load(r);
+    s.beat = c.beatOut.load(r);
+    s.beatsPerBar = c.beatsPerBarOut.load(r);
+    s.beatPhase = c.phaseOut.load(r);
+    return s;
+}
+
+int32_t sc_rec_bars_count(int32_t value) { return sc::recBarsCount(value); }
+int32_t sc_meter_beats(int32_t value) { return sc::meterBeats((float)value); }
+int32_t sc_meter_unit(int32_t value) { return sc::meterEighths((float)value) ? 8 : 4; }
+
+void sc_set_io_latency(SCEngine *e, int32_t frames) {
+    if (e) e->engine.setIoLatency(frames);
+}
 
 void sc_set_mute_on_mic_overdub(SCEngine *e, int32_t enabled) {
     if (e) e->engine.setMuteOnMicOverdub(enabled != 0);

@@ -161,8 +161,32 @@ typedef enum {
     SC_G_REC_DUCK,      /* dB the output drops to then */
     SC_G_REC_ECHO_CANCEL, /* 0/1: subtract the speaker's playback from the mic (while on the speaker, see below) */
     SC_G_MASTER,
+    SC_G_TEMPO,         /* BPM, in quarter notes (x/8 meters click eighths, twice as fast) */
+    SC_G_METER,         /* time signature, a choice (sc_meter_beats / sc_meter_unit): 2/4 3/4 4/4 5/4 6/4 7/4 3/8 5/8
+                           6/8 7/8 9/8 12/8. A beat (click) is the bottom number's note */
+    SC_G_CLICK,         /* metronome: 0 off, 1 while any track records or overdubs, 2 always (see SCClockState) */
+    SC_G_CLICK_LEVEL,
+    SC_G_COUNT_IN,      /* 0/1: a bar of click before recording or overdubbing. Only while SC_G_CLICK is on: then
+                           SC_CMD_RECORD that would start writing (on an empty, playing or stopped track) arms it (see
+                           SCTrackState.countIn), and it starts recording or overdubbing on a downbeat (a recording
+                           exactly on its frame): with the clock stopped, after a bar; with it running, after
+                           the rest of the current bar and then a whole one. RECORD again, PLAY, STOP or CLEAR disarm it. */
+    SC_G_REC_BARS,      /* loop length of a new recording: 0 Free (as long as it is recorded), 1 Auto (whole bars:
+                           stopping rounds it to the nearest, at least 1), 2.. that many bars (sc_rec_bars_count: it
+                           stops by itself then; stopping earlier rounds as Auto). Any but Free starts it on a downbeat
+                           (after the count-in, else the next one) and ends it on one, frame-exact. */
+    SC_G_LAUNCH,        /* launch quantize: 0 off, 1 beat, 2 bar. While the clock runs, PLAY on a stopped track and
+                           RETRIGGER wait for the next beat or bar (see SCTrackState.cued) and start on its frame, at full
+                           speed: from the loop start, or a paused loop from where it paused snapped back to the beat or
+                           bar it was in. PLAY again while cued cancels it; STOP, RECORD or CLEAR too. */
     SC_PARAM_COUNT
 } SCParamID;
+
+/* SC_G_REC_BARS's fixed lengths in bars, by value (0 for Free and Auto). */
+int32_t sc_rec_bars_count(int32_t value);
+/* SC_G_METER value -> beats per bar (the top number) and the beat's note (4 or 8, the bottom number). */
+int32_t sc_meter_beats(int32_t value);
+int32_t sc_meter_unit(int32_t value);
 
 typedef enum {
     SC_MOD_SHAPE = 0,
@@ -189,7 +213,8 @@ typedef enum {
     SC_UNIT_PAN,
     SC_UNIT_HZ,
     SC_UNIT_BITS,       /* bit depth; the max value means off */
-    SC_UNIT_DB          /* decibels */
+    SC_UNIT_DB,         /* decibels */
+    SC_UNIT_BPM         /* beats per minute */
 } SCUnit;
 
 typedef struct {
@@ -218,7 +243,24 @@ typedef struct {
     int32_t numSlices;
     float modValues[SC_NUM_MODS]; /* -1..1 */
     float head2Playhead;  /* loop mode with HEAD 2 on: the second head, 0..1 of recorded length; -1 otherwise */
+    int32_t countIn;      /* armed (SC_G_COUNT_IN): beats left before it starts recording (counting down to 1); else 0 */
+    int32_t finishing;    /* 1 while a recording told to stop records on to its bar line (SC_G_REC_BARS) */
+    int32_t cued;         /* 1 while PLAY or RETRIGGER waits for its beat or bar (SC_G_LAUNCH) */
 } SCTrackState;
+
+/* The shared tempo clock (SC_G_TEMPO, SC_G_METER). It runs while any track plays, records or overdubs, or while
+   SC_G_CLICK is 2 (always), starting from bar 0, beat 0, and stops when none of that holds. Every beat is a whole
+   number of frames. It also runs while a track is armed for a count-in (SC_G_COUNT_IN). The metronome click is added to the output after the master volume (it has its own level), ducked
+   along with the loops by the record duck (each click at the duck's level as it starts), and is left out of what tracks
+   resample. */
+typedef struct {
+    int32_t running;
+    int32_t clicking;     /* 1 while the click sounds (SC_G_CLICK) */
+    int32_t bar;          /* bars since the clock started, from 0 */
+    int32_t beat;         /* beat in the bar, from 0 */
+    int32_t beatsPerBar;
+    float beatPhase;      /* 0..1 through the beat */
+} SCClockState;
 
 /* lifecycle */
 SCEngine *sc_create(double sampleRate, double maxSecondsPerTrack);
@@ -260,6 +302,11 @@ int32_t sc_paste_pending(const SCEngine *engine);
  * other tracks bleed into a new recording at full level, and an overdub writes the loop back on top every pass
  * (acoustic feedback that squeals). Resampling still hears the full mix. Off by default. Any non-audio thread. */
 void sc_set_mute_on_mic_overdub(SCEngine *engine, int32_t enabled);
+/* The audio round trip, in frames: from a frame leaving sc_render to the same moment's sound arriving through
+ * sc_process_input (output and input latency, and buffering). Mic recordings and overdubs are shifted back by it (plus
+ * the echo canceller's own delay while it runs), so what is played in time with the output lands in time with it.
+ * 0 by default. Any non-audio thread. */
+void sc_set_io_latency(SCEngine *engine, int32_t frames);
 int32_t sc_output_muted(const SCEngine *engine); /* 1 while that duck is in effect */
 /* The same setting also runs the echo canceller (while SC_G_REC_ECHO_CANCEL is on), all the time, not only while
  * recording, so it has learnt the speaker-to-mic path by the time a recording starts. It subtracts its estimate of
@@ -279,6 +326,10 @@ int32_t sc_echo_filter_updates(const SCEngine *engine);
  * estimate, share of the time something was judged played into the mic, share warming up, mean mic and output levels
  * (dB), then for the latest reset: mic level, error level (dB), coherence, blocks of 64 frames since. Any thread. */
 int32_t sc_echo_stats(const SCEngine *engine, float *out, int32_t maxCount);
+/* The metronome click canceller (runs with the echo canceller): [clicks learnt per accent (3), resets, last click's
+   band level over its echo window vs before it (dB), last residue vs the echo expected (dB), clicks not learnt from].
+   Returns the count written. */
+int32_t sc_click_cancel_stats(const SCEngine *engine, float *out, int32_t maxCount);
 
 /* metadata */
 SCParamInfo sc_param_info(SCParamID param);
@@ -322,6 +373,7 @@ void sc_effective_params(const SCEngine *engine, int32_t track, float *out, int3
 int32_t sc_waveform(const SCEngine *engine, int32_t track, float *out, int32_t bins);
 int32_t sc_grain_positions(const SCEngine *engine, int32_t track, float *out, int32_t maxCount);
 float sc_master_peak(const SCEngine *engine);
+SCClockState sc_clock_state(const SCEngine *engine);
 /* Live output scope: the last `count` (<= SC_SCOPE_SAMPLES) samples of the track's post-level
  * output, mono (L+R)/2, oldest first. Returns the number of samples written (count, clamped). */
 int32_t sc_scope(const SCEngine *engine, int32_t track, float *out, int32_t count);

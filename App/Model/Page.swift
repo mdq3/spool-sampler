@@ -77,7 +77,7 @@ extension Page {
     /// are two dials wide, SLICE PLAYBACK a full row. Off/On switches take one, like a dial.
     static func columnSpan(_ id: SCParamID) -> Int {
         if id == SC_P_ORDER { return 4 }
-        if id == SC_P_REC_SOURCE || id == SC_P_PITCH_DIRECTION || id == SC_P_FILTER_TYPE || isModField(id, SC_MOD_SYNC) {
+        if id == SC_P_REC_SOURCE || id == SC_G_CLICK || id == SC_G_LAUNCH || id == SC_P_PITCH_DIRECTION || id == SC_P_FILTER_TYPE || isModField(id, SC_MOD_SYNC) {
             return 2
         }
         return 1
@@ -88,12 +88,22 @@ extension Page {
 }
 
 /// The MIX page's tabs: the track mixer, then the shared (all-track) reverb and delay, each with
-/// every track's send to it.
+/// every track's send to it, then the tempo clock and metronome.
 enum MixTab: String, CaseIterable, Identifiable {
-    case mixer, buses
+    case mixer, buses, clock
 
     var id: String { rawValue }
-    var title: String { self == .mixer ? "MIXER" : "REVERB / DELAY" }
+    var title: String {
+        switch self {
+        case .mixer: "MIXER"
+        case .buses: "REVERB / DELAY"
+        case .clock: "CLOCK"
+        }
+    }
+
+    /// CLOCK tab: tempo, click level, time signature and loop bars first, then the click, count-in and sync.
+    static let clockParams: [SCParamID] = [SC_G_TEMPO, SC_G_CLICK_LEVEL, SC_G_METER, SC_G_REC_BARS,
+                                           SC_G_CLICK, SC_G_COUNT_IN, SC_G_LAUNCH]
 
     static let reverbParams: [SCParamID] = [SC_G_REVERB_DECAY, SC_G_REVERB_DAMP, SC_G_SHIMMER, SC_G_REVERB_LEVEL]
     static let delayParams: [SCParamID] = [SC_G_DELAY_TIME, SC_G_DELAY_FEEDBACK, SC_G_DELAY_TONE, SC_G_DELAY_LEVEL,

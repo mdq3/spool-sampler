@@ -148,7 +148,7 @@ void EchoCanceller::resetSpectra(Channel &c) {
     for (float *a : {c.sdd, c.syy, c.sdyRe, c.sdyIm}) std::fill(a, a + kK, 0.0f);
 }
 
-void EchoCanceller::process(float *l, float *r, int n, bool active) {
+void EchoCanceller::process(float *l, float *r, int n, bool active, bool hold) {
     if (active && !active_) reset();
     active_ = active;
     if (!active || !l) {
@@ -161,9 +161,11 @@ void EchoCanceller::process(float *l, float *r, int n, bool active) {
         if (r) r[i] = ch_[1].out[micPos_];
         ch_[0].in[micPos_] = inL;
         ch_[1].in[micPos_] = inR;
+        holdBlock_ |= hold;
         if (++micPos_ == kB) {
             runBlock();
             micPos_ = 0;
+            holdBlock_ = false;
         }
     }
 }
@@ -392,11 +394,12 @@ void EchoCanceller::processChannel(Channel &c) {
     }
     const float coherence = den > 1e-15f ? num / den : 0.0f;
     if (&c == &ch_[0]) lastCoherence_ = coherence;
-    if (c.warmUp == 0 && refEnergy_ > kRefFloor && coherence < kPlayingCoherence) c.playingHold = kPlayingHoldBlocks;
+    if (!holdBlock_ && c.warmUp == 0 && refEnergy_ > kRefFloor && coherence < kPlayingCoherence)
+        c.playingHold = kPlayingHoldBlocks;
     const bool playing = c.playingHold > 0;
     if (playing) --c.playingHold;
 
-    if (refEnergy_ > kRefFloor && !playing) {
+    if (refEnergy_ > kRefFloor && !playing && !holdBlock_) {
         float eRe[kK], eIm[kK], mu[kK];
         const float *yRe = bRe, *yIm = bIm;
         spectrumOfTail(eb, eRe, eIm);
@@ -442,7 +445,7 @@ void EchoCanceller::processChannel(Channel &c) {
     // into the mic) is put back to the foreground one.
     c.fgErr = 0.8f * c.fgErr + 0.2f * sff;
     c.bgErr = 0.8f * c.bgErr + 0.2f * sbb;
-    c.bgBetter = !playing && c.bgErr < 0.7f * c.fgErr ? c.bgBetter + 1 : 0;
+    if (!holdBlock_) c.bgBetter = !playing && c.bgErr < 0.7f * c.fgErr ? c.bgBetter + 1 : 0;
     if (c.bgBetter > (c.warmUp > 0 ? 0 : kBetterForBlocks) && sbb < sff) {
         c.bgBetter = 0;
         std::copy(c.bgRe.begin(), c.bgRe.end(), c.fgRe.begin());

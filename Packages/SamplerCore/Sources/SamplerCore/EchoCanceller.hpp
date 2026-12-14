@@ -47,8 +47,10 @@ public:
     explicit EchoCanceller(int partitions = kDefaultPartitions);
 
     /// Audio thread, before rendering: cleans `n` (<= kB) mic frames in place (r nullable). When `active` turns on
-    /// the filters start from scratch; while inactive the mic passes through untouched (and undelayed).
-    void process(float *l, float *r, int n, bool active);
+    /// the filters start from scratch; while inactive the mic passes through untouched (and undelayed). `hold`: these
+    /// frames may hold sound that is neither in the reference nor played into the mic (what is left of the metronome
+    /// click, see ClickCanceller): don't learn from them, nor take them for playing.
+    void process(float *l, float *r, int n, bool active, bool hold = false);
     /// Audio thread, after rendering: the `n` frames just sent to the speaker (r nullable).
     void pushReference(const float *l, const float *r, int n);
 
@@ -108,6 +110,7 @@ private:
     float refEnergy_ = 0;          // of the newest reference block
     int micPos_ = 0, refPos_ = 0;
     bool active_ = false;
+    bool holdBlock_ = false;       // the block being gathered had held frames (see process)
     float dIn_ = 0, dOut_ = 0;     // smoothed mic energy in / out, for reductionDb
     std::atomic<float> reductionDb_{0};
     std::atomic<int> resets_{0}, fgUpdates_{0};

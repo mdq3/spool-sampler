@@ -11,26 +11,28 @@ struct TransportBar: View {
         let accent = Theme.ui
         HStack(spacing: 8) {
             PadButton(title: recordTitle(st), systemImage: "circle.fill",
-                      tint: Theme.record, lit: st.isWriting, height: 64) {
+                      tint: Theme.record, lit: (st.isWriting || st.isCountingIn) && !st.isFinishing, height: 64) {
                 model.command(SC_CMD_RECORD)
             }
-            PadButton(title: st.isRunning ? "PAUSE" : "PLAY",
-                      systemImage: st.isRunning ? "pause.fill" : "play.fill",
-                      tint: accent, lit: st.isRunning, litFill: Theme.transportLit, height: 64) {
+            .disabled(st.isFinishing) // finishing the bar: greyed until it stops on the bar line
+            PadButton(title: st.isCued ? "CUED" : st.isRunning ? "PAUSE" : "PLAY",
+                      systemImage: st.isRunning && !st.isCued ? "pause.fill" : "play.fill",
+                      tint: accent, lit: st.isRunning || st.isCued, litFill: Theme.transportLit, height: 64) {
                 model.command(SC_CMD_PLAY)
             }
-            .disabled(st.isEmpty)
+            .disabled(st.isEmpty || st.isFinishing)
             PadButton(title: "STOP", systemImage: "stop.fill", tint: accent, lit: false, height: 64) {
                 model.command(SC_CMD_STOP)
             }
-            .disabled(st.isEmpty)
+            .disabled(st.isEmpty || st.isFinishing)
             ClearButton(trackNumber: model.selectedTrack + 1) { model.clearTrack() }
                 .disabled(st.isEmpty)
         }
     }
 
     private func recordTitle(_ st: SCTrackState) -> String {
-        switch st.status {
+        if st.isCountingIn { return "IN \(st.countIn)" } // REC again cancels it
+        return switch st.status {
         case SC_TRACK_EMPTY, SC_TRACK_RECORDING: "REC"
         default: "DUB"
         }
