@@ -350,6 +350,40 @@ import Testing
         #expect(m.value(SC_P_ORDER, track: 0) == 2)
     }
 
+    @Test func unsavedChangesFollowEditsSavesLoadsAndNew() async throws {
+        let store = tempStore()
+        let m = AppModel(projectStore: store)
+        #expect(!m.hasUnsavedChanges) // fresh, untouched
+        m.set(SC_P_LEVEL, 0.3, track: 1)
+        #expect(m.hasUnsavedChanges)
+        m.set(SC_P_LEVEL, m.spec(SC_P_LEVEL).defaultValue, track: 1)
+        #expect(!m.hasUnsavedChanges) // back where it started
+        m.recordSine(track: 0)
+        #expect(m.hasUnsavedChanges)
+
+        try await m.saveProject(name: "A", asNew: true)
+        #expect(!m.hasUnsavedChanges)
+        m.render(seconds: 0.2) // playing the tape is no change
+        #expect(!m.hasUnsavedChanges)
+        m.set(SC_G_MASTER, 0.2)
+        #expect(m.hasUnsavedChanges)
+
+        m.newProject()
+        m.settle() // the core clears the tapes at its next render
+        #expect(!m.hasUnsavedChanges)
+        m.recordSine(track: 2)
+        #expect(m.hasUnsavedChanges)
+
+        try await m.loadProject(m.projects[0])
+        m.settle() // track 2's tape is cleared; track 0's may still be on its way to the core
+        #expect(!m.hasUnsavedChanges)
+        settleLoad(m)
+        #expect(!m.hasUnsavedChanges)
+        m.command(SC_CMD_CLEAR, track: 0)
+        m.settle()
+        #expect(m.hasUnsavedChanges)
+    }
+
     @Test func resamplingKeepsDuration() {
         let clip = SampleClip(left: (0..<44_100).map { Float($0) }, right: [Float](repeating: 1, count: 44_100))
         let out = clip.resampled(from: 44_100, to: 48_000)

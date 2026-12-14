@@ -51,7 +51,9 @@ struct ProjectsSheet: View {
             ScrollView {
                 VStack(spacing: 12) {
                     HStack(spacing: 12) {
-                        topButton("New Project", "doc") { confirmingNew = true }
+                        topButton("New Project", "doc") {
+                            if model.hasUnsavedChanges { confirmingNew = true } else { startNew() }
+                        }
                         topButton("Save As New…", "plus") {
                             newName = model.currentProject.map { "\($0.name) copy" } ?? ""
                             naming = true
@@ -81,7 +83,7 @@ struct ProjectsSheet: View {
                     ForEach(model.projects) { p in
                         ProjectCard(project: p, isCurrent: p.id == model.currentProject?.id,
                                     save: { run(dismissAfter: true) { try await model.saveProject() } },
-                                    load: { loadTarget = p },
+                                    load: { if model.hasUnsavedChanges { loadTarget = p } else { load(p) } },
                                     delete: { deleteTarget = p })
                     }
                 }
@@ -95,13 +97,10 @@ struct ProjectsSheet: View {
             .navigationBarTitleDisplayMode(.inline)
         }
         .alert("Start a New Project?", isPresented: $confirmingNew) {
-            Button("New Project", role: .destructive) {
-                model.newProject()
-                dismiss()
-            }
+            Button("New Project", role: .destructive) { startNew() }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("All four tracks will be cleared and every setting reset. Unsaved changes will be lost.")
+            Text("Unsaved changes will be lost.")
         }
         .alert("Save Project", isPresented: $naming) {
             TextField("Name", text: $newName)
@@ -114,12 +113,10 @@ struct ProjectsSheet: View {
             Text("Saves all four tracks' samples and every setting.")
         }
         .alert("Load “\(loadTarget?.name ?? "")”?", isPresented: present($loadTarget), presenting: loadTarget) { p in
-            Button("Load") {
-                run(dismissAfter: true) { try await model.loadProject(p) }
-            }
+            Button("Load") { load(p) }
             Button("Cancel", role: .cancel) {}
         } message: { _ in
-            Text("The current tracks and settings will be replaced. Unsaved changes will be lost.")
+            Text("Unsaved changes will be lost.")
         }
         .alert("Delete “\(deleteTarget?.name ?? "")”?", isPresented: present($deleteTarget), presenting: deleteTarget) { p in
             Button("Delete", role: .destructive) {
@@ -134,6 +131,15 @@ struct ProjectsSheet: View {
         } message: {
             Text(errorText ?? "")
         }
+    }
+
+    private func startNew() {
+        model.newProject()
+        dismiss()
+    }
+
+    private func load(_ p: ProjectInfo) {
+        run(dismissAfter: true) { try await model.loadProject(p) }
     }
 
     private func topButton(_ title: String, _ icon: String, action: @escaping () -> Void) -> some View {

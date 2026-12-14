@@ -95,6 +95,9 @@ final class AppModel {
     var currentProject: ProjectInfo? {
         didSet { if oldValue?.id != currentProject?.id { projectStore.setLastOpened(currentProject?.id) } }
     }
+    /// The project as last saved or loaded, or the empty project at launch and after New Project (see
+    /// `hasUnsavedChanges`).
+    @ObservationIgnored var savedState: SavedState?
     /// True while a project is being written or read.
     var projectBusy = false
     /// Samples of a loading project still waiting for the core's paste slot (see `pumpPastes`).
@@ -115,6 +118,7 @@ final class AppModel {
         states = (0..<CoreEngine.trackCount).map { core.state(track: $0) }
         effective = (0..<CoreEngine.trackCount).map { core.effectiveParams(track: $0) }
         projects = projectStore.list()
+        markSaved(samples: [])
     }
 
     func start() async {

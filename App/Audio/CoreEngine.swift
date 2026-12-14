@@ -7,7 +7,7 @@ struct RealtimeHandle: @unchecked Sendable {
 }
 
 /// A track's tape on the clipboard.
-struct SampleClip: Sendable {
+struct SampleClip: Sendable, Equatable {
     let left: [Float]
     let right: [Float]
 }

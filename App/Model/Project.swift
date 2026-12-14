@@ -266,6 +266,7 @@ extension AppModel {
         defer { projectBusy = false }
         try await Task.detached { try store.save(data, samples: samples, sampleRate: rate, id: id) }.value
         currentProject = ProjectInfo(id: id, name: title, modified: data.modified)
+        savedState = SavedState(data, samples: samples)
         refreshProjects()
     }
 
@@ -275,8 +276,10 @@ extension AppModel {
         projectBusy = true
         defer { projectBusy = false }
         let (data, samples) = try await Task.detached { try store.load(info.id) }.value
-        apply(data, samples: samples.map { $0.map { $0.clip.resampled(from: $0.sampleRate, to: core.sampleRate) } })
+        let clips = samples.map { $0.map { $0.clip.resampled(from: $0.sampleRate, to: core.sampleRate) } }
+        apply(data, samples: clips)
         currentProject = ProjectInfo(id: info.id, name: data.name, modified: data.modified)
+        markSaved(samples: clips)
     }
 
     /// Starts an empty, untitled project: every track cleared, every setting at its default, and the view back
@@ -285,12 +288,32 @@ extension AppModel {
         apply(ProjectData(name: "Untitled", modified: Date(), tracks: [], globals: [:]), samples: [])
         currentProject = nil
         resetView()
+        markSaved(samples: [])
     }
 
     func deleteProject(_ info: ProjectInfo) throws {
         try projectStore.delete(info.id)
         if currentProject?.id == info.id { currentProject = nil }
         refreshProjects()
+    }
+
+    // MARK: Unsaved changes
+
+    /// True when the tracks or settings differ from the project as last saved or loaded (or from a new, empty
+    /// project). Copies every tape to compare it, so call it on a tap, not every frame.
+    var hasUnsavedChanges: Bool {
+        guard let savedState else { return true }
+        let samples = (0..<CoreEngine.trackCount).map { t in
+            pendingPastes.last(where: { $0.0 == t })?.1 ?? core.copySample(track: t)
+        }
+        return SavedState(snapshot(name: ""), samples: samples) != savedState
+    }
+
+    /// Takes the current settings, with `samples` as the tapes (a load's tapes may still be on their way to the
+    /// core), as the saved state.
+    func markSaved(samples: [SampleClip?]) {
+        let tapes = (0..<CoreEngine.trackCount).map { t in t < samples.count ? samples[t] : nil }
+        savedState = SavedState(snapshot(name: ""), samples: tapes)
     }
 
     // MARK: Snapshot
@@ -397,6 +420,20 @@ extension AppModel {
         guard !pendingPastes.isEmpty, !core.pastePending else { return }
         let (t, clip) = pendingPastes.removeFirst()
         if core.pasteSample(clip, track: t) { pastedTracks.insert(t) }
+    }
+}
+
+/// What unsaved changes are measured against: every setting and every tape, without the name or date.
+struct SavedState: Equatable {
+    let tracks: [ProjectData.Track]
+    let globals: [String: Float]
+    let samples: [SampleClip?]
+
+    init(_ data: ProjectData, samples: [SampleClip?]) {
+        // Whether a tape is there is in `samples` (and a load's tapes may not have reached the core yet).
+        tracks = data.tracks.map { var t = $0; t.hasSample = false; return t }
+        globals = data.globals
+        self.samples = samples.map { $0.flatMap { $0.left.isEmpty ? nil : $0 } }
     }
 }
 
