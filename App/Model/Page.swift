@@ -47,11 +47,11 @@ enum Page: String, CaseIterable, Identifiable {
                                SC_P_HEAD2, SC_P_HEAD2_OFFSET, SC_P_HEAD2_LEVEL])]
             }
         case .fx:
-            // Drawn by FXChain (a reorderable rail, one effect at a time); listed here per effect
-            // so the LFO destination list can group them.
-            SCInsert.all.map { ParamSection($0.title, $0.params + [$0.mixParam]) }
+            // Drawn by FXChain (a reorderable rail, one effect at a time, its ON switch by its title); listed
+            // here per effect so the LFO destination list can group them.
+            SCInsert.all.map { ParamSection($0.title, [$0.onParam] + $0.params + [$0.mixParam]) }
         case .mod:
-            [ParamSection([SC_MOD_SHAPE, SC_MOD_DEST, SC_MOD_RATE, SC_MOD_DEPTH, SC_MOD_SYNC]
+            [ParamSection([SC_MOD_SHAPE, SC_MOD_DEST, SC_MOD_RATE, SC_MOD_DEPTH, SC_MOD_SYNC, SC_MOD_ON]
                 .map { sc_mod_param(Int32(modSlot), $0) })]
         case .master:
             // Drawn by MixPage; the shared delay and reverb settings aren't modulatable.
@@ -148,7 +148,25 @@ extension SCInsert: @retroactive Identifiable {
         return rows
     }
 
-    /// Dry → wet; 0 is off.
+    /// Bypasses the effect without touching its settings.
+    var onParam: SCParamID {
+        switch self {
+        case SC_FX_CRUSH: SC_P_CRUSH_ON
+        case SC_FX_RING: SC_P_RING_ON
+        case SC_FX_PITCH: SC_P_PITCH_ON
+        case SC_FX_PHASER: SC_P_PHASER_ON
+        case SC_FX_CHORUS: SC_P_CHORUS_ON
+        default: SC_P_FILTER_ON
+        }
+    }
+
+    /// The effect a param belongs to (its ON switch, a setting, MIX, or the comb's ROOT).
+    static func containing(_ p: SCParamID) -> SCInsert? {
+        if p == SC_P_FILTER_ROOT { return SC_FX_FILTER }
+        return all.first { $0.onParam == p || $0.mixParam == p || $0.params.contains(p) }
+    }
+
+    /// Dry → wet.
     var mixParam: SCParamID {
         switch self {
         case SC_FX_CRUSH: SC_P_CRUSH_MIX
@@ -221,7 +239,7 @@ extension Page {
         var destIndex: [UInt32: Int] = [:]
         for i in dests { destIndex[sc_mod_dest_param(Int32(i)).rawValue] = i }
         var placed = Set<Int>()
-        var groups = [ChoiceGroup(title: nil, options: [.init(value: 0, label: "None")])]
+        var groups: [ChoiceGroup] = []
 
         func add(_ title: String, _ params: [SCParamID]) {
             let options: [ChoiceGroup.Option] = params.compactMap { p in
@@ -269,6 +287,13 @@ extension Page {
     }
 
     static func isModDestParam(_ id: SCParamID) -> Bool { isModField(id, SC_MOD_DEST) }
+
+    /// The LFO slot a param belongs to, if it is one of an LFO's fields.
+    static func modSlot(of id: SCParamID) -> Int? {
+        let first = Int(SC_P_MOD1_SHAPE.rawValue), raw = Int(id.rawValue)
+        guard raw >= first, raw < first + Int(SC_NUM_MODS) * Int(SC_MOD_FIELDS) else { return nil }
+        return (raw - first) / Int(SC_MOD_FIELDS)
+    }
 
     /// Whether `id` is the given field (shape, sync, dest…) of any of the LFOs.
     static func isModField(_ id: SCParamID, _ field: SCModField) -> Bool {

@@ -33,7 +33,7 @@ struct ParamSwitch: View {
 
 /// A bare sliding switch centred in its cell (no box, like a knob).
 /// The whole cell stays the tap target.
-private struct CellSwitchStyle: ToggleStyle {
+struct CellSwitchStyle: ToggleStyle {
     let accent: Color
 
     private static let trackSize = CGSize(width: 44, height: 26)

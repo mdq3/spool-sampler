@@ -20,7 +20,7 @@ extern "C" {
 #define SC_NUM_TRACKS 4
 #define SC_NUM_MODS 4
 #define SC_MAX_GRAINS 32
-#define SC_MOD_FIELDS 5
+#define SC_MOD_FIELDS 6
 #define SC_SCOPE_SAMPLES 2048 /* live output history per track, see sc_scope */
 #define SC_NUM_INSERTS 6       /* effects in each track's reorderable insert chain */
 #define SC_FX_ORDER_COUNT 720  /* SC_NUM_INSERTS! orders, see SC_P_FX_ORDER */
@@ -56,7 +56,9 @@ typedef enum {
     SC_CMD_PLAY,        /* toggle play/pause (ends a recording) */
     SC_CMD_CLEAR,
     SC_CMD_RETRIGGER,   /* jump tape head to loop start */
-    SC_CMD_STOP         /* stop (ends a recording); the head returns to loop start once braked */
+    SC_CMD_STOP,        /* stop (ends a recording); the head returns to loop start once braked */
+    SC_CMD_RESET_LFOS   /* restart the track's LFOs from the start of their cycle, as when the engine was created
+                           (free-running ones otherwise keep their phase forever) */
 } SCCommand;
 
 typedef enum {
@@ -92,27 +94,34 @@ typedef enum {
     SC_P_GRAIN_SPREAD,
     SC_P_GRAIN_SCAN,
     /* insert fx (before the filter) */
+    /* Each insert's ON switch (0/1) bypasses it without touching its MIX. */
+    SC_P_CRUSH_ON,
     SC_P_CRUSH_BITS,    /* bit depth 1..16 (16 = off), fractional values allowed */
     SC_P_CRUSH_RATE,    /* sample-and-hold rate in Hz (max = off) */
-    SC_P_CRUSH_MIX,     /* wet/dry crossfade (0 = off, the default; 1 = fully crushed) */
+    SC_P_CRUSH_MIX,     /* wet/dry crossfade (0 = dry; 1 = fully crushed) */
+    SC_P_RING_ON,
     SC_P_RING_FREQ,     /* ring modulator carrier, Hz */
-    SC_P_RING_MIX,      /* ring modulator wet amount (0 = off) */
+    SC_P_RING_MIX,      /* ring modulator wet amount (0 = dry) */
+    SC_P_PITCH_ON,
     SC_P_PITCH_SHIFT,   /* pitch shifter main voice, whole semitones -24..24 */
     SC_P_PITCH_INTERVAL,/* doubler interval from the main voice, whole semitones 0..12 (0 = detuned unison) */
     SC_P_PITCH_DIRECTION,/* doubler voice above (0), below (1) or both (2) the main voice */
     SC_P_PITCH_DOUBLE,  /* doubler voice level, 0..1 (0 = no doubler) */
-    SC_P_PITCH_MIX,     /* wet/dry crossfade (0 = off) */
+    SC_P_PITCH_MIX,     /* wet/dry crossfade (0 = dry) */
+    SC_P_PHASER_ON,
     SC_P_PHASER_RATE,   /* phaser sweep rate, Hz */
     SC_P_PHASER_DEPTH,  /* sweep width, 0..1 (up to 6 octaves) */
     SC_P_PHASER_FEEDBACK,
-    SC_P_PHASER_MIX,    /* effect amount (0 = off, 1 = dry + wet summed: deepest notches) */
+    SC_P_PHASER_MIX,    /* effect amount (0 = dry, 1 = dry + wet summed: deepest notches) */
+    SC_P_CHORUS_ON,
     SC_P_CHORUS_RATE,   /* chorus LFO rate, Hz */
     SC_P_CHORUS_DEPTH,  /* delay sweep width, 0..1 */
-    SC_P_CHORUS_MIX,    /* wet/dry crossfade (0 = off, 0.5 = classic chorus, 1 = vibrato) */
+    SC_P_CHORUS_MIX,    /* wet/dry crossfade (0 = dry, 0.5 = classic chorus, 1 = vibrato) */
     /* tone / output */
+    SC_P_FILTER_ON,
     SC_P_FILTER,
     SC_P_RESONANCE,
-    SC_P_FILTER_MIX,    /* wet/dry crossfade (0 = off, the default; 1 = fully filtered) */
+    SC_P_FILTER_MIX,    /* wet/dry crossfade (0 = dry; 1 = fully filtered) */
     SC_P_FILTER_TYPE,   /* 0 = DJ (FILTER: LP below centre, HP above); 1 = comb (FILTER's distance from centre is
                            the comb's pitch, its sign the feedback polarity: - hollow, + bright; RESONANCE is the
                            feedback). Changes duck the track briefly. */
@@ -130,10 +139,10 @@ typedef enum {
     SC_P_SEND_REVERB,
     SC_P_REC_SOURCE,
     /* modulators: SC_MOD_FIELDS params per slot, see sc_mod_param() */
-    SC_P_MOD1_SHAPE, SC_P_MOD1_RATE, SC_P_MOD1_DEPTH, SC_P_MOD1_SYNC, SC_P_MOD1_DEST,
-    SC_P_MOD2_SHAPE, SC_P_MOD2_RATE, SC_P_MOD2_DEPTH, SC_P_MOD2_SYNC, SC_P_MOD2_DEST,
-    SC_P_MOD3_SHAPE, SC_P_MOD3_RATE, SC_P_MOD3_DEPTH, SC_P_MOD3_SYNC, SC_P_MOD3_DEST,
-    SC_P_MOD4_SHAPE, SC_P_MOD4_RATE, SC_P_MOD4_DEPTH, SC_P_MOD4_SYNC, SC_P_MOD4_DEST,
+    SC_P_MOD1_SHAPE, SC_P_MOD1_RATE, SC_P_MOD1_DEPTH, SC_P_MOD1_SYNC, SC_P_MOD1_DEST, SC_P_MOD1_ON,
+    SC_P_MOD2_SHAPE, SC_P_MOD2_RATE, SC_P_MOD2_DEPTH, SC_P_MOD2_SYNC, SC_P_MOD2_DEST, SC_P_MOD2_ON,
+    SC_P_MOD3_SHAPE, SC_P_MOD3_RATE, SC_P_MOD3_DEPTH, SC_P_MOD3_SYNC, SC_P_MOD3_DEST, SC_P_MOD3_ON,
+    SC_P_MOD4_SHAPE, SC_P_MOD4_RATE, SC_P_MOD4_DEPTH, SC_P_MOD4_SYNC, SC_P_MOD4_DEST, SC_P_MOD4_ON,
     SC_TRACK_PARAM_COUNT,
 
     /* ---- global parameters (track argument ignored) ---- */
@@ -160,7 +169,8 @@ typedef enum {
     SC_MOD_RATE,
     SC_MOD_DEPTH,
     SC_MOD_SYNC,
-    SC_MOD_DEST
+    SC_MOD_DEST,        /* 1...sc_mod_dest_count() (every LFO has a destination) */
+    SC_MOD_ON           /* 0/1 (off by default): an LFO that is off leaves its destination alone (it keeps running) */
 } SCModField;
 
 typedef enum {
@@ -276,7 +286,7 @@ float sc_param_to_norm(SCParamID param, float value);
 float sc_norm_to_param(SCParamID param, float norm);
 const char *sc_param_choice_label(SCParamID param, int32_t index); /* NULL if none */
 SCParamID sc_mod_param(int32_t slot, SCModField field);
-int32_t sc_mod_dest_count(void);                 /* destinations are 1...count, 0 = none */
+int32_t sc_mod_dest_count(void);                 /* destinations are 1...count */
 SCParamID sc_mod_dest_param(int32_t destIndex);  /* SC_P_MODE for 0/invalid */
 void sc_describe_mod_rate(float rate, int32_t synced, char *out, int32_t maxLen);
 /* SC_P_FX_ORDER value ⇄ chain. `order` holds SC_NUM_INSERTS SCInsert values, first in the chain first.

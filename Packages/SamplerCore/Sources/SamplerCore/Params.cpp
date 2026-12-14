@@ -56,27 +56,33 @@ struct Table {
         set(SC_P_GRAIN_SPREAD, "Spread", "SPREAD", 0, 1, 0.5f, SC_UNIT_PERCENT, M);
         set(SC_P_GRAIN_SCAN, "Scan", "SCAN", -2, 2, 0, SC_UNIT_SPEED, M);
 
-        set(SC_P_CRUSH_BITS, "Bitcrush Bits", "BITS", 1, 16, 16, SC_UNIT_BITS, M);
+        set(SC_P_CRUSH_ON, "Bitcrush On", "ON", 0, 1, 0, SC_UNIT_CHOICE, false, D);
+        set(SC_P_CRUSH_BITS, "Bitcrush Bits", "BITS", 1, 16, 8, SC_UNIT_BITS, M);
         set(SC_P_CRUSH_RATE, "Bitcrush Rate", "RATE", 100, 48000, 48000, SC_UNIT_HZ, M, false, 3.0f);
-        set(SC_P_CRUSH_MIX, "Bitcrush Mix", "MIX", 0, 1, 0, SC_UNIT_PERCENT, M);
+        set(SC_P_CRUSH_MIX, "Bitcrush Mix", "MIX", 0, 1, 1, SC_UNIT_PERCENT, M);
+        set(SC_P_RING_ON, "Ringmod On", "ON", 0, 1, 0, SC_UNIT_CHOICE, false, D);
         set(SC_P_RING_FREQ, "Ringmod Freq", "FREQ", 1, 5000, 220, SC_UNIT_HZ, M, false, 3.0f);
-        set(SC_P_RING_MIX, "Ringmod Mix", "MIX", 0, 1, 0, SC_UNIT_PERCENT, M);
+        set(SC_P_RING_MIX, "Ringmod Mix", "MIX", 0, 1, 0.5f, SC_UNIT_PERCENT, M);
+        set(SC_P_PITCH_ON, "Pitch On", "ON", 0, 1, 0, SC_UNIT_CHOICE, false, D);
         set(SC_P_PITCH_SHIFT, "Pitch Shift", "SHIFT", -24, 24, 0, SC_UNIT_SEMITONES, M, D);
         set(SC_P_PITCH_INTERVAL, "Doubler Interval", "INTERVAL", 0, 12, 7, SC_UNIT_SEMITONES, M, D);
         set(SC_P_PITCH_DIRECTION, "Doubler Direction", "DIRECTION", 0, 2, 0, SC_UNIT_CHOICE, false, D);
         set(SC_P_PITCH_DOUBLE, "Doubler Level", "DOUBLE", 0, 1, 0.6f, SC_UNIT_PERCENT, M);
-        set(SC_P_PITCH_MIX, "Pitch Mix", "MIX", 0, 1, 0, SC_UNIT_PERCENT, M);
+        set(SC_P_PITCH_MIX, "Pitch Mix", "MIX", 0, 1, 0.5f, SC_UNIT_PERCENT, M);
+        set(SC_P_PHASER_ON, "Phaser On", "ON", 0, 1, 0, SC_UNIT_CHOICE, false, D);
         set(SC_P_PHASER_RATE, "Phaser Rate", "RATE", 0.02f, 5, 0.3f, SC_UNIT_HZ, M, false, 2.5f);
         set(SC_P_PHASER_DEPTH, "Phaser Depth", "DEPTH", 0, 1, 0.7f, SC_UNIT_PERCENT, M);
         set(SC_P_PHASER_FEEDBACK, "Phaser Feedback", "FDBK", 0, 1, 0.5f, SC_UNIT_PERCENT, M);
-        set(SC_P_PHASER_MIX, "Phaser Mix", "MIX", 0, 1, 0, SC_UNIT_PERCENT, M);
+        set(SC_P_PHASER_MIX, "Phaser Mix", "MIX", 0, 1, 1, SC_UNIT_PERCENT, M);
+        set(SC_P_CHORUS_ON, "Chorus On", "ON", 0, 1, 0, SC_UNIT_CHOICE, false, D);
         set(SC_P_CHORUS_RATE, "Chorus Rate", "RATE", 0.05f, 5, 0.6f, SC_UNIT_HZ, M, false, 2.5f);
         set(SC_P_CHORUS_DEPTH, "Chorus Depth", "DEPTH", 0, 1, 0.5f, SC_UNIT_PERCENT, M);
-        set(SC_P_CHORUS_MIX, "Chorus Mix", "MIX", 0, 1, 0, SC_UNIT_PERCENT, M);
+        set(SC_P_CHORUS_MIX, "Chorus Mix", "MIX", 0, 1, 0.5f, SC_UNIT_PERCENT, M);
 
+        set(SC_P_FILTER_ON, "Filter On", "ON", 0, 1, 0, SC_UNIT_CHOICE, false, D);
         set(SC_P_FILTER, "Filter", "FILTER", -1, 1, 0, SC_UNIT_FILTER, M);
         set(SC_P_RESONANCE, "Resonance", "RESO", 0, 1, 0.2f, SC_UNIT_PERCENT, M);
-        set(SC_P_FILTER_MIX, "Filter Mix", "MIX", 0, 1, 0, SC_UNIT_PERCENT, M);
+        set(SC_P_FILTER_MIX, "Filter Mix", "MIX", 0, 1, 1, SC_UNIT_PERCENT, M);
         set(SC_P_FILTER_TYPE, "Filter Type", "TYPE", 0, 1, 0, SC_UNIT_CHOICE, false, D);
         set(SC_P_FILTER_KEY, "Comb Key Snap", "KEY", 0, SC_SCALE_COUNT - 1, 0, SC_UNIT_CHOICE, false, D);
         set(SC_P_FILTER_ROOT, "Comb Key Root", "ROOT", 0, 11, 0, SC_UNIT_CHOICE, false, D);
@@ -95,14 +101,18 @@ struct Table {
         static const char *depthNames[SC_NUM_MODS] = {"LFO 1 Depth", "LFO 2 Depth", "LFO 3 Depth", "LFO 4 Depth"};
         static const char *syncNames[SC_NUM_MODS] = {"LFO 1 Sync", "LFO 2 Sync", "LFO 3 Sync", "LFO 4 Sync"};
         static const char *destNames[SC_NUM_MODS] = {"LFO 1 Dest", "LFO 2 Dest", "LFO 3 Dest", "LFO 4 Dest"};
+        static const char *onNames[SC_NUM_MODS] = {"LFO 1 On", "LFO 2 On", "LFO 3 On", "LFO 4 On"};
         for (int m = 0; m < SC_NUM_MODS; ++m) {
             set(modParam(m, SC_MOD_SHAPE), shapeNames[m], "SHAPE", 0, 7, 0, SC_UNIT_CHOICE, false, D);
             // RATE and DEPTH are modulatable, so one LFO can drive another (see Track::updateParams).
             set(modParam(m, SC_MOD_RATE), rateNames[m], "RATE", 0, 1, 0.45f, SC_UNIT_MOD_RATE, M);
             // Curve 2: half the knob travel is a 25% swing, so small depths get most of the knob.
-            set(modParam(m, SC_MOD_DEPTH), depthNames[m], "DEPTH", 0, 1, 0, SC_UNIT_PERCENT, M, false, 2.0f);
+            set(modParam(m, SC_MOD_DEPTH), depthNames[m], "DEPTH", 0, 1, 0.25f, SC_UNIT_PERCENT, M, false, 2.0f);
             set(modParam(m, SC_MOD_SYNC), syncNames[m], "SYNC", 0, 1, 1, SC_UNIT_CHOICE, false, D);
-            set(modParam(m, SC_MOD_DEST), destNames[m], "DEST", 0, 1, 0, SC_UNIT_CHOICE, false, D); // max fixed below
+            // Every LFO has a destination (1 = the first, SPEED); its ON switch takes the place of "none".
+            set(modParam(m, SC_MOD_DEST), destNames[m], "DEST", 1, 1, 1, SC_UNIT_CHOICE, false, D); // max fixed below
+            // "ON / OFF": a bare "ON" would read as the switch's state.
+            set(modParam(m, SC_MOD_ON), onNames[m], "ON / OFF", 0, 1, 0, SC_UNIT_CHOICE, false, D);
         }
 
         set(SC_G_DELAY_TIME, "Delay Time", "TIME", 10, 2000, 375, SC_UNIT_MS, false, false, 2.0f);
@@ -248,14 +258,15 @@ const char *choiceLabel(int id, int index) {
     if (id == SC_P_FILTER_KEY) return pick(scales, SC_SCALE_COUNT);
     if (id == SC_P_FILTER_ROOT) return pick(notes, 12);
     if (id == SC_P_SCRUB || id == SC_P_BOUNCE || id == SC_P_HEAD2 || id == SC_G_DELAY_REVERSE || id == SC_P_MUTE ||
-        id == SC_P_SOLO || id == SC_G_REC_DUCK_ON || id == SC_G_REC_ECHO_CANCEL)
+        id == SC_P_SOLO || id == SC_G_REC_DUCK_ON || id == SC_G_REC_ECHO_CANCEL || id == SC_P_CRUSH_ON ||
+        id == SC_P_RING_ON || id == SC_P_PITCH_ON || id == SC_P_PHASER_ON || id == SC_P_CHORUS_ON || id == SC_P_FILTER_ON)
         return pick(offOn, 2);
-    if (id >= SC_P_MOD1_SHAPE && id <= SC_P_MOD4_DEST) {
+    if (id >= SC_P_MOD1_SHAPE && id <= SC_P_MOD4_ON) {
         const int field = (id - SC_P_MOD1_SHAPE) % SC_MOD_FIELDS;
         if (field == SC_MOD_SHAPE) return pick(shapes, 8);
         if (field == SC_MOD_SYNC) return pick(syncs, 2);
+        if (field == SC_MOD_ON) return pick(offOn, 2);
         if (field == SC_MOD_DEST) {
-            if (index == 0) return "None";
             const int p = modDestParam(index);
             return p >= 0 ? paramDef(p).name : nullptr;
         }

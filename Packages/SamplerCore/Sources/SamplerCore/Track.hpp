@@ -98,6 +98,7 @@ private:
     void finishRecording();
     void rewind();
     void updateParams(int n);
+    void bypassOffInserts();
     void updateWindow(int n);
     void stepWindow();
     void advanceHead(float spd);
@@ -232,6 +233,8 @@ private:
     Ramp gainL_, gainR_, sendDelay_, sendReverb_;
     float muteGain_ = 1; // fades over 5 ms toward 0 (muted) or 1 (audible)
     Rng rng_;
+    uint32_t seed_ = 0;
+    void resetLfos();
     float peakHold_ = 0;
 };
 

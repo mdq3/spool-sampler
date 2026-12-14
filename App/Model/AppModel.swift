@@ -52,6 +52,16 @@ final class AppModel {
         }
     }
 
+    /// The view as at launch: track 1 selected, the tray closed on its first page, LFO 1, the top effect, the mixer.
+    func resetView() {
+        closeTray()
+        selectedTrack = 0
+        page = .tape
+        modSlot = 0
+        fxPicked = nil
+        mixTab = .mixer
+    }
+
     func closeTray() {
         guard trayOpen else { return }
         withAnimation(Self.trayAnimation) { trayOpen = false }
@@ -214,8 +224,18 @@ final class AppModel {
         return order.map { SCInsert(rawValue: UInt32($0)) }
     }
 
-    /// An insert is on while its MIX (after modulation) is above 0, whatever its other settings.
-    func fxIsOn(_ fx: SCInsert) -> Bool { (effectiveValue(fx.mixParam) ?? value(fx.mixParam)) > 0 }
+    /// An insert is on while its ON switch is, whatever its MIX.
+    func fxIsOn(_ fx: SCInsert) -> Bool { value(fx.onParam) > 0.5 }
+
+    func lfoIsOn(slot: Int) -> Bool { value(sc_mod_param(Int32(slot), SC_MOD_ON)) > 0.5 }
+
+    /// Whether a control is greyed out (but still adjustable) because its effect or LFO is switched off.
+    func isSwitchedOff(_ p: SCParamID) -> Bool {
+        if Page.isModField(p, SC_MOD_ON) { return false }
+        if let slot = Page.modSlot(of: p) { return !lfoIsOn(slot: slot) }
+        if let fx = SCInsert.containing(p), p != fx.onParam { return !fxIsOn(fx) }
+        return false
+    }
 
     func setFXOrder(_ order: [SCInsert]) {
         let code = sc_fx_order_encode(order.map { Int32($0.rawValue) })

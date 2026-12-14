@@ -65,6 +65,7 @@ Design pillars
   - [x] Phaser (8-stage, feedback) and stereo chorus, after the ringmod, all modulatable
 - [ ] Scenes/snapshots of all params with morphing
 - [ ] Slice editing: transient detection, manual slice points
+- [ ] When starting new project, reset the view
 - [ ] More fx
   - [x] Reverse delay
   - [x] Pitch shifter (with doubler)

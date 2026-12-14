@@ -3,7 +3,7 @@ import SwiftUI
 
 /// FX page: the selected track's insert chain as a rail down the left, in the order the sound runs
 /// through it (tap a block to edit it, hold and drag it to reorder), and the chosen effect's
-/// controls beside it. Every effect has the same MIX dial (dry → wet, 0 = off).
+/// controls beside it. Every effect has an ON switch (by its title) and the same MIX dial (dry → wet).
 /// The rail and the settings scroll on their own, so in the half tray either can be scrolled
 /// without moving the other out of view. Fills the height it is given (the tray's).
 struct FXChain: View {
@@ -117,6 +117,8 @@ private struct FXRail: View {
                 .fill(Theme.dim.opacity(selected ? 0.8 : 0.5))
                 .frame(width: 5, height: 12)
             content(fx, selected: selected, mix: mix, on: on)
+                // Switched off: greyed out (its MIX is kept for when it comes back on).
+                .opacity(on ? 1 : 0.45)
         }
         .padding(.leading, 6)
         .padding(.trailing, 10)
@@ -144,7 +146,7 @@ private struct FXRail: View {
                 ZStack(alignment: .leading) {
                     Capsule().fill(selected ? Theme.padSelectedTrack : Theme.line)
                     Capsule()
-                        .fill(Theme.tracks[model.selectedTrack])
+                        .fill(on ? Theme.tracks[model.selectedTrack] : Theme.dim)
                         .frame(width: geo.size.width * CGFloat(max(0, min(1, mix))))
                 }
             }
@@ -239,6 +241,7 @@ private struct FlowArrow: Shape {
 /// more, it takes the next cell of the grid (the fourth of a 2 × 2 one, next to the lower setting).
 /// A wide control (the pitch doubler's direction) takes a full row.
 private struct FXDevice: View {
+    @Environment(AppModel.self) private var model
     let insert: SCInsert
 
     private static let knobSize: CGFloat = 84
@@ -246,12 +249,20 @@ private struct FXDevice: View {
     var body: some View {
         let params = insert.params
         let columns = [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)]
+        let on = model.fxIsOn(insert)
         VStack(alignment: .leading, spacing: 14) {
-            Text(insert.title)
-                .font(Theme.mono(12, weight: .bold))
-                .tracking(2)
-                .foregroundStyle(Theme.text)
-                .frame(maxWidth: .infinity)
+            // The title, centred, with the effect's ON switch at the right. The row is the switch's height (an
+            // overlay on the title alone would stick out above the scroll view and be clipped).
+            ZStack(alignment: .trailing) {
+                Text(insert.title)
+                    .font(Theme.mono(12, weight: .bold))
+                    .tracking(2)
+                    .foregroundStyle(on ? Theme.text : Theme.dim)
+                    .frame(maxWidth: .infinity)
+                Toggle(insert.title.capitalized, isOn: Binding(get: { on }, set: { model.set(insert.onParam, $0 ? 1 : 0) }))
+                    .toggleStyle(CellSwitchStyle(accent: Theme.tracks[model.selectedTrack]))
+                    .frame(width: 56, height: 34)
+            }
             if params.count >= 3 {
                 Grid(horizontalSpacing: 8, verticalSpacing: 14) {
                     ForEach(insert.rows, id: \.first!.rawValue) { row in

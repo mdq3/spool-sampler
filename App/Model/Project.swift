@@ -20,7 +20,8 @@ struct ProjectData: Codable, Sendable, Equatable {
     struct Track: Codable, Sendable, Equatable {
         /// Plain-unit values by param name (all track params except the FX order and LFO destinations).
         var params: [String: Float]
-        /// Each LFO slot's destination, by the destination param's name ("" = none).
+        /// Each LFO slot's destination, by the destination param's name ("" in older projects: none, loads as the
+        /// first destination with the LFO switched off).
         var modDestinations: [String]
         /// The insert chain as SCInsert raw values, first effect first.
         var fxOrder: [Int]
@@ -278,11 +279,12 @@ extension AppModel {
         currentProject = ProjectInfo(id: info.id, name: data.name, modified: data.modified)
     }
 
-    /// Starts an empty, untitled project: every track cleared and every setting at its default.
-    /// Nothing is written to disk until it is saved.
+    /// Starts an empty, untitled project: every track cleared, every setting at its default, and the view back
+    /// at the start (track 1, the tray closed, each page at its first tab). Nothing is written to disk until it is saved.
     func newProject() {
         apply(ProjectData(name: "Untitled", modified: Date(), tracks: [], globals: [:]), samples: [])
         currentProject = nil
+        resetView()
     }
 
     func deleteProject(_ info: ProjectInfo) throws {
@@ -351,6 +353,9 @@ extension AppModel {
                 let name = track.flatMap { slot < $0.modDestinations.count ? $0.modDestinations[slot] : nil } ?? ""
                 set(sc_mod_param(Int32(slot), SC_MOD_DEST), Float(modDestIndex(named: name)), track: t)
             }
+            if let track { applySwitchesOfOlderProject(track, track: t) }
+            // Every LFO starts its cycle afresh, together (free-running ones would carry the old phase over).
+            command(SC_CMD_RESET_LFOS, track: t)
             let order = (track?.fxOrder ?? []).map { Int32($0) }
             let code = order.count == Int(SC_NUM_INSERTS) ? sc_fx_order_encode(order) : -1
             set(SC_P_FX_ORDER, Float(max(0, code)), track: t)
@@ -364,10 +369,27 @@ extension AppModel {
         refreshWaveformNow()
     }
 
+    /// The destination saved under `name`; the first one for none ("" in projects saved before every LFO had one).
     private func modDestIndex(named name: String) -> Int {
-        guard !name.isEmpty else { return 0 }
         let count = Int(sc_mod_dest_count())
-        return (1...max(1, count)).first { spec(sc_mod_dest_param(Int32($0))).name == name } ?? 0
+        return (1...max(1, count)).first { spec(sc_mod_dest_param(Int32($0))).name == name } ?? 1
+    }
+
+    /// Projects saved before effects and LFOs had ON switches turned an effect on with its MIX and an LFO with its
+    /// DEPTH and destination. A switch missing from the file is set so the project sounds as it did: on where the
+    /// amount was above 0 (and the LFO had a destination). The saved MIX / DEPTH are kept either way.
+    private func applySwitchesOfOlderProject(_ saved: ProjectData.Track, track t: Int) {
+        func savedValue(_ p: SCParamID) -> Float? { saved.params[spec(p).name] }
+        for fx in SCInsert.all where savedValue(fx.onParam) == nil {
+            set(fx.onParam, (savedValue(fx.mixParam) ?? 0) > 0 ? 1 : 0, track: t)
+        }
+        for slot in 0..<Int(SC_NUM_MODS) {
+            let on = sc_mod_param(Int32(slot), SC_MOD_ON)
+            guard savedValue(on) == nil else { continue }
+            let hasDest = slot < saved.modDestinations.count && !saved.modDestinations[slot].isEmpty
+            let depth = savedValue(sc_mod_param(Int32(slot), SC_MOD_DEPTH)) ?? 0
+            set(on, hasDest && depth > 0 ? 1 : 0, track: t)
+        }
     }
 
     /// The core stages one paste at a time: hands it the next queued sample once the last has landed.

@@ -11,6 +11,26 @@ final class Harness {
     init(maxSeconds: Double = 10, sampleRate: Double = 48_000) {
         self.sampleRate = sampleRate
         engine = sc_create(sampleRate, maxSeconds)!
+        allSwitchesOn()
+    }
+
+    /// Turns every insert's and LFO's ON switch on with MIX / DEPTH at 0 (and BITS at 16), so a test sets
+    /// only the amount it wants to hear. `OnSwitchTests` covers the switches themselves.
+    func allSwitchesOn() {
+        let inserts: [(SCParamID, SCParamID)] = [(SC_P_CRUSH_ON, SC_P_CRUSH_MIX), (SC_P_RING_ON, SC_P_RING_MIX),
+                                                 (SC_P_PITCH_ON, SC_P_PITCH_MIX), (SC_P_PHASER_ON, SC_P_PHASER_MIX),
+                                                 (SC_P_CHORUS_ON, SC_P_CHORUS_MIX), (SC_P_FILTER_ON, SC_P_FILTER_MIX)]
+        for t: Int32 in 0..<Int32(SC_NUM_TRACKS) {
+            for (on, mix) in inserts {
+                set(on, 1, track: t)
+                set(mix, 0, track: t)
+            }
+            set(SC_P_CRUSH_BITS, 16, track: t)
+            for slot: Int32 in 0..<Int32(SC_NUM_MODS) {
+                set(sc_mod_param(slot, SC_MOD_ON), 1, track: t)
+                set(sc_mod_param(slot, SC_MOD_DEPTH), 0, track: t)
+            }
+        }
     }
 
     /// Changes the engine's rate (clears the loops), as the app does while audio is stopped.
@@ -120,7 +140,11 @@ func destIndex(of p: SCParamID) -> Float {
             #expect(sc_param_info(sc_mod_dest_param(i)).isModulatable != 0)
         }
         #expect(sc_param_info(sc_mod_param(0, SC_MOD_DEST)).maxValue == Float(count))
-        #expect(String(cString: sc_param_choice_label(sc_mod_param(2, SC_MOD_DEST), 0)) == "None")
+        // No "none": every LFO aims somewhere, the first destination by default (its ON switch turns it off).
+        let dest = sc_param_info(sc_mod_param(2, SC_MOD_DEST))
+        #expect(dest.minValue == 1 && dest.defaultValue == 1)
+        #expect(sc_param_choice_label(sc_mod_param(2, SC_MOD_DEST), 0) == nil)
+        #expect(String(cString: sc_param_choice_label(sc_mod_param(2, SC_MOD_DEST), 1)) == "Speed")
     }
 
     @Test func modRateDescriptions() {

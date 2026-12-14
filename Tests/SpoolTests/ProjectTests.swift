@@ -68,6 +68,54 @@ import Testing
         #expect(b.projectName == "Tape study")
     }
 
+    /// A project saved before the ON switches: effects and LFOs come back on where their MIX / DEPTH (and, for an LFO,
+    /// destination) made them sound, off elsewhere, with every amount as saved.
+    @Test func olderProjectsGetSwitchesThatKeepTheirSound() async throws {
+        let store = tempStore()
+        let a = AppModel(projectStore: store)
+        for t in 0..<CoreEngine.trackCount {
+            for fx in SCInsert.all { a.set(fx.mixParam, 0, track: t) }
+            for slot in 0..<Int32(SC_NUM_MODS) { a.set(sc_mod_param(slot, SC_MOD_DEPTH), 0, track: t) }
+        }
+        a.set(SC_P_CRUSH_MIX, 0.7, track: 1)
+        a.set(sc_mod_param(0, SC_MOD_DEPTH), 0.5, track: 1)
+        a.set(sc_mod_param(0, SC_MOD_DEST), 3, track: 1)
+        a.set(sc_mod_param(1, SC_MOD_DEPTH), 0.3, track: 1) // depth, but no destination: silent then
+        try await a.saveProject(name: "Old", asNew: true)
+
+        // Rewrite the file as the older app saved it: no ON switches, "" for no destination.
+        let id = try #require(a.currentProject?.id)
+        let url = store.directory.appendingPathComponent(id.uuidString).appendingPathComponent("project.json")
+        var json = try #require(JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
+        var tracks = try #require(json["tracks"] as? [[String: Any]])
+        for t in tracks.indices {
+            var params = try #require(tracks[t]["params"] as? [String: Double])
+            for key in params.keys where key.hasSuffix(" On") { params[key] = nil }
+            tracks[t]["params"] = params
+            var dests = try #require(tracks[t]["modDestinations"] as? [String])
+            for slot in dests.indices where !(t == 1 && slot == 0) { dests[slot] = "" }
+            tracks[t]["modDestinations"] = dests
+        }
+        json["tracks"] = tracks
+        try JSONSerialization.data(withJSONObject: json).write(to: url)
+
+        let b = AppModel(projectStore: store)
+        for fx in SCInsert.all { b.set(fx.onParam, 1, track: 1) }
+        try await b.loadProject(try #require(b.projects.first))
+        settleLoad(b)
+        #expect(b.value(SC_P_CRUSH_ON, track: 1) == 1)
+        #expect(b.value(SC_P_CRUSH_MIX, track: 1) == 0.7)
+        #expect(b.value(SC_P_RING_ON, track: 1) == 0)
+        #expect(b.value(SC_P_RING_MIX, track: 1) == 0) // kept, not the new default
+        #expect(b.value(sc_mod_param(0, SC_MOD_ON), track: 1) == 1)
+        #expect(b.value(sc_mod_param(0, SC_MOD_DEST), track: 1) == 3)
+        #expect(b.value(sc_mod_param(1, SC_MOD_ON), track: 1) == 0)
+        #expect(b.value(sc_mod_param(1, SC_MOD_DEPTH), track: 1) == 0.3)
+        #expect(b.value(sc_mod_param(1, SC_MOD_DEST), track: 1) == 1) // none became the first destination
+        #expect(b.value(sc_mod_param(2, SC_MOD_ON), track: 0) == 0)
+        #expect(b.value(SC_P_FILTER_ON, track: 3) == 0)
+    }
+
     @Test func reopenedProjectPlaysFromStartCaliper() async throws {
         let store = tempStore()
         let a = AppModel(projectStore: store)
@@ -187,8 +235,21 @@ import Testing
         m.set(SC_P_FX_ORDER, 123, track: 2)
         m.set(SC_G_MASTER, 0.2)
         try await m.saveProject(name: "Kept", asNew: true)
+        m.selectedTrack = 2
+        m.modSlot = 3
+        m.fxSlot = SC_FX_CHORUS
+        m.mixTab = .buses
+        m.tapPage(.mod)
+        #expect(m.trayOpen)
 
         m.newProject()
+        // Back to the main view.
+        #expect(!m.trayOpen)
+        #expect(m.selectedTrack == 0)
+        #expect(m.page == .tape)
+        #expect(m.modSlot == 0)
+        #expect(m.fxSlot == m.fxOrder.first)
+        #expect(m.mixTab == .mixer)
         m.settle()
         #expect(m.currentProject == nil)
         #expect(m.projectName == nil)
@@ -200,6 +261,25 @@ import Testing
                 #expect(m.value(p, track: t) == m.spec(p).defaultValue, "\(m.spec(p).name) on track \(t + 1)")
             }
         }
+    }
+
+    /// Free-running LFOs keep their phase across a new project unless it restarts them: then every LFO of every
+    /// track starts its cycle together.
+    @Test func newProjectRestartsTheLfosTogether() {
+        let m = AppModel(projectStore: tempStore())
+        func freeSine(_ slot: Int32, track: Int) {
+            m.set(sc_mod_param(slot, SC_MOD_SYNC), 0, track: track)
+            m.set(sc_mod_param(slot, SC_MOD_RATE), 0.5, track: track)
+        }
+        freeSine(0, track: 0)
+        m.render(seconds: 0.37)
+        m.newProject()
+        freeSine(0, track: 0)
+        freeSine(2, track: 1)
+        m.render(seconds: 0.2)
+        let a = m.states[0].modValues.0, b = m.states[1].modValues.2
+        #expect(a != 0)
+        #expect(abs(a - b) < 1e-4)
     }
 
     @Test func reopensTheLastOpenProjectOnLaunch() async throws {

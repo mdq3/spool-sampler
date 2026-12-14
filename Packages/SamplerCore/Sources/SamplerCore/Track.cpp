@@ -88,7 +88,8 @@ void Track::prepare(float sampleRate, size_t capacityFrames, uint32_t seed, bool
     pubL_.store(bufL_.data(), std::memory_order_release);
     pubR_.store(bufR_.data(), std::memory_order_release);
     rng_ = Rng(seed);
-    for (int m = 0; m < SC_NUM_MODS; ++m) lfos_[m].rng = Rng(seed * 31u + (uint32_t)m * 7919u + 1u);
+    seed_ = seed;
+    resetLfos();
     xfadeLen_ = std::max(16, (int)(0.004f * sr_));
     holdLen_ = (int)(0.05f * sr_);
     scrubCoeff_ = 1.0 - std::exp(-1.0 / (kScrubSmooth * (double)sr_));
@@ -107,6 +108,7 @@ void Track::prepare(float sampleRate, size_t capacityFrames, uint32_t seed, bool
         base_[p] = eff_[p] = params[p].load();
         effectiveOut[p].store(eff_[p]);
     }
+    bypassOffInserts();
     grainHead_ = base_[SC_P_GRAIN_POS];
     const size_t combLen = nextPow2((size_t)(sr_ / kCombLowHz) + 4);
     for (auto &c : comb_) c.assign(combLen, 0.0f);
@@ -172,6 +174,17 @@ void Track::clear() {
     grainAccum_ = 0;
     lengthOut.store(0);
     statusOut.store(status_);
+}
+
+void Track::resetLfos() {
+    for (int m = 0; m < SC_NUM_MODS; ++m) {
+        LFO &l = lfos_[m];
+        l.phase = 0;
+        l.held = l.from = l.to = 0;
+        l.rng = Rng(seed_ * 31u + (uint32_t)m * 7919u + 1u);
+        modAmount_[m] = 0;
+        modOut[m].store(0);
+    }
 }
 
 void Track::finishRecording() {
@@ -286,6 +299,7 @@ void Track::handleCommand(SCCommand cmd) {
         }
         break;
     case SC_CMD_CLEAR: clear(); break;
+    case SC_CMD_RESET_LFOS: resetLfos(); break;
     case SC_CMD_RETRIGGER:
         if (len_ > 0) rewind();
         break;
@@ -369,7 +383,8 @@ void Track::updateParams(int n) {
     auto onTapeClock = [](int p) { return p == SC_P_SPEED || p == SC_P_START || p == SC_P_END; };
     bool nominalUsed = false;
     for (int m = 0; m < SC_NUM_MODS; ++m)
-        nominalUsed |= base_[modParam(m, SC_MOD_SYNC)] > 0.5f && base_[modParam(m, SC_MOD_DEPTH)] != 0.0f &&
+        nominalUsed |= base_[modParam(m, SC_MOD_ON)] > 0.5f && base_[modParam(m, SC_MOD_SYNC)] > 0.5f &&
+                       base_[modParam(m, SC_MOD_DEPTH)] != 0.0f &&
                        onTapeClock(modDestParam((int)base_[modParam(m, SC_MOD_DEST)]));
     const double baseWin = std::max(std::fabs((double)base_[SC_P_END] - base_[SC_P_START]) * (double)len_,
                                     std::max(64.0, 0.005 * sr_));
@@ -407,13 +422,27 @@ void Track::updateParams(int n) {
         const double clock = onTapeClock(p) ? nominalLoopPos_ : loopPosition;
         const float value = lfos_[m].advance(shape, rate, synced, n, sr_, clock, len_ > 0 && playing_);
         modOut[m].store(value, std::memory_order_relaxed);
-        modAmount_[m] = p < 0 ? 0.0f : depth * value;
-        if (p < 0 || depth == 0.0f || isModParam(p)) continue;
+        // An LFO that is off keeps running (so it is in phase when switched back on) but moves nothing.
+        const bool on = base_[modParam(m, SC_MOD_ON)] > 0.5f;
+        modAmount_[m] = p < 0 || !on ? 0.0f : depth * value;
+        if (p < 0 || !on || depth == 0.0f || isModParam(p)) continue;
         applyMod(p, depth * value);
     }
     // fromNorm already rounds discrete params.
     for (int p = 0; p < SC_TRACK_PARAM_COUNT; ++p) effectiveOut[p].store(eff_[p], std::memory_order_relaxed);
+    // After the telemetry, so the UI still shows the MIX a switched-off effect would have.
+    bypassOffInserts();
     updateWindow(n);
+}
+
+// An insert whose ON switch is off runs at MIX 0: each effect ramps its mix, so switching is click-free.
+void Track::bypassOffInserts() {
+    static constexpr int kSwitches[][2] = {
+        {SC_P_CRUSH_ON, SC_P_CRUSH_MIX},   {SC_P_RING_ON, SC_P_RING_MIX},     {SC_P_PITCH_ON, SC_P_PITCH_MIX},
+        {SC_P_PHASER_ON, SC_P_PHASER_MIX}, {SC_P_CHORUS_ON, SC_P_CHORUS_MIX}, {SC_P_FILTER_ON, SC_P_FILTER_MIX},
+    };
+    for (const auto &sw : kSwitches)
+        if (base_[sw[0]] < 0.5f) eff_[sw[1]] = 0.0f;
 }
 
 // ---------------------------------------------------------------- tape head

@@ -192,14 +192,31 @@ import Testing
         #expect(m.fxSlot == SC_FX_RING)
     }
 
-    @Test func effectsAreOnOnlyWithSomeMix() {
+    @Test func effectsFollowTheirOnSwitchAndGreyTheirControlsWhenOff() {
         let m = AppModel()
         m.settle()
         #expect(SCInsert.all.allSatisfy { !m.fxIsOn($0) })
-        m.set(SC_P_CHORUS_MIX, 0.5)
+        m.set(SC_P_CHORUS_MIX, 0)
+        m.set(SC_P_CHORUS_ON, 1)
         m.settle()
-        #expect(m.fxIsOn(SC_FX_CHORUS))
+        #expect(m.fxIsOn(SC_FX_CHORUS)) // on with no mix: the switch decides
         #expect(!m.fxIsOn(SC_FX_RING))
+        #expect(!m.isSwitchedOff(SC_P_CHORUS_RATE))
+        #expect(m.isSwitchedOff(SC_P_RING_MIX))
+        #expect(m.isSwitchedOff(SC_P_FILTER_ROOT))
+        #expect(!m.isSwitchedOff(SC_P_RING_ON)) // the switch itself stays lit
+        #expect(!m.isSwitchedOff(SC_P_LEVEL))
+    }
+
+    @Test func lfosFollowTheirOnSwitch() {
+        let m = AppModel()
+        #expect(!m.lfoIsOn(slot: 2)) // off by default
+        #expect(m.isSwitchedOff(sc_mod_param(2, SC_MOD_DEPTH)))
+        #expect(!m.isSwitchedOff(sc_mod_param(2, SC_MOD_ON))) // the switch itself stays lit
+        m.set(sc_mod_param(2, SC_MOD_ON), 1)
+        #expect(m.lfoIsOn(slot: 2))
+        #expect(!m.isSwitchedOff(sc_mod_param(2, SC_MOD_DEST)))
+        #expect(m.isSwitchedOff(sc_mod_param(1, SC_MOD_DEST)))
     }
 
     @Test func lfoRateReadsAsLoopsWhenSynced() {

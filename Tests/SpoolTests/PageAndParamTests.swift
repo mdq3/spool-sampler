@@ -9,11 +9,13 @@ import Testing
 @Suite struct PageTests {
     @Test func everyModDestinationIsListedOnce() {
         let groups = Page.modDestGroups
-        #expect(groups.first?.title == nil)
-        #expect(groups.first?.options.map(\.value) == [0])
-        #expect(groups.first?.options.first?.label == "None")
+        // No "None": the list starts with the default destination (an LFO's ON switch turns it off).
+        #expect(groups.first?.title == "TAPE")
+        let first = groups.first?.options.first
+        #expect(first?.label == "Speed")
+        #expect(first?.value == Int(sc_param_info(sc_mod_param(0, SC_MOD_DEST)).defaultValue))
         let values = groups.flatMap { $0.options.map(\.value) }
-        #expect(values.sorted() == Array(0...Int(sc_mod_dest_count())))
+        #expect(values.sorted() == Array(1...Int(sc_mod_dest_count())))
     }
 
     @Test func everyModDestinationSitsOnAPage() {
@@ -33,9 +35,11 @@ import Testing
 
     @Test func everyInsertParamBelongsToExactlyOneEffect() {
         // ROOT is set from KEY's control.
-        let listed = SCInsert.all.flatMap { $0.params + [$0.mixParam] }.map(\.rawValue) + [SC_P_FILTER_ROOT.rawValue]
+        let listed = SCInsert.all.flatMap { [$0.onParam] + $0.params + [$0.mixParam] }.map(\.rawValue)
+            + [SC_P_FILTER_ROOT.rawValue]
         #expect(Set(listed).count == listed.count)
-        let range = SC_P_CRUSH_BITS.rawValue...SC_P_FILTER_ROOT.rawValue
+        for id in listed { #expect(SCInsert.containing(SCParamID(rawValue: id)) != nil) }
+        let range = SC_P_CRUSH_ON.rawValue...SC_P_FILTER_ROOT.rawValue
         #expect(Set(listed) == Set(range))
         #expect(Set(SCInsert.all.map(\.title)).count == SCInsert.all.count)
     }
@@ -57,8 +61,8 @@ import Testing
     func modPageShowsItsOwnSlot(slot: Int) {
         let ids = Page.mod.sections(mode: SC_MODE_LOOP, modSlot: slot).flatMap(\.params)
         #expect(ids.contains(sc_mod_param(Int32(slot), SC_MOD_DEST)))
-        #expect(ids.allSatisfy { Page.isModField($0, SC_MOD_SHAPE) || Page.isModField($0, SC_MOD_DEST)
-            || Page.isModField($0, SC_MOD_RATE) || Page.isModField($0, SC_MOD_DEPTH) || Page.isModField($0, SC_MOD_SYNC) })
+        #expect(ids.contains(sc_mod_param(Int32(slot), SC_MOD_ON)))
+        #expect(ids.allSatisfy { Page.modSlot(of: $0) == slot })
     }
 
     @Test func modFieldsAreRecognised() {

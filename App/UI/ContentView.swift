@@ -446,6 +446,15 @@ struct ParamControl: View {
     var size: CGFloat = 62
 
     var body: some View {
+        // A switched-off effect or LFO greys its controls but leaves them adjustable.
+        let off = model.isSwitchedOff(param)
+        control
+            .saturation(off ? 0 : 1)
+            .opacity(off ? 0.4 : 1)
+            .animation(.easeOut(duration: 0.15), value: off)
+    }
+
+    @ViewBuilder private var control: some View {
         let p = param
         let spec = model.spec(p)
         let value = model.value(p)
@@ -527,7 +536,8 @@ struct ModSlotBar: View {
         HStack(spacing: 6) {
             ForEach(0..<Int(SC_NUM_MODS), id: \.self) { slot in
                 let selected = model.modSlot == slot
-                let value = modValue(st, slot)
+                let on = model.lfoIsOn(slot: slot)
+                let value = on ? modValue(st, slot) : 0
                 Button {
                     model.modSlot = slot
                 } label: {
@@ -542,6 +552,9 @@ struct ModSlotBar: View {
                             .minimumScaleFactor(0.7)
                             .foregroundStyle(Theme.dim)
                     }
+                    // Switched off: greyed, like an effect on the FX rail.
+                    .foregroundStyle(on || selected ? Theme.text : Theme.dim)
+                    .opacity(on ? 1 : 0.45)
                     .padding(6)
                     .frame(maxWidth: .infinity)
                     .background(selected ? Theme.selectedControl : Theme.panel, in: RoundedRectangle(cornerRadius: 6))
