@@ -175,13 +175,14 @@ struct Fader: View {
             let travel = h - thumbH
             ZStack(alignment: .bottom) {
                 Capsule().fill(Theme.line).frame(width: trackW)
+                // The fill shows what's heard (moved by LFOs); the thumb stays at the setting.
                 Capsule().fill(accent).frame(width: trackW, height: thumbH / 2 + travel * shown)
                 // Solid cap in the track colour with a dark grip line across its centre.
                 RoundedRectangle(cornerRadius: 3)
                     .fill(accent)
                     .frame(width: w, height: thumbH)
                     .overlay(Rectangle().fill(Color.black.opacity(0.45)).frame(width: w - 8, height: 2))
-                    .offset(y: -travel * shown)
+                    .offset(y: -travel * norm)
             }
             .frame(width: w, height: h)
             .contentShape(Rectangle())

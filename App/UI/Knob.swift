@@ -31,9 +31,10 @@ struct Knob: View {
                 ZStack {
                     arc(from: 0, to: 1)
                         .stroke(Theme.line, style: StrokeStyle(lineWidth: 4, lineCap: .round))
-                    valueArc(norm: norm)
+                    // The arc shows what's heard (moved by LFOs); the bead stays at the setting.
+                    valueArc(norm: effNorm ?? norm)
                         .stroke(accent, style: StrokeStyle(lineWidth: 4, lineCap: .round))
-                    modDot(norm: effNorm ?? norm)
+                    bead(norm: norm)
                 }
                 // Flattened first so the bead stays opaque over the arc instead of each layer fading separately.
                 .compositingGroup()
@@ -92,7 +93,7 @@ struct Knob: View {
         return arc(from: origin, to: norm)
     }
 
-    private func modDot(norm: Float) -> some View {
+    private func bead(norm: Float) -> some View {
         GeometryReader { geo in
             let r = min(geo.size.width, geo.size.height) / 2 - 2
             let a = angle(norm).radians
