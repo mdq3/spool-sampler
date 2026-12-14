@@ -139,7 +139,9 @@ float sc_comb_hz(float filter) {
     return filter < 0 ? hz * 0.5f : hz;
 }
 
-float sc_comb_snap(float filter) { return sc::combSnap(filter); }
+float sc_comb_snap(float filter, int32_t scale, int32_t root) { return sc::combSnap(filter, scale, root); }
+
+int32_t sc_comb_scale_notes(int32_t scale) { return sc::combScaleNotes(scale); }
 
 int32_t sc_fx_order_encode(const int32_t *order) { return order ? sc::encodeFxOrder(order) : -1; }
 

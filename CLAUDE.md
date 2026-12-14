@@ -58,7 +58,7 @@ the Xcode project must be regenerated (`xcodegen generate`) for new files in `Ap
 
 **Signal flow per track:** tape head (speed/brake, always running) → source (Loop | Chop |
 Grain, all reading the same loop buffer and following the tape speed) →
-insert fx (bitcrush → ringmod → phaser → chorus) → filter (DJ type: LP⇄HP + resonance; comb type: tuned feedback comb, KEY snaps it to semitones) → drive → level/pan → dry bus + delay send + reverb send.
+insert fx (bitcrush → ringmod → phaser → chorus) → filter (DJ type: LP⇄HP + resonance; comb type: tuned feedback comb, KEY snaps it to a scale on ROOT) → drive → level/pan → dry bus + delay send + reverb send.
 Master: dry + ping-pong tape delay + FDN reverb (with shimmer feedback) + input monitor →
 soft limiter. The "resample" record source is the master mix before the master volume, with
 the default track level made up (so resampling at default levels keeps loudness).

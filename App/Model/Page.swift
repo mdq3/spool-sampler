@@ -125,6 +125,7 @@ extension SCInsert: @retroactive Identifiable {
         case SC_FX_PITCH: [SC_P_PITCH_SHIFT, SC_P_PITCH_INTERVAL, SC_P_PITCH_DIRECTION, SC_P_PITCH_DOUBLE]
         case SC_FX_PHASER: [SC_P_PHASER_RATE, SC_P_PHASER_DEPTH, SC_P_PHASER_FEEDBACK]
         case SC_FX_CHORUS: [SC_P_CHORUS_RATE, SC_P_CHORUS_DEPTH]
+        // KEY's control also sets ROOT (`KeySelector`).
         default: [SC_P_FILTER_TYPE, SC_P_FILTER, SC_P_RESONANCE, SC_P_FILTER_KEY]
         }
     }

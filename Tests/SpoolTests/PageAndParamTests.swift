@@ -32,9 +32,10 @@ import Testing
     }
 
     @Test func everyInsertParamBelongsToExactlyOneEffect() {
-        let listed = SCInsert.all.flatMap { $0.params + [$0.mixParam] }.map(\.rawValue)
+        // ROOT is set from KEY's control.
+        let listed = SCInsert.all.flatMap { $0.params + [$0.mixParam] }.map(\.rawValue) + [SC_P_FILTER_ROOT.rawValue]
         #expect(Set(listed).count == listed.count)
-        let range = SC_P_CRUSH_BITS.rawValue...SC_P_FILTER_KEY.rawValue
+        let range = SC_P_CRUSH_BITS.rawValue...SC_P_FILTER_ROOT.rawValue
         #expect(Set(listed) == Set(range))
         #expect(Set(SCInsert.all.map(\.title)).count == SCInsert.all.count)
     }
@@ -183,5 +184,24 @@ import Testing
         m.set(SC_P_FILTER_KEY, 0)
         m.set(SC_P_FILTER, a3 + 0.003)
         #expect(m.value(SC_P_FILTER) == a3 + 0.003)
+    }
+
+    @MainActor @Test func keyScaleAndRootPickTheNotes() {
+        let m = AppModel()
+        m.set(SC_P_FILTER_TYPE, 1)
+        #expect(m.isDisabled(SC_P_FILTER_ROOT)) // KEY off
+        m.set(SC_P_FILTER_KEY, Float(SC_SCALE_CHROMATIC.rawValue))
+        #expect(m.isDisabled(SC_P_FILTER_ROOT)) // every note: no root
+        m.set(SC_P_FILTER_KEY, Float(SC_SCALE_MAJOR.rawValue))
+        #expect(!m.isDisabled(SC_P_FILTER_ROOT))
+        let cs3 = Float(log(138.59 / 30) / log(4000 / 30.0))
+        m.set(SC_P_FILTER, cs3) // C major has no C#: it goes to a neighbour
+        #expect(["+C3", "+D3"].contains(m.display(SC_P_FILTER, m.value(SC_P_FILTER))))
+        m.set(SC_P_FILTER, cs3)
+        m.set(SC_P_FILTER_ROOT, 1) // C# major: changing the root re-snaps, and C# is in it
+        m.set(SC_P_FILTER, cs3)
+        #expect(m.display(SC_P_FILTER, m.value(SC_P_FILTER)) == "+C#3")
+        #expect(m.display(SC_P_FILTER_KEY, Float(SC_SCALE_MINOR_PENT.rawValue)) == "Minor Pent")
+        #expect(m.display(SC_P_FILTER_ROOT, 9) == "A")
     }
 }

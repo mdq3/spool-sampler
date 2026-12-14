@@ -116,7 +116,9 @@ typedef enum {
     SC_P_FILTER_TYPE,   /* 0 = DJ (FILTER: LP below centre, HP above); 1 = comb (FILTER's distance from centre is
                            the comb's pitch, its sign the feedback polarity: - hollow, + bright; RESONANCE is the
                            feedback). Changes duck the track briefly. */
-    SC_P_FILTER_KEY,    /* comb type: Off/On, snap the comb's pitch (after modulation) to the nearest semitone */
+    SC_P_FILTER_KEY,    /* comb type: snap the comb's pitch (after modulation) to the nearest note of a scale.
+                           0 = off, 1 = chromatic, then the scales of SCCombScale */
+    SC_P_FILTER_ROOT,   /* comb type: the key's root note, 0 = C … 11 = B (unused when off or chromatic) */
     SC_P_FX_ORDER,      /* order of the insert chain, 0..SC_FX_ORDER_COUNT-1: see sc_fx_order_decode.
                            0 = crush → ring → pitch → phaser → chorus → filter. Changes duck the track briefly. */
     SC_P_DRIVE,
@@ -284,9 +286,24 @@ void sc_fx_order_decode(int32_t value, int32_t *order);
 /* Comb filter type: the pitch, in Hz, that a SC_P_FILTER value sounds at (the fundamental of the comb's peaks;
  * negative feedback sounds an octave below its delay). 0 counts as positive. */
 float sc_comb_hz(float filter);
-/* The SC_P_FILTER value nearest `filter`, on its side of centre, whose comb pitch (sc_comb_hz) is a semitone of
- * twelve-tone equal temperament (A4 = 440 Hz). */
-float sc_comb_snap(float filter);
+/* SC_P_FILTER_KEY values. */
+typedef enum {
+    SC_SCALE_OFF = 0,
+    SC_SCALE_CHROMATIC,
+    SC_SCALE_MAJOR,
+    SC_SCALE_MINOR,
+    SC_SCALE_DORIAN,
+    SC_SCALE_MIXOLYDIAN,
+    SC_SCALE_MAJOR_PENT,
+    SC_SCALE_MINOR_PENT,
+    SC_SCALE_COUNT
+} SCCombScale;
+/* The SC_P_FILTER value nearest `filter`, on its side of centre, whose comb pitch (sc_comb_hz) is a note of
+ * `scale` (SCCombScale) on `root` (0 = C … 11 = B), in twelve-tone equal temperament (A4 = 440 Hz).
+ * SC_SCALE_OFF returns `filter`. */
+float sc_comb_snap(float filter, int32_t scale, int32_t root);
+/* Notes per octave of a SCCombScale (12 for off and chromatic). */
+int32_t sc_comb_scale_notes(int32_t scale);
 
 /* telemetry */
 SCTrackState sc_track_state(const SCEngine *engine, int32_t track);

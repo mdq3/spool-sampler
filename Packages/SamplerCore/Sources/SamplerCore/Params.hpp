@@ -31,8 +31,10 @@ const char *choiceLabel(int id, int index);
 // Comb filter type: the comb's delay as a frequency (sample rate / delay), from |SC_P_FILTER|.
 constexpr float kCombLowHz = 30.0f, kCombHighHz = 4000.0f;
 float combDelayHz(float filter);
-// The FILTER value nearest `filter` (same sign) whose sounding comb pitch is an equal-tempered semitone.
-float combSnap(float filter);
+// The FILTER value nearest `filter` (same sign) whose sounding comb pitch is a note of `scale` (SCCombScale)
+// on `root` (0 = C).
+float combSnap(float filter, int scale, int root);
+int combScaleNotes(int scale);
 
 /// SC_P_FX_ORDER value ⇄ insert chain (see sc_fx_order_encode/decode).
 int encodeFxOrder(const int32_t *order);

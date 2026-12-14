@@ -139,14 +139,25 @@ final class AppModel {
     }
 
     /// Whether a control is greyed out and ignores input because another setting makes it do nothing: DUCK AMOUNT
-    /// while DUCK is off; the comb's KEY while the filter is the DJ type.
+    /// while DUCK is off; the comb's KEY while the filter is the DJ type, and its ROOT unless KEY is a scale.
     func isDisabled(_ p: SCParamID) -> Bool {
-        (p == SC_G_REC_DUCK && value(SC_G_REC_DUCK_ON) < 0.5) || (p == SC_P_FILTER_KEY && value(SC_P_FILTER_TYPE) < 0.5)
+        if p == SC_G_REC_DUCK { return value(SC_G_REC_DUCK_ON) < 0.5 }
+        if p == SC_P_FILTER_KEY { return value(SC_P_FILTER_TYPE) < 0.5 }
+        if p == SC_P_FILTER_ROOT {
+            return value(SC_P_FILTER_TYPE) < 0.5 || Int(value(SC_P_FILTER_KEY).rounded()) <= Int(SC_SCALE_CHROMATIC.rawValue)
+        }
+        return false
     }
 
-    /// Whether a track's FILTER steps through notes: the comb type with KEY on.
+    /// Whether a track's FILTER steps through notes: the comb type with a KEY.
     func filterSnapsToNotes(track: Int? = nil) -> Bool {
         value(SC_P_FILTER_TYPE, track: track) > 0.5 && value(SC_P_FILTER_KEY, track: track) > 0.5
+    }
+
+    /// FILTER snapped to the track's KEY and ROOT.
+    func snapFilter(_ v: Float, track: Int? = nil) -> Float {
+        sc_comb_snap(v, Int32(value(SC_P_FILTER_KEY, track: track).rounded()),
+                     Int32(value(SC_P_FILTER_ROOT, track: track).rounded()))
     }
 
     /// Solo is exclusive: turning it on for a track turns it off on every other track; tapping a soloed
@@ -170,7 +181,7 @@ final class AppModel {
     func set(_ p: SCParamID, _ v: Float, track: Int? = nil) {
         let t = track ?? selectedTrack
         // With KEY snapping, FILTER itself stores whole notes, so the dial steps from one to the next.
-        let v = p == SC_P_FILTER && filterSnapsToNotes(track: t) ? sc_comb_snap(v) : v
+        let v = p == SC_P_FILTER && filterSnapsToNotes(track: t) ? snapFilter(v, track: t) : v
         let stored = core.set(p, v, track: t)
         let i = Int(p.rawValue)
         if i >= CoreEngine.trackParamCount {
@@ -178,7 +189,7 @@ final class AppModel {
         } else {
             trackValues[t][i] = stored
         }
-        if (p == SC_P_FILTER_TYPE || p == SC_P_FILTER_KEY) && filterSnapsToNotes(track: t) {
+        if (p == SC_P_FILTER_TYPE || p == SC_P_FILTER_KEY || p == SC_P_FILTER_ROOT) && filterSnapsToNotes(track: t) {
             set(SC_P_FILTER, value(SC_P_FILTER, track: t), track: t)
         }
     }

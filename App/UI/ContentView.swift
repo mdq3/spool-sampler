@@ -450,7 +450,9 @@ struct ParamControl: View {
         let spec = model.spec(p)
         let value = model.value(p)
         let accent = spec.isGlobal ? Theme.global : Theme.tracks[model.selectedTrack]
-        if spec.isOnOff {
+        if p == SC_P_FILTER_KEY {
+            KeySelector(accent: accent, height: size)
+        } else if spec.isOnOff {
             ParamSwitch(spec: spec, isOn: value > 0.5, accent: accent, label: spec.shortName,
                         disabled: model.isDisabled(p), height: size) { model.set(p, $0 ? 1 : 0) }
         } else if spec.unit == SC_UNIT_CHOICE {
@@ -461,13 +463,15 @@ struct ParamControl: View {
                 label: spec.shortName,
                 optionLabel: { model.display(p, Float($0)) },
                 groups: Page.isModDestParam(p) ? Page.modDestGroups : nil,
-                style: Page.columnSpan(p) > 1 ? .split : .dropdown
+                style: Page.columnSpan(p) > 1 ? .split : .dropdown,
+                disabled: model.isDisabled(p)
             ) { model.set(p, $0) }
         } else {
             let eff = spec.isModulatable ? model.effectiveValue(p) : nil
             let disabled = model.isDisabled(p)
-            // FILTER stepping through notes: a longer travel, about 6 points a semitone, with a tick on each.
+            // FILTER stepping through notes: a longer travel, about 6 points a note of the scale, with a tick on each.
             let notes = p == SC_P_FILTER && model.filterSnapsToNotes()
+            let notesPerOctave = Float(sc_comb_scale_notes(Int32(model.value(SC_P_FILTER_KEY).rounded())))
             Knob(
                 spec: spec,
                 value: value,
@@ -477,7 +481,7 @@ struct ParamControl: View {
                 valueText: disabled ? "OFF" : model.display(p, value),
                 size: size,
                 disabled: disabled,
-                travel: notes ? 1_000 : 220
+                travel: notes ? 1_000 * notesPerOctave / 12 : 220
             ) { model.set(p, $0) }
             .sensoryFeedback(.selection, trigger: value) { _, _ in notes }
         }

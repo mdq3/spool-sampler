@@ -964,9 +964,9 @@ void Track::resetFilterState() {
 void Track::fxComb(float *sigL, float *sigR, int n) {
     // Feedback comb: y = x + g·y[n - D]. Peaks at multiples of sr/D for g > 0; for g < 0 at the odd
     // multiples of sr/2D (hollow, an octave down). FILTER's distance from centre sets D, its sign g's
-    // (KEY snaps the pitch to semitones); RESONANCE sets |g|. The wet signal is scaled by sqrt(1 - g²), which keeps broadband material at
+    // (KEY snaps the pitch to a scale on ROOT); RESONANCE sets |g|. The wet signal is scaled by sqrt(1 - g²), which keeps broadband material at
     // about its own loudness while the peaks ring above it; a soft clip in the loop bounds the ringing.
-    const float f = base_[SC_P_FILTER_KEY] > 0.5f ? combSnap(eff_[SC_P_FILTER]) : eff_[SC_P_FILTER];
+    const float f = combSnap(eff_[SC_P_FILTER], (int)(base_[SC_P_FILTER_KEY] + 0.5f), (int)(base_[SC_P_FILTER_ROOT] + 0.5f));
     const float r = 1.0f - eff_[SC_P_RESONANCE];
     const float gTarget = (f < 0 ? -0.97f : 0.97f) * (1.0f - r * r);
     const float dMax = (float)combMask_ - 2.0f;

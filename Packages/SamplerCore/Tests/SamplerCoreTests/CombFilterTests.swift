@@ -137,7 +137,7 @@ import Testing
 
     @Test func snapLandsOnSemitonesOnBothSides() {
         for f in stride(from: Float(-1), through: 1, by: 0.013) {
-            let s = sc_comb_snap(f)
+            let s = sc_comb_snap(f, Int32(SC_SCALE_CHROMATIC.rawValue), 0)
             let semis = semitonesFromA440(sc_comb_hz(s))
             #expect(abs(semis - semis.rounded()) < 0.01, "f \(f)")
             #expect((s < 0) == (f < 0), "f \(f) changed side")
@@ -148,13 +148,55 @@ import Testing
     }
 
     @Test func snapIsIdempotentAndKnowsA() {
-        let a = sc_comb_snap(Float(log(220.0 / 30) / log(4000 / 30.0)) + 0.002)
+        let a = sc_comb_snap(Float(log(220.0 / 30) / log(4000 / 30.0)) + 0.002, Int32(SC_SCALE_CHROMATIC.rawValue), 0)
         #expect(abs(sc_comb_hz(a) - 220) < 0.05)
-        #expect(abs(sc_comb_snap(a) - a) < 1e-5)
+        #expect(abs(sc_comb_snap(a, Int32(SC_SCALE_CHROMATIC.rawValue), 0) - a) < 1e-5)
     }
 
-    @Test func keyIsASwitch() {
-        #expect(sc_param_choice_label(SC_P_FILTER_KEY, 1).map { String(cString: $0) } == "On")
+    @Test func keyAndRootAreChoices() {
+        let label = { (p: SCParamID, i: Int32) in sc_param_choice_label(p, i).map { String(cString: $0) } }
+        #expect(label(SC_P_FILTER_KEY, 0) == "Off")
+        #expect(label(SC_P_FILTER_KEY, 1) == "Chromatic") // old projects' "On"
+        #expect(label(SC_P_FILTER_KEY, Int32(SC_SCALE_MINOR_PENT.rawValue)) == "Minor Pent")
+        #expect(label(SC_P_FILTER_ROOT, 0) == "C" && label(SC_P_FILTER_ROOT, 11) == "B")
+        #expect(sc_comb_scale_notes(Int32(SC_SCALE_MAJOR.rawValue)) == 7)
+        #expect(sc_comb_scale_notes(Int32(SC_SCALE_MAJOR_PENT.rawValue)) == 5)
+    }
+
+    @Test func offLeavesFilterAlone() {
+        #expect(sc_comb_snap(0.4321, Int32(SC_SCALE_OFF.rawValue), 0) == 0.4321)
+    }
+
+    /// MIDI note of a snapped FILTER value's sounding pitch.
+    func midi(_ f: Float) -> Float { 69 + semitonesFromA440(sc_comb_hz(f)) }
+
+    @Test(arguments: [(SC_SCALE_MAJOR, [0, 2, 4, 5, 7, 9, 11]), (SC_SCALE_MINOR, [0, 2, 3, 5, 7, 8, 10]),
+                      (SC_SCALE_DORIAN, [0, 2, 3, 5, 7, 9, 10]), (SC_SCALE_MIXOLYDIAN, [0, 2, 4, 5, 7, 9, 10]),
+                      (SC_SCALE_MAJOR_PENT, [0, 2, 4, 7, 9]), (SC_SCALE_MINOR_PENT, [0, 3, 5, 7, 10])])
+    func scalesSnapToTheirNearestNote(scale: SCCombScale, steps: [Int]) {
+        for root in [0, 4, 9] {
+            let classes = Set(steps.map { ($0 + root) % 12 })
+            for f in stride(from: Float(-1), through: 1, by: 0.0071) {
+                let s = sc_comb_snap(f, Int32(scale.rawValue), Int32(root))
+                let n = midi(s)
+                #expect(abs(n - n.rounded()) < 0.01)
+                #expect(classes.contains(((Int(n.rounded()) % 12) + 12) % 12), "\(scale) root \(root) f \(f)")
+                #expect((s < 0) == (f < 0) && abs(s) <= 1)
+                // Nearest: no note of the scale is closer to the unsnapped pitch (within the range).
+                let m = midi(f)
+                for c in Int(m) - 6...Int(m) + 6 where classes.contains(((c % 12) + 12) % 12) {
+                    let hz = 440 * pow(2, Float(c - 69) / 12), lo: Float = f < 0 ? 15 : 30, hi: Float = f < 0 ? 2000 : 4000
+                    if hz >= lo && hz <= hi { #expect(abs(n - m) <= abs(Float(c) - m) + 1e-3, "\(scale) f \(f)") }
+                }
+            }
+        }
+    }
+
+    @Test func rootShiftsTheScale() {
+        // C# itself: in C# major, not in C major (which goes to C or D).
+        let cs4 = Float(log(277.18 / 30) / log(4000 / 30.0))
+        #expect(abs(midi(sc_comb_snap(cs4, Int32(SC_SCALE_MAJOR.rawValue), 1)) - 61) < 0.01)
+        #expect(abs(midi(sc_comb_snap(cs4, Int32(SC_SCALE_MAJOR.rawValue), 0)) - 61) > 0.5)
     }
 
     @Test func keySnapsTheSoundingPitch() {

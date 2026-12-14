@@ -78,7 +78,8 @@ struct Table {
         set(SC_P_RESONANCE, "Resonance", "RESO", 0, 1, 0.2f, SC_UNIT_PERCENT, M);
         set(SC_P_FILTER_MIX, "Filter Mix", "MIX", 0, 1, 0, SC_UNIT_PERCENT, M);
         set(SC_P_FILTER_TYPE, "Filter Type", "TYPE", 0, 1, 0, SC_UNIT_CHOICE, false, D);
-        set(SC_P_FILTER_KEY, "Comb Key Snap", "KEY", 0, 1, 0, SC_UNIT_CHOICE, false, D);
+        set(SC_P_FILTER_KEY, "Comb Key Snap", "KEY", 0, SC_SCALE_COUNT - 1, 0, SC_UNIT_CHOICE, false, D);
+        set(SC_P_FILTER_ROOT, "Comb Key Root", "ROOT", 0, 11, 0, SC_UNIT_CHOICE, false, D);
         set(SC_P_FX_ORDER, "FX Order", "ORDER", 0, SC_FX_ORDER_COUNT - 1, 0, SC_UNIT_INTEGER, false, D);
         set(SC_P_DRIVE, "Drive", "DRIVE", 0, 1, 0, SC_UNIT_PERCENT, M);
         set(SC_P_LEVEL, "Level", "LEVEL", 0, 1, 0.8f, SC_UNIT_PERCENT, M);
@@ -176,17 +177,48 @@ float combDelayHz(float filter) {
     return kCombLowHz * std::pow(kCombHighHz / kCombLowHz, std::fmin(std::fabs(filter), 1.0f));
 }
 
-float combSnap(float filter) {
+// Pitch classes of each SCCombScale from its root, bit i = i semitones up.
+constexpr uint16_t kScaleMasks[SC_SCALE_COUNT] = {
+    0xFFF,                                                                  // off (unused)
+    0xFFF,                                                                  // chromatic
+    (1 << 0) | (1 << 2) | (1 << 4) | (1 << 5) | (1 << 7) | (1 << 9) | (1 << 11), // major
+    (1 << 0) | (1 << 2) | (1 << 3) | (1 << 5) | (1 << 7) | (1 << 8) | (1 << 10), // natural minor
+    (1 << 0) | (1 << 2) | (1 << 3) | (1 << 5) | (1 << 7) | (1 << 9) | (1 << 10), // dorian
+    (1 << 0) | (1 << 2) | (1 << 4) | (1 << 5) | (1 << 7) | (1 << 9) | (1 << 10), // mixolydian
+    (1 << 0) | (1 << 2) | (1 << 4) | (1 << 7) | (1 << 9),                   // major pentatonic
+    (1 << 0) | (1 << 3) | (1 << 5) | (1 << 7) | (1 << 10),                  // minor pentatonic
+};
+
+int combScaleNotes(int scale) {
+    if (scale < 0 || scale >= SC_SCALE_COUNT) return 12;
+    int n = 0;
+    for (int i = 0; i < 12; ++i) n += (kScaleMasks[scale] >> i) & 1;
+    return n;
+}
+
+float combSnap(float filter, int scale, int root) {
+    if (scale <= SC_SCALE_OFF || scale >= SC_SCALE_COUNT) return filter;
+    const uint16_t mask = kScaleMasks[scale];
+    root = ((root % 12) + 12) % 12;
     // Negative feedback sounds an octave below the delay's frequency.
     const bool neg = filter < 0;
     const float octave = neg ? 0.5f : 1.0f;
     const float lo = kCombLowHz * octave, hi = kCombHighHz * octave;
     const float hz = combDelayHz(filter) * octave;
-    const float semis = 12.0f * std::log2(hz / 440.0f);
-    float n = std::round(semis);
-    if (440.0f * std::exp2(n / 12.0f) < lo) n += 1.0f;
-    if (440.0f * std::exp2(n / 12.0f) > hi) n -= 1.0f;
-    const float delayHz = 440.0f * std::exp2(n / 12.0f) / octave;
+    const float midi = 69.0f + 12.0f * std::log2(hz / 440.0f);
+    // The nearest in-range MIDI note of the scale (every scale has a note within 4 semitones).
+    float best = std::round(midi), bestDist = 1e9f;
+    for (int c = (int)std::floor(midi) - 6; c <= (int)std::ceil(midi) + 6; ++c) {
+        if (!((mask >> ((((c - root) % 12) + 12) % 12)) & 1)) continue;
+        const float cHz = 440.0f * std::exp2((float)(c - 69) / 12.0f);
+        if (cHz < lo * 0.9999f || cHz > hi * 1.0001f) continue;
+        const float d = std::fabs((float)c - midi);
+        if (d < bestDist) {
+            bestDist = d;
+            best = (float)c;
+        }
+    }
+    const float delayHz = 440.0f * std::exp2((best - 69.0f) / 12.0f) / octave;
     const float mag = std::log(delayHz / kCombLowHz) / std::log(kCombHighHz / kCombLowHz);
     return neg ? -mag : mag;
 }
@@ -200,6 +232,9 @@ const char *choiceLabel(int id, int index) {
     static const char *offOn[] = {"Off", "On"};
     static const char *directions[] = {"Up", "Down", "Both"};
     static const char *filterTypes[] = {"DJ", "Comb"};
+    static const char *scales[] = {"Off", "Chromatic", "Major", "Minor", "Dorian", "Mixolydian", "Major Pent",
+                                   "Minor Pent"};
+    static const char *notes[] = {"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"};
 
     auto pick = [index](const char *const *arr, int count) -> const char * {
         return (index >= 0 && index < count) ? arr[index] : nullptr;
@@ -209,9 +244,10 @@ const char *choiceLabel(int id, int index) {
     if (id == SC_P_REC_SOURCE) return pick(sources, 2);
     if (id == SC_P_PITCH_DIRECTION) return pick(directions, 3);
     if (id == SC_P_FILTER_TYPE) return pick(filterTypes, 2);
+    if (id == SC_P_FILTER_KEY) return pick(scales, SC_SCALE_COUNT);
+    if (id == SC_P_FILTER_ROOT) return pick(notes, 12);
     if (id == SC_P_SCRUB || id == SC_P_BOUNCE || id == SC_P_HEAD2 || id == SC_G_DELAY_REVERSE || id == SC_P_MUTE ||
-        id == SC_P_SOLO || id == SC_G_REC_DUCK_ON || id == SC_G_REC_ECHO_CANCEL ||
-        id == SC_P_FILTER_KEY)
+        id == SC_P_SOLO || id == SC_G_REC_DUCK_ON || id == SC_G_REC_ECHO_CANCEL)
         return pick(offOn, 2);
     if (id >= SC_P_MOD1_SHAPE && id <= SC_P_MOD4_DEST) {
         const int field = (id - SC_P_MOD1_SHAPE) % SC_MOD_FIELDS;
