@@ -451,7 +451,8 @@ struct ParamControl: View {
         let value = model.value(p)
         let accent = spec.isGlobal ? Theme.global : Theme.tracks[model.selectedTrack]
         if spec.isOnOff {
-            ParamSwitch(spec: spec, isOn: value > 0.5, accent: accent, label: spec.shortName) { model.set(p, $0 ? 1 : 0) }
+            ParamSwitch(spec: spec, isOn: value > 0.5, accent: accent, label: spec.shortName,
+                        disabled: model.isDisabled(p), height: size) { model.set(p, $0 ? 1 : 0) }
         } else if spec.unit == SC_UNIT_CHOICE {
             ChoiceSelector(
                 spec: spec,
@@ -465,6 +466,8 @@ struct ParamControl: View {
         } else {
             let eff = spec.isModulatable ? model.effectiveValue(p) : nil
             let disabled = model.isDisabled(p)
+            // FILTER stepping through notes: a longer travel, about 6 points a semitone, with a tick on each.
+            let notes = p == SC_P_FILTER && model.filterSnapsToNotes()
             Knob(
                 spec: spec,
                 value: value,
@@ -473,8 +476,10 @@ struct ParamControl: View {
                 label: spec.shortName,
                 valueText: disabled ? "OFF" : model.display(p, value),
                 size: size,
-                disabled: disabled
+                disabled: disabled,
+                travel: notes ? 1_000 : 220
             ) { model.set(p, $0) }
+            .sensoryFeedback(.selection, trigger: value) { _, _ in notes }
         }
     }
 }

@@ -113,6 +113,10 @@ typedef enum {
     SC_P_FILTER,
     SC_P_RESONANCE,
     SC_P_FILTER_MIX,    /* wet/dry crossfade (0 = off, the default; 1 = fully filtered) */
+    SC_P_FILTER_TYPE,   /* 0 = DJ (FILTER: LP below centre, HP above); 1 = comb (FILTER's distance from centre is
+                           the comb's pitch, its sign the feedback polarity: - hollow, + bright; RESONANCE is the
+                           feedback). Changes duck the track briefly. */
+    SC_P_FILTER_KEY,    /* comb type: Off/On, snap the comb's pitch (after modulation) to the nearest semitone */
     SC_P_FX_ORDER,      /* order of the insert chain, 0..SC_FX_ORDER_COUNT-1: see sc_fx_order_decode.
                            0 = crush → ring → pitch → phaser → chorus → filter. Changes duck the track briefly. */
     SC_P_DRIVE,
@@ -169,7 +173,7 @@ typedef enum {
     SC_UNIT_INTEGER,
     SC_UNIT_CHOICE,     /* labels via sc_param_choice_label */
     SC_UNIT_MOD_RATE,   /* text via sc_describe_mod_rate */
-    SC_UNIT_FILTER,     /* -1 LP … 0 off … +1 HP */
+    SC_UNIT_FILTER,     /* -1 LP … 0 off … +1 HP (DJ type); see sc_comb_hz for the comb type */
     SC_UNIT_PAN,
     SC_UNIT_HZ,
     SC_UNIT_BITS,       /* bit depth; the max value means off */
@@ -277,6 +281,12 @@ void sc_describe_mod_rate(float rate, int32_t synced, char *out, int32_t maxLen)
  * encode returns -1 unless `order` names each insert exactly once; decode clamps the value. */
 int32_t sc_fx_order_encode(const int32_t *order);
 void sc_fx_order_decode(int32_t value, int32_t *order);
+/* Comb filter type: the pitch, in Hz, that a SC_P_FILTER value sounds at (the fundamental of the comb's peaks;
+ * negative feedback sounds an octave below its delay). 0 counts as positive. */
+float sc_comb_hz(float filter);
+/* The SC_P_FILTER value nearest `filter`, on its side of centre, whose comb pitch (sc_comb_hz) is a semitone of
+ * twelve-tone equal temperament (A4 = 440 Hz). */
+float sc_comb_snap(float filter);
 
 /* telemetry */
 SCTrackState sc_track_state(const SCEngine *engine, int32_t track);

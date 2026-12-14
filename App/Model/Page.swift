@@ -77,7 +77,9 @@ extension Page {
     /// are two dials wide, SLICE PLAYBACK a full row. Off/On switches take one, like a dial.
     static func columnSpan(_ id: SCParamID) -> Int {
         if id == SC_P_ORDER { return 4 }
-        if id == SC_P_REC_SOURCE || id == SC_P_PITCH_DIRECTION || isModField(id, SC_MOD_SYNC) { return 2 }
+        if id == SC_P_REC_SOURCE || id == SC_P_PITCH_DIRECTION || id == SC_P_FILTER_TYPE || isModField(id, SC_MOD_SYNC) {
+            return 2
+        }
         return 1
     }
 
@@ -123,7 +125,7 @@ extension SCInsert: @retroactive Identifiable {
         case SC_FX_PITCH: [SC_P_PITCH_SHIFT, SC_P_PITCH_INTERVAL, SC_P_PITCH_DIRECTION, SC_P_PITCH_DOUBLE]
         case SC_FX_PHASER: [SC_P_PHASER_RATE, SC_P_PHASER_DEPTH, SC_P_PHASER_FEEDBACK]
         case SC_FX_CHORUS: [SC_P_CHORUS_RATE, SC_P_CHORUS_DEPTH]
-        default: [SC_P_FILTER, SC_P_RESONANCE]
+        default: [SC_P_FILTER_TYPE, SC_P_FILTER, SC_P_RESONANCE, SC_P_FILTER_KEY]
         }
     }
 

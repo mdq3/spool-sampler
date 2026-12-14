@@ -68,7 +68,7 @@ Design pillars
 - [ ] More fx
   - [x] Reverse delay
   - [x] Pitch shifter (with doubler)
-  - [ ] Comb filter
+  - [x] Comb filter
   - [ ] Time stretch
   - [ ] Grain delay
   - [ ] Resonator

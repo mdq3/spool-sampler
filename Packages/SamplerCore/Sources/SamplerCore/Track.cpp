@@ -108,8 +108,11 @@ void Track::prepare(float sampleRate, size_t capacityFrames, uint32_t seed, bool
         effectiveOut[p].store(eff_[p]);
     }
     grainHead_ = base_[SC_P_GRAIN_POS];
-    for (auto &f : lp_) f.reset();
-    for (auto &f : hp_) f.reset();
+    const size_t combLen = nextPow2((size_t)(sr_ / kCombLowHz) + 4);
+    for (auto &c : comb_) c.assign(combLen, 0.0f);
+    combMask_ = combLen - 1;
+    filterType_ = (int)(base_[SC_P_FILTER_TYPE] + 0.5f);
+    resetFilterState();
     crushPhase_ = 1;
     crushHeld_[0] = crushHeld_[1] = 0;
     ringPhase_ = 0;
@@ -840,11 +843,17 @@ void Track::runInserts(float *sigL, float *sigR, int n) {
     // A new order can't crossfade (each effect has one state, so it can't run in both orders at
     // once): the chain's output ducks to silence over a few ms, the order swaps, the effects run a
     // moment in silence to flush the old order's audio out of their delay lines, and it fades back in.
+    // A new filter type swaps the same way, starting the filter afresh.
     const int want = (int)base_[SC_P_FX_ORDER];
-    float duckTarget = want == orderCode_ ? 1.0f : 0.0f;
+    const int wantType = (int)(base_[SC_P_FILTER_TYPE] + 0.5f);
+    float duckTarget = want == orderCode_ && wantType == filterType_ ? 1.0f : 0.0f;
     if (duckTarget == 0.0f && duckGain_ <= 0.0f) {
         orderCode_ = want;
         decodeFxOrder(orderCode_, order_);
+        if (wantType != filterType_) {
+            filterType_ = wantType;
+            resetFilterState();
+        }
         duckTarget = 1.0f;
         duckHold_ = (int)(kOrderHoldSeconds * sr_);
     }
@@ -943,7 +952,56 @@ void Track::fxRing(float *sigL, float *sigR, int n) {
     if (mixTarget <= 0.0f && ringMix_.cur < 1e-6f) ringMix_.set(0); // ramp rounding: really off
 }
 
+void Track::resetFilterState() {
+    for (auto &f : lp_) f.reset();
+    for (auto &f : hp_) f.reset();
+    for (auto &c : comb_) std::fill(c.begin(), c.end(), 0.0f);
+    combW_ = 0;
+    combDelay_ = sr_ / combDelayHz(eff_[SC_P_FILTER]);
+    combG_ = 0;
+}
+
+void Track::fxComb(float *sigL, float *sigR, int n) {
+    // Feedback comb: y = x + g·y[n - D]. Peaks at multiples of sr/D for g > 0; for g < 0 at the odd
+    // multiples of sr/2D (hollow, an octave down). FILTER's distance from centre sets D, its sign g's
+    // (KEY snaps the pitch to semitones); RESONANCE sets |g|. The wet signal is scaled by sqrt(1 - g²), which keeps broadband material at
+    // about its own loudness while the peaks ring above it; a soft clip in the loop bounds the ringing.
+    const float f = base_[SC_P_FILTER_KEY] > 0.5f ? combSnap(eff_[SC_P_FILTER]) : eff_[SC_P_FILTER];
+    const float r = 1.0f - eff_[SC_P_RESONANCE];
+    const float gTarget = (f < 0 ? -0.97f : 0.97f) * (1.0f - r * r);
+    const float dMax = (float)combMask_ - 2.0f;
+    const float dTarget = clampf(sr_ / combDelayHz(f), 2.0f, dMax);
+    const float dStep = (dTarget - combDelay_) / (float)n;
+    const float gStep = (gTarget - combG_) / (float)n;
+    filterMix_.target(eff_[SC_P_FILTER_MIX], n);
+    float *sig[2] = {sigL, sigR};
+    for (int i = 0; i < n; ++i) {
+        const float m = filterMix_.next();
+        combDelay_ += dStep;
+        combG_ += gStep;
+        const float norm = std::sqrt(1.0f - combG_ * combG_);
+        const float rp = (float)combW_ - combDelay_ + (float)(combMask_ + 1);
+        const size_t i0 = (size_t)rp;
+        const float fr = rp - (float)i0;
+        for (int c = 0; c < 2; ++c) {
+            const float *buf = comb_[c].data();
+            const float a = buf[i0 & combMask_], b = buf[(i0 + 1) & combMask_];
+            const float y = 2.0f * softSat(0.5f * (sig[c][i] + combG_ * (a + (b - a) * fr)));
+            comb_[c][combW_] = y;
+            const float wet = y * norm;
+            sig[c][i] = m >= 1.0f ? wet : sig[c][i] + (wet - sig[c][i]) * m;
+        }
+        combW_ = (combW_ + 1) & combMask_;
+    }
+    combDelay_ = dTarget;
+    combG_ = gTarget;
+}
+
 void Track::fxFilter(float *sigL, float *sigR, int n) {
+    if (filterType_ == 1) {
+        fxComb(sigL, sigR, n);
+        return;
+    }
     // DJ filter: LP below centre, HP above. Always runs, so its state is warm when MIX comes up.
     const float f = eff_[SC_P_FILTER];
     const float reso = eff_[SC_P_RESONANCE];

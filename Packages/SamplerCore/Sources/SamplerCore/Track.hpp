@@ -119,6 +119,8 @@ private:
     void fxCrush(float *sigL, float *sigR, int n);
     void fxRing(float *sigL, float *sigR, int n);
     void fxFilter(float *sigL, float *sigR, int n);
+    void fxComb(float *sigL, float *sigR, int n);
+    void resetFilterState();
 
     float sr_ = 48000;
     size_t cap_ = 0;
@@ -218,6 +220,12 @@ private:
     PitchShifter pitch_;
 
     SVF lp_[2], hp_[2];
+    // filter type as applied (SC_P_FILTER_TYPE); a change ducks the chain like a change of order
+    int filterType_ = 0;
+    // comb filter: one feedback delay line per channel (a power of two long, for the lowest comb pitch)
+    std::vector<float> comb_[2];
+    size_t combMask_ = 0, combW_ = 0;
+    float combDelay_ = 0, combG_ = 0; // delay in samples and feedback, ramped across each block
     Ramp gainL_, gainR_, sendDelay_, sendReverb_;
     float muteGain_ = 1; // fades over 5 ms toward 0 (muted) or 1 (audible)
     Rng rng_;

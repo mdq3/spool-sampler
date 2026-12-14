@@ -1,21 +1,26 @@
 import SwiftUI
 
 /// Toggle switch for Off/On params (`ParamSpec.isOnOff`), shown in the knob grid in place of a knob.
-/// The whole cell is the tap target; the switch fills with the accent when on. Same height as a `Knob`.
+/// The whole cell is the tap target; the switch fills with the accent when on. Same height as a `Knob` of `height`.
 struct ParamSwitch: View {
     let spec: ParamSpec
     let isOn: Bool
     let accent: Color
     let label: String
+    /// Faded and ignoring taps, like a disabled `Knob`.
+    var disabled = false
+    /// Matches the knobs it sits beside.
+    var height: CGFloat = 62
     let onChange: (Bool) -> Void
-
-    private static let height: CGFloat = 62
 
     var body: some View {
         VStack(spacing: 4) {
             Toggle(spec.name, isOn: Binding(get: { isOn }, set: { onChange($0) }))
                 .toggleStyle(CellSwitchStyle(accent: accent))
-                .frame(height: Self.height)
+                .frame(height: height)
+                .opacity(disabled ? 0.35 : 1)
+                .allowsHitTesting(!disabled)
+                .disabled(disabled)
 
             Text(label)
                 .font(Theme.mono(9, weight: .semibold))

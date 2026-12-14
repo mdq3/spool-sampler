@@ -12,6 +12,8 @@ struct Knob: View {
     let valueText: String
     var size: CGFloat = 62
     var disabled = false
+    /// Points of drag for the knob's full travel.
+    var travel: Float = 220
     let onChange: (Float) -> Void
 
     /// Normalized value when the current drag began; nil when the knob isn't held. A gesture state
@@ -20,7 +22,6 @@ struct Knob: View {
 
     private static let startAngle = 135.0
     private static let sweep = 270.0
-    private static let dragRange: Float = 220 // points for full travel
 
     var body: some View {
         let norm = spec.toNorm(value)
@@ -72,7 +73,7 @@ struct Knob: View {
         DragGesture(minimumDistance: 2)
             .updating($dragStartNorm) { g, start, _ in
                 if start == nil { start = currentNorm }
-                let delta = Float(-g.translation.height + g.translation.width * 0.3) / Self.dragRange
+                let delta = Float(-g.translation.height + g.translation.width * 0.3) / travel
                 let n = min(1, max(0, (start ?? currentNorm) + delta))
                 onChange(spec.fromNorm(n))
             }

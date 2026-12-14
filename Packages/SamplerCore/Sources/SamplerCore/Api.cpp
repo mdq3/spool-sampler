@@ -134,6 +134,13 @@ void sc_describe_mod_rate(float rate, int32_t synced, char *out, int32_t maxLen)
     sc::describeModRate(rate, synced != 0, out, maxLen);
 }
 
+float sc_comb_hz(float filter) {
+    const float hz = sc::combDelayHz(filter);
+    return filter < 0 ? hz * 0.5f : hz;
+}
+
+float sc_comb_snap(float filter) { return sc::combSnap(filter); }
+
 int32_t sc_fx_order_encode(const int32_t *order) { return order ? sc::encodeFxOrder(order) : -1; }
 
 void sc_fx_order_decode(int32_t value, int32_t *order) {

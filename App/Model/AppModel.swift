@@ -139,9 +139,14 @@ final class AppModel {
     }
 
     /// Whether a control is greyed out and ignores input because another setting makes it do nothing: DUCK AMOUNT
-    /// while DUCK is off.
+    /// while DUCK is off; the comb's KEY while the filter is the DJ type.
     func isDisabled(_ p: SCParamID) -> Bool {
-        p == SC_G_REC_DUCK && value(SC_G_REC_DUCK_ON) < 0.5
+        (p == SC_G_REC_DUCK && value(SC_G_REC_DUCK_ON) < 0.5) || (p == SC_P_FILTER_KEY && value(SC_P_FILTER_TYPE) < 0.5)
+    }
+
+    /// Whether a track's FILTER steps through notes: the comb type with KEY on.
+    func filterSnapsToNotes(track: Int? = nil) -> Bool {
+        value(SC_P_FILTER_TYPE, track: track) > 0.5 && value(SC_P_FILTER_KEY, track: track) > 0.5
     }
 
     /// Solo is exclusive: turning it on for a track turns it off on every other track; tapping a soloed
@@ -164,12 +169,17 @@ final class AppModel {
 
     func set(_ p: SCParamID, _ v: Float, track: Int? = nil) {
         let t = track ?? selectedTrack
+        // With KEY snapping, FILTER itself stores whole notes, so the dial steps from one to the next.
+        let v = p == SC_P_FILTER && filterSnapsToNotes(track: t) ? sc_comb_snap(v) : v
         let stored = core.set(p, v, track: t)
         let i = Int(p.rawValue)
         if i >= CoreEngine.trackParamCount {
             globalValues[i - CoreEngine.trackParamCount] = stored
         } else {
             trackValues[t][i] = stored
+        }
+        if (p == SC_P_FILTER_TYPE || p == SC_P_FILTER_KEY) && filterSnapsToNotes(track: t) {
+            set(SC_P_FILTER, value(SC_P_FILTER, track: t), track: t)
         }
     }
 
@@ -179,6 +189,9 @@ final class AppModel {
             let slot = (Int(p.rawValue) - Int(SC_P_MOD1_SHAPE.rawValue)) / Int(SC_MOD_FIELDS)
             let synced = value(sc_mod_param(Int32(slot), SC_MOD_SYNC)) > 0.5
             return s.format(v, synced: synced)
+        }
+        if p == SC_P_FILTER && value(SC_P_FILTER_TYPE) > 0.5 {
+            return filterSnapsToNotes() ? ParamSpec.formatCombNote(v) : ParamSpec.formatComb(v)
         }
         return s.format(v)
     }

@@ -1,3 +1,4 @@
+import Foundation
 import SamplerCore
 import Testing
 @testable import Spool
@@ -33,7 +34,7 @@ import Testing
     @Test func everyInsertParamBelongsToExactlyOneEffect() {
         let listed = SCInsert.all.flatMap { $0.params + [$0.mixParam] }.map(\.rawValue)
         #expect(Set(listed).count == listed.count)
-        let range = SC_P_CRUSH_BITS.rawValue...SC_P_FILTER_MIX.rawValue
+        let range = SC_P_CRUSH_BITS.rawValue...SC_P_FILTER_KEY.rawValue
         #expect(Set(listed) == Set(range))
         #expect(Set(SCInsert.all.map(\.title)).count == SCInsert.all.count)
     }
@@ -151,5 +152,36 @@ import Testing
         #expect(SC_FX_PITCH.rows == [[SC_P_PITCH_SHIFT, SC_P_PITCH_INTERVAL], [SC_P_PITCH_DIRECTION],
                                      [SC_P_PITCH_DOUBLE, SC_P_PITCH_MIX]])
         #expect(SC_FX_PHASER.rows == [[SC_P_PHASER_RATE, SC_P_PHASER_DEPTH], [SC_P_PHASER_FEEDBACK, SC_P_PHASER_MIX]])
+        #expect(SC_FX_FILTER.rows == [[SC_P_FILTER_TYPE], [SC_P_FILTER, SC_P_RESONANCE],
+                                     [SC_P_FILTER_KEY, SC_P_FILTER_MIX]])
+    }
+
+    @MainActor @Test func combTypeShowsFilterAsPitch() {
+        let m = AppModel()
+        #expect(m.display(SC_P_FILTER, -0.5) == "LP 50")
+        m.set(SC_P_FILTER_TYPE, 1)
+        #expect(m.display(SC_P_FILTER, 0) == "+30Hz")
+        #expect(m.display(SC_P_FILTER, 1) == "+4.0k")
+        #expect(m.display(SC_P_FILTER, -1) == "−2.0k")
+        #expect(ParamSpec(SC_P_FILTER_TYPE).format(1) == "Comb")
+    }
+
+    @MainActor @Test func keySnapStepsFilterThroughNotes() {
+        let m = AppModel()
+        #expect(m.isDisabled(SC_P_FILTER_KEY)) // DJ type: KEY does nothing
+        let a3 = Float(log(220.0 / 30) / log(4000 / 30.0))
+        m.set(SC_P_FILTER, a3 + 0.003)
+        m.set(SC_P_FILTER_TYPE, 1)
+        #expect(!m.isDisabled(SC_P_FILTER_KEY))
+        #expect(m.value(SC_P_FILTER) == a3 + 0.003) // not snapped until KEY is on
+        m.set(SC_P_FILTER_KEY, 1) // turning KEY on snaps the current pitch
+        #expect(abs(m.value(SC_P_FILTER) - a3) < 1e-4)
+        #expect(m.display(SC_P_FILTER, m.value(SC_P_FILTER)) == "+A3")
+        m.set(SC_P_FILTER, -a3 - 0.004) // negative feedback sounds an octave down
+        #expect(m.display(SC_P_FILTER, m.value(SC_P_FILTER)) == "−A2")
+        #expect(abs(m.value(SC_P_FILTER) + a3) < 1e-4)
+        m.set(SC_P_FILTER_KEY, 0)
+        m.set(SC_P_FILTER, a3 + 0.003)
+        #expect(m.value(SC_P_FILTER) == a3 + 0.003)
     }
 }

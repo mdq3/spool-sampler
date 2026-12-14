@@ -49,6 +49,23 @@ struct ParamSpec: Identifiable, Sendable {
         return n < names.count ? names[n] : "\(n)st"
     }
 
+    /// FILTER's value with the comb filter type: the comb's pitch, signed by its feedback polarity
+    /// ("−" hollow, "+" bright).
+    static func formatComb(_ v: Float) -> String {
+        let hz = sc_comb_hz(v)
+        let text = hz >= 1000 ? String(format: "%.1fk", hz / 1000) : "\(Int(hz.rounded()))Hz"
+        return (v < 0 ? "−" : "+") + text
+    }
+
+    /// FILTER's value with the comb type and KEY on: the nearest note to the comb's pitch, signed by its
+    /// feedback polarity ("+A3", "−C#2").
+    static func formatCombNote(_ v: Float) -> String {
+        let names = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"]
+        let midi = Int((69 + 12 * log2(Double(sc_comb_hz(v)) / 440)).rounded())
+        let octave = Int((Double(midi) / 12).rounded(.down)) - 1
+        return (v < 0 ? "−" : "+") + names[((midi % 12) + 12) % 12] + "\(octave)"
+    }
+
     /// Human readable value. `synced` is only used for LFO rate params.
     func format(_ v: Float, synced: Bool = false) -> String {
         switch unit {
