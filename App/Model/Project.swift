@@ -248,10 +248,10 @@ extension AppModel {
         }
     }
 
-    /// Saves the current tracks and settings: over `target` if given, else over the current project
-    /// when `asNew` is false and there is one, otherwise as a new project called `name`.
-    func saveProject(name: String? = nil, asNew: Bool = false, over target: ProjectInfo? = nil) async throws {
-        let existing = target ?? (asNew ? nil : currentProject)
+    /// Saves the current tracks and settings over the current project when `asNew` is false and
+    /// there is one, otherwise as a new project called `name`. Never over any other project.
+    func saveProject(name: String? = nil, asNew: Bool = false) async throws {
+        let existing = asNew ? nil : currentProject
         let trimmed = name?.trimmingCharacters(in: .whitespacesAndNewlines)
         let title = (trimmed?.isEmpty == false ? trimmed : nil) ?? existing?.name ?? "Untitled"
         let id = existing?.id ?? UUID()

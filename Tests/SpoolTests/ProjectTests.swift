@@ -131,20 +131,23 @@ import Testing
         #expect(listed.modified == Date(timeIntervalSince1970: 1_767_323_045))
     }
 
-    @Test func saveOverAnotherProjectReplacesItAndMakesItCurrent() async throws {
+    @Test func savingOnlyOverwritesTheLoadedProject() async throws {
         let m = AppModel(projectStore: tempStore())
         m.recordSine(track: 0)
         try await m.saveProject(name: "A", asNew: true)
         let a = try #require(m.currentProject)
         try await m.saveProject(name: "B", asNew: true)
+        let b = try #require(m.currentProject)
         m.set(SC_P_LEVEL, 0.2, track: 0)
-        try await m.saveProject(over: a)
+        try await m.saveProject()
         #expect(m.projects.count == 2)
-        #expect(m.currentProject?.id == a.id)
-        #expect(m.currentProject?.name == "A")
+        #expect(m.currentProject?.id == b.id)
 
         m.set(SC_P_LEVEL, 1, track: 0)
         try await m.loadProject(try #require(m.projects.first { $0.id == a.id }))
+        settleLoad(m)
+        #expect(!approxEqual(m.value(SC_P_LEVEL, track: 0), 0.2))
+        try await m.loadProject(try #require(m.projects.first { $0.id == b.id }))
         settleLoad(m)
         #expect(approxEqual(m.value(SC_P_LEVEL, track: 0), 0.2))
     }

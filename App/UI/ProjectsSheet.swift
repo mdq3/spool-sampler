@@ -33,7 +33,8 @@ struct ProjectButton: View {
     }
 }
 
-/// Save as a new project, and a card per saved project with its own Save (over it), Load and Delete.
+/// Save as a new project, and a card per saved project with Load and Delete; the open project's card
+/// also has Save (over it). Other projects can't be saved over.
 struct ProjectsSheet: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
@@ -41,7 +42,6 @@ struct ProjectsSheet: View {
     @State private var confirmingNew = false
     @State private var naming = false
     @State private var newName = ""
-    @State private var saveTarget: ProjectInfo?
     @State private var loadTarget: ProjectInfo?
     @State private var deleteTarget: ProjectInfo?
     @State private var errorText: String?
@@ -80,7 +80,7 @@ struct ProjectsSheet: View {
                     }
                     ForEach(model.projects) { p in
                         ProjectCard(project: p, isCurrent: p.id == model.currentProject?.id,
-                                    save: { saveTapped(p) },
+                                    save: { run(dismissAfter: true) { try await model.saveProject() } },
                                     load: { loadTarget = p },
                                     delete: { deleteTarget = p })
                     }
@@ -112,14 +112,6 @@ struct ProjectsSheet: View {
             Button("Cancel", role: .cancel) {}
         } message: {
             Text("Saves all four tracks' samples and every setting.")
-        }
-        .alert("Save Over “\(saveTarget?.name ?? "")”?", isPresented: present($saveTarget), presenting: saveTarget) { p in
-            Button("Save Over", role: .destructive) {
-                run(dismissAfter: true) { try await model.saveProject(over: p) }
-            }
-            Button("Cancel", role: .cancel) {}
-        } message: { _ in
-            Text("This project will be replaced by the current tracks and settings.")
         }
         .alert("Load “\(loadTarget?.name ?? "")”?", isPresented: present($loadTarget), presenting: loadTarget) { p in
             Button("Load") {
@@ -157,15 +149,6 @@ struct ProjectsSheet: View {
         .buttonStyle(.plain)
     }
 
-    /// Saving over the open project needs no confirmation; over any other project it does.
-    private func saveTapped(_ p: ProjectInfo) {
-        if p.id == model.currentProject?.id {
-            run(dismissAfter: true) { try await model.saveProject(over: p) }
-        } else {
-            saveTarget = p
-        }
-    }
-
     private func run(dismissAfter: Bool, _ work: @escaping @MainActor () async throws -> Void) {
         Task {
             do {
@@ -183,8 +166,8 @@ struct ProjectsSheet: View {
     }
 }
 
-/// A saved project: its name, date and size over a row of Save, Load and Delete buttons. The open
-/// project's card is filled in sand.
+/// A saved project: its name, date and size over a row of Load and Delete buttons. The open
+/// project's card is filled in sand and also has Save.
 struct ProjectCard: View {
     let project: ProjectInfo
     let isCurrent: Bool
@@ -204,7 +187,12 @@ struct ProjectCard: View {
                 .foregroundStyle(Theme.dim)
                 .padding(.top, -10)
             HStack(spacing: 8) {
-                button("SAVE", "square.and.arrow.down", tint: Theme.ui, action: save)
+                if isCurrent {
+                    button("SAVE", "square.and.arrow.down", tint: Theme.ui, action: save)
+                } else {
+                    // Keeps Load and Delete the same size and place as on the open project's card.
+                    Color.clear.frame(maxWidth: .infinity, minHeight: 52).accessibilityHidden(true)
+                }
                 button("LOAD", "tray.and.arrow.up", tint: Theme.ui, action: load)
                 button("DELETE", "trash", tint: Theme.record, action: delete)
             }
