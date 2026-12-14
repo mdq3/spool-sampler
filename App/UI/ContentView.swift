@@ -443,7 +443,7 @@ struct ColumnsLayout: Layout {
 }
 
 /// The tempo and time signature, with a light per beat that follows the clock while it runs (the metronome icon
-/// filled while the click sounds). Sits in the header beside the project button; opens the CLOCK tab.
+/// filled while the click sounds, and flipping on each beat). Sits in the header beside the project button; opens the CLOCK tab.
 struct TempoPad: View {
     @Environment(AppModel.self) private var model
 
@@ -454,8 +454,17 @@ struct TempoPad: View {
             HStack(spacing: 6) {
                 Image(systemName: c.clicking != 0 ? "metronome.fill" : "metronome")
                     .font(.system(size: 12, weight: .semibold))
+                    // Mirrored on every other beat while the clock runs, so the arm swings in time. Counted across
+                    // bars, so odd meters keep alternating over the barline.
+                    .scaleEffect(x: c.running != 0 && (Int(c.bar) * Int(c.beatsPerBar) + Int(c.beat)) % 2 == 1 ? -1 : 1)
                 VStack(spacing: 3) {
-                    Text("\(Int(model.value(SC_G_TEMPO).rounded())) · \(model.meterText)")
+                    // Sized for a three-digit tempo (hidden template), so the pad doesn't shrink going below 100.
+                    Text("000 · \(model.meterText)")
+                        .hidden()
+                        .overlay {
+                            Text("\(Int(model.value(SC_G_TEMPO).rounded())) · \(model.meterText)")
+                                .fixedSize()
+                        }
                         .font(Theme.mono(10, weight: .semibold))
                         .lineLimit(1)
                         .fixedSize()
