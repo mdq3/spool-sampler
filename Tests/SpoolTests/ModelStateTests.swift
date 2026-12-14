@@ -182,6 +182,16 @@ import Testing
         #expect(m.fxOrder == reordered)
     }
 
+    @Test func fxPageShowsTheTopEffectUntilOneIsPicked() {
+        let m = AppModel()
+        #expect(m.fxSlot == SC_FX_CRUSH)
+        m.setFXOrder([SC_FX_PHASER, SC_FX_CHORUS, SC_FX_PITCH, SC_FX_CRUSH, SC_FX_FILTER, SC_FX_RING])
+        #expect(m.fxSlot == SC_FX_PHASER)
+        m.fxSlot = SC_FX_RING
+        m.setFXOrder([SC_FX_CRUSH, SC_FX_RING, SC_FX_PITCH, SC_FX_PHASER, SC_FX_CHORUS, SC_FX_FILTER])
+        #expect(m.fxSlot == SC_FX_RING)
+    }
+
     @Test func effectsAreOnOnlyWithSomeMix() {
         let m = AppModel()
         m.settle()

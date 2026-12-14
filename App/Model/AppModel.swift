@@ -27,8 +27,13 @@ final class AppModel {
     /// tray follows the tray exactly.
     var trayDrag: CGFloat = 0
     var modSlot = 0
-    /// The effect shown on the FX page.
-    var fxSlot: SCInsert = SC_FX_FILTER
+    /// The effect picked on the FX page, if any yet.
+    private var fxPicked: SCInsert?
+    /// The effect shown on the FX page: the one picked, else the top of the chain.
+    var fxSlot: SCInsert {
+        get { fxPicked ?? fxOrder.first ?? SC_FX_FILTER }
+        set { fxPicked = newValue }
+    }
     var mixTab: MixTab = .mixer
 
     /// A page tab was pressed: opens the tray on that page, or folds it if that page is already up.

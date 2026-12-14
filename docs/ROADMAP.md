@@ -73,6 +73,7 @@ Design pillars
   - [ ] Grain delay
   - [ ] Resonator
   - [ ] Compressor (can it replace normalize?)
+  - [ ] EQ - per track or master?
   - [ ] Allow disabling of all fx on track
 
 ## Phase 4 — integration
