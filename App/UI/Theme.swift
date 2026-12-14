@@ -2,49 +2,49 @@ import SamplerCore
 import SwiftUI
 
 enum Theme {
-    // "Quiet chrome": neutral controls (bone in dark mode, ink in light mode); track colours appear
+    // "Quiet chrome": neutral controls (apricot on petrol in dark mode, ink in light mode); track colours appear
     // only where they carry meaning (the audio itself, and which knobs belong to the selected track).
     // Every colour has a light and a dark value and follows the system appearance.
-    static let background = dyn(light: 0xF3F1ED, dark: 0x0F0F0F)
-    static let bar = dyn(light: 0xE9E6E1, dark: 0x171717)
-    static let panel = dyn(light: 0xFFFFFF, dark: 0x1E1E1E)
-    static let panelHi = dyn(light: 0xE4E0DA, dark: 0x2A2A2A)
-    static let line = dyn(light: 0xD3CFC8, dark: 0x3A3A3A)
+    static let background = dyn(light: 0xF3F1ED, dark: 0x0F1617)
+    static let bar = dyn(light: 0xE9E6E1, dark: 0x141D1E)
+    static let panel = dyn(light: 0xFFFFFF, dark: 0x1A2526)
+    static let panelHi = dyn(light: 0xE4E0DA, dark: 0x233031)
+    static let line = dyn(light: 0xD3CFC8, dark: 0x344446)
     /// Dividing rules (`Rule`): between the transport rows, between the FX rail and its settings.
-    static let rule = dyn(light: 0xD3CFC8, dark: 0x222222)
+    static let rule = dyn(light: 0xD3CFC8, dark: 0x1E2A2B)
     static let ruleThickness: CGFloat = 1
-    static let dim = dyn(light: 0x6F6B65, dark: 0x868686)
+    static let dim = dyn(light: 0x6F6B65, dark: 0x85999A)
     /// Primary text and marks drawn over panels (playhead, mod dots).
-    static let text = dyn(light: 0x1C1A18, dark: 0xF5F5F5)
+    static let text = dyn(light: 0x1C1A18, dark: 0xE5EDEC)
     static let record = dyn(light: 0xD63C41, dark: 0xE5484D)
     /// Selection and chrome.
-    static let ui = dyn(light: 0x736C64, dark: 0xECE8E1)
+    static let ui = dyn(light: 0x736C64, dark: 0xE0AE84)
     /// Parameters shared by all tracks.
-    static let global = dyn(light: 0x736C64, dark: 0xECE8E1)
+    static let global = dyn(light: 0x736C64, dark: 0xE0AE84)
     /// Text and icons on a lit (filled) control.
-    static let onAccent = dyn(light: 0xFFFFFF, dark: 0x111111)
-    /// Selected track pad and selected segment (mode, LFO slot). Dark: a lighter fill. Light: a
+    static let onAccent = dyn(light: 0xFFFFFF, dark: 0x24160C)
+    /// Selected track pad and selected segment (mode, LFO slot). Dark: a lighter petrol fill. Light: a
     /// warm sand block, deep enough to stand out from the tray as well as the page.
-    static let padSelected = dyn(light: 0xD3C1A4, dark: 0x373634)
-    static let selectedControl = dyn(light: 0xD3C1A4, dark: 0x2A2A2A)
-    /// Lit PLAY / PLAY ALL and the shown page's tab: deep sand with dark text in light mode, bone in dark mode.
-    static let transportLit = dyn(light: 0xD3C1A4, dark: 0xECE8E1)
-    static let onTransportLit = dyn(light: 0x1C1A18, dark: 0x111111)
+    static let padSelected = dyn(light: 0xD3C1A4, dark: 0x25393B)
+    static let selectedControl = dyn(light: 0xD3C1A4, dark: 0x233536)
+    /// Lit PLAY / PLAY ALL and the shown page's tab: deep sand with dark text in light mode, apricot with dark text in dark mode.
+    static let transportLit = dyn(light: 0xD3C1A4, dark: 0xD49D72)
+    static let onTransportLit = dyn(light: 0x1C1A18, dark: 0x24160C)
     /// Meter track and scope baseline inside the selected pad: lighter than the sand fill so they
     /// don't disappear into it.
-    static let padSelectedTrack = dyn(light: 0xF6F2EC, dark: 0x3A3A3A)
+    static let padSelectedTrack = dyn(light: 0xF6F2EC, dark: 0x38504F)
     /// Scope baseline inside the selected pad: a darker sand, so it reads as a quiet line on the fill.
-    static let padSelectedBaseline = dyn(light: 0xBFAE90, dark: 0x3A3A3A)
+    static let padSelectedBaseline = dyn(light: 0xBFAE90, dark: 0x38504F)
     /// Tape heads and position markers on the waveform.
-    static let playhead = dyn(light: 0x736C64, dark: 0xF5F5F5)
+    static let playhead = dyn(light: 0x736C64, dark: 0xF0DCC8)
     /// Fader caps.
-    static let thumb = dyn(light: 0xFFFFFF, dark: 0xECE8E1)
+    static let thumb = dyn(light: 0xFFFFFF, dark: 0xAFC0BF)
 
     static let tracks: [Color] = [
         dyn(light: 0xDCC25E, dark: 0xDCC25E), // yellow
         dyn(light: 0x6A93CB, dark: 0x3C6CAC), // steel blue
-        dyn(light: 0xCC7493, dark: 0xB24169), // rose
-        dyn(light: 0x5AA67C, dark: 0x5AA67C), // sage green
+        dyn(light: 0xCC7493, dark: 0xB04E8A), // rose (a cooler berry in dark mode)
+        dyn(light: 0x5AA67C, dark: 0x4F8F4C), // sage green (a deeper green in dark mode, apart from the petrol and the yellow)
     ]
 
     /// A track's colour inside its selected pad (scope trace and meter). The yellow is as light as the sand
