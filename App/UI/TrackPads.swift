@@ -8,7 +8,10 @@ struct TrackPads: View {
     var body: some View {
         HStack(spacing: 8) {
             ForEach(0..<CoreEngine.trackCount, id: \.self) { t in
-                TrackPad(index: t, state: model.states[t], scope: model.scopes[t], selected: model.selectedTrack == t)
+                TrackPad(index: t, state: model.states[t], scope: model.scopes[t], selected: model.selectedTrack == t,
+                         muted: model.value(SC_P_MUTE, track: t) > 0.5,
+                         soloed: model.value(SC_P_SOLO, track: t) > 0.5,
+                         audible: model.isAudible(track: t))
                     .onTapGesture { model.selectedTrack = t }
                     .modifier(SampleMenu(track: t, menu: SampleMenuState(model, track: t)))
             }
@@ -93,37 +96,62 @@ private struct TrackPad: View {
     let state: SCTrackState
     let scope: [Float]
     let selected: Bool
+    let muted: Bool
+    let soloed: Bool
+    /// False while its own mute or another track's solo silences it: the pad fades like a disabled control
+    /// (it can still be selected for editing).
+    let audible: Bool
 
     var body: some View {
-        let color = Theme.tracks[index]
+        let color = audible ? Theme.tracks[index] : Theme.dim
         VStack(alignment: .leading, spacing: 5) {
             HStack {
                 Text("Track \(index + 1)")
                     .font(Theme.mono(13, weight: .bold))
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
+                    .opacity(audible ? 1 : 0.4)
                 Spacer()
                 statusDot
             }
-            Text(state.isEmpty ? "—" : modeLabel)
-                .font(Theme.mono(9))
-                .foregroundStyle(Theme.dim)
-            ScopeView(scope: scope, color: color,
-                      baseline: state.isRunning ? nil : selected ? Theme.padSelectedBaseline : Theme.line)
-                .frame(height: 26)
-            LevelMeter(level: state.peak, color: color, track: selected ? Theme.padSelectedTrack : Theme.line)
-                .frame(height: 4)
+            HStack(spacing: 3) {
+                Text(state.isEmpty ? "—" : modeLabel)
+                    .font(Theme.mono(9))
+                    .foregroundStyle(Theme.dim)
+                    .opacity(audible ? 1 : 0.4)
+                Spacer(minLength: 0)
+                if soloed { badge("S", fill: Theme.tracks[index], text: Theme.onAccent) }
+                if muted { badge("M", fill: Theme.transportLit, text: Theme.onTransportLit) }
+            }
+            .frame(height: 12)
+            Group {
+                ScopeView(scope: scope, color: color,
+                          baseline: state.isRunning ? nil : selected ? Theme.padSelectedBaseline : Theme.line)
+                    .frame(height: 26)
+                LevelMeter(level: state.peak, color: color, track: selected ? Theme.padSelectedTrack : Theme.line)
+                    .frame(height: 4)
+            }
+            .opacity(audible ? 1 : 0.3)
         }
         .padding(8)
         .frame(maxWidth: .infinity)
         .background(selected ? Theme.padSelected : Theme.panel, in: RoundedRectangle(cornerRadius: 8))
         .foregroundStyle(Theme.text)
         .accessibilityElement()
-        .accessibilityLabel("Track \(index + 1), \(state.statusLabel)")
+        .accessibilityLabel("Track \(index + 1), \(state.statusLabel)\(soloed ? ", soloed" : "")\(muted ? ", muted" : "")\(audible ? "" : ", silent")")
         .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
     }
 
     private var modeLabel: String { state.mode.title }
+
+    /// MUTE / SOLO marker under the status icon, lit like the mixer's M / S buttons.
+    private func badge(_ title: String, fill: Color, text: Color) -> some View {
+        Text(title)
+            .font(Theme.mono(8, weight: .bold))
+            .foregroundStyle(text)
+            .frame(width: 12, height: 12)
+            .background(fill, in: RoundedRectangle(cornerRadius: 3))
+    }
 
     @ViewBuilder private var statusDot: some View {
         switch state.status {

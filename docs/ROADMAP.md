@@ -51,8 +51,8 @@ Design pillars
 - [ ] Better varispeed overdub (interpolated write head) and loop-seam crossfade on record end
 - [ ] Handle sample-rate changes on route change without wiping loops (resample buffers)
 - [ ] Haptics, accessibility labels, landscape/iPad layout
-- [ ] Show mute/solo status in track button. Disable non-playing track buttons.
-- [ ] Do not allow saving over other projects - save button only appears for loaded project.
+- [x] Show mute/solo status in track button. Disable non-playing track buttons.
+- [x] Do not allow saving over other projects - save button only appears for loaded project.
 - [ ] Detect project changes. If no changes do not warn when new/changing project.
 
 ## Phase 3 — deeper modulation & performance

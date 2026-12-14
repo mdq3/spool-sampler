@@ -150,6 +150,21 @@ import Testing
         #expect((0..<CoreEngine.trackCount).allSatisfy { m.value(SC_P_SOLO, track: $0) == 0 })
     }
 
+    @Test func muteAndSoloCancelEachOther() {
+        let m = AppModel()
+        m.toggleMute(track: 1)
+        m.toggleSolo(track: 1)
+        #expect(m.value(SC_P_SOLO, track: 1) == 1 && m.value(SC_P_MUTE, track: 1) == 0)
+        m.toggleMute(track: 1)
+        #expect(m.value(SC_P_MUTE, track: 1) == 1 && m.value(SC_P_SOLO, track: 1) == 0)
+        m.toggleMute(track: 1)
+        #expect(m.value(SC_P_MUTE, track: 1) == 0 && m.value(SC_P_SOLO, track: 1) == 0)
+        // Other tracks' mutes are left alone.
+        m.toggleMute(track: 0)
+        m.toggleSolo(track: 2)
+        #expect(m.value(SC_P_MUTE, track: 0) == 1)
+    }
+
     @Test func globalsAreSharedByAllTracks() {
         let m = AppModel()
         m.set(SC_G_DELAY_LEVEL, 0.33, track: 2)

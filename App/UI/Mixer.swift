@@ -121,7 +121,7 @@ private struct MixerStrip: View {
 }
 
 /// A track's MUTE and SOLO toggles, side by side: mute lights warm sand, solo the track colour.
-/// Solo is exclusive (see `AppModel.toggleSolo`).
+/// Solo is exclusive, and mute and solo cancel each other (see `AppModel.toggleSolo` / `toggleMute`).
 private struct MuteSoloButtons: View {
     @Environment(AppModel.self) private var model
     let track: Int
@@ -139,7 +139,7 @@ private struct MuteSoloButtons: View {
     private func button(_ p: SCParamID, _ title: String, lit: Color, onLit: Color) -> some View {
         let on = model.value(p, track: track) > 0.5
         return Button {
-            if p == SC_P_SOLO { model.toggleSolo(track: track) } else { model.set(p, on ? 0 : 1, track: track) }
+            if p == SC_P_SOLO { model.toggleSolo(track: track) } else { model.toggleMute(track: track) }
         } label: {
             Text(title)
                 .font(Theme.mono(11, weight: .bold))

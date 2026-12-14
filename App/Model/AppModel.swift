@@ -132,13 +132,21 @@ final class AppModel {
     }
 
     /// Solo is exclusive: turning it on for a track turns it off on every other track; tapping a soloed
-    /// track's solo turns it off (and nothing is soloed).
+    /// track's solo turns it off (and nothing is soloed). Soloing a muted track unmutes it.
     func toggleSolo(track: Int) {
         let on = value(SC_P_SOLO, track: track) < 0.5
         for t in 0..<CoreEngine.trackCount where t != track && value(SC_P_SOLO, track: t) > 0.5 {
             set(SC_P_SOLO, 0, track: t)
         }
+        if on && value(SC_P_MUTE, track: track) > 0.5 { set(SC_P_MUTE, 0, track: track) }
         set(SC_P_SOLO, on ? 1 : 0, track: track)
+    }
+
+    /// Mute and solo cancel each other: muting a soloed track also unsolos it.
+    func toggleMute(track: Int) {
+        let on = value(SC_P_MUTE, track: track) < 0.5
+        if on && value(SC_P_SOLO, track: track) > 0.5 { set(SC_P_SOLO, 0, track: track) }
+        set(SC_P_MUTE, on ? 1 : 0, track: track)
     }
 
     func set(_ p: SCParamID, _ v: Float, track: Int? = nil) {
