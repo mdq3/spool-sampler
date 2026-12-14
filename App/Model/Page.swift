@@ -30,10 +30,10 @@ enum Page: String, CaseIterable, Identifiable {
         case .tape:
             // START/END are set with the waveform calipers (still modulatable); SCRUB with the
             // waveform's SCRUB button. DUB FEEDBACK is left off for now and stays at its default.
-            // DUCK, DUCK AMOUNT and ECHO CANCEL are global (how recording from the mic deals with the speaker's
-            // playback, for every track), shown here beside REC SOURCE.
+            // ECHO CANCEL, DUCK and DUCK AMOUNT are global (how recording from the mic deals with the speaker's
+            // playback, for every track), shown together on the row under REC SOURCE.
             [ParamSection("PLAYBACK", [SC_P_SPEED, SC_P_BRAKE]),
-             ParamSection("RECORDING", [SC_P_REC_SOURCE, SC_G_REC_DUCK_ON, SC_G_REC_DUCK, SC_G_REC_ECHO_CANCEL])]
+             ParamSection("RECORDING", [SC_P_REC_SOURCE, SC_G_REC_ECHO_CANCEL, SC_G_REC_DUCK_ON, SC_G_REC_DUCK])]
         case .source:
             switch mode {
             case SC_MODE_CHOP:
@@ -81,6 +81,12 @@ extension Page {
             return 2
         }
         return 1
+    }
+
+    /// Whether the control on a plain knob page is the last on its row (what follows starts the next): REC
+    /// SOURCE, so the mic's speaker settings (ECHO CANCEL, DUCK, DUCK AMOUNT) share the row under it.
+    static func endsRow(_ id: SCParamID) -> Bool {
+        id == SC_P_REC_SOURCE
     }
 
     /// Each track's mixer strip on the MIX page, top to bottom.
