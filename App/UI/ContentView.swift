@@ -538,28 +538,30 @@ struct ModSlotBar: View {
                 let selected = model.modSlot == slot
                 let on = model.lfoIsOn(slot: slot)
                 let value = on ? modValue(st, slot) : 0
-                Button {
-                    model.modSlot = slot
-                } label: {
-                    VStack(spacing: 4) {
-                        Text("LFO \(slot + 1)")
-                            .font(Theme.mono(10, weight: .semibold))
-                        BipolarBar(value: value, color: accent)
-                            .frame(height: 4)
-                        Text(model.modDestName(slot: slot))
-                            .font(Theme.mono(8))
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.7)
-                            .foregroundStyle(Theme.dim)
-                    }
-                    // Switched off: greyed, like an effect on the FX rail.
-                    .foregroundStyle(on || selected ? Theme.text : Theme.dim)
-                    .opacity(on ? 1 : 0.45)
-                    .padding(6)
-                    .frame(maxWidth: .infinity)
-                    .background(selected ? Theme.selectedControl : Theme.panel, in: RoundedRectangle(cornerRadius: 6))
+                VStack(spacing: 4) {
+                    Text("LFO \(slot + 1)")
+                        .font(Theme.mono(10, weight: .semibold))
+                    BipolarBar(value: value, color: accent)
+                        .frame(height: 4)
+                    Text(model.modDestName(slot: slot))
+                        .font(Theme.mono(8))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
+                        .foregroundStyle(Theme.dim)
                 }
-                .buttonStyle(.plain)
+                // Switched off: greyed, like an effect on the FX rail.
+                .foregroundStyle(on || selected ? Theme.text : Theme.dim)
+                .opacity(on ? 1 : 0.45)
+                .padding(6)
+                .frame(maxWidth: .infinity)
+                .background(selected ? Theme.selectedControl : Theme.panel, in: RoundedRectangle(cornerRadius: 6))
+                .contentShape(Rectangle())
+                // Tap to edit it, double tap to switch it on / off.
+                .gesture(TapOrDoubleTap { model.modSlot = slot } doubleTap: { model.toggleLFO(slot: slot) })
+                .accessibilityElement(children: .combine)
+                .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
+                .accessibilityAction { model.modSlot = slot }
+                .accessibilityAction(named: on ? "Turn off" : "Turn on") { model.toggleLFO(slot: slot) }
             }
         }
     }

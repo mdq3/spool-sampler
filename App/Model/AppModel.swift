@@ -229,6 +229,12 @@ final class AppModel {
 
     func lfoIsOn(slot: Int) -> Bool { value(sc_mod_param(Int32(slot), SC_MOD_ON)) > 0.5 }
 
+    /// Flip an effect's ON switch on the selected track (a double tap on its block on the FX rail).
+    func toggleFX(_ fx: SCInsert) { set(fx.onParam, fxIsOn(fx) ? 0 : 1) }
+
+    /// Flip an LFO's ON switch on the selected track (a double tap on its block in the LFO bar).
+    func toggleLFO(slot: Int) { set(sc_mod_param(Int32(slot), SC_MOD_ON), lfoIsOn(slot: slot) ? 0 : 1) }
+
     /// Whether a control is greyed out (but still adjustable) because its effect or LFO is switched off.
     func isSwitchedOff(_ p: SCParamID) -> Bool {
         if Page.isModField(p, SC_MOD_ON) { return false }

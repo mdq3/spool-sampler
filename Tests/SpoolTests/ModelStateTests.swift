@@ -219,6 +219,19 @@ import Testing
         #expect(m.isSwitchedOff(sc_mod_param(1, SC_MOD_DEST)))
     }
 
+    @Test func doubleTapTogglesFlipEffectsAndLFOs() {
+        let m = AppModel()
+        #expect(!m.fxIsOn(SC_FX_PHASER))
+        m.toggleFX(SC_FX_PHASER)
+        #expect(m.fxIsOn(SC_FX_PHASER))
+        m.toggleFX(SC_FX_PHASER)
+        #expect(!m.fxIsOn(SC_FX_PHASER))
+        m.toggleLFO(slot: 3)
+        #expect(m.lfoIsOn(slot: 3))
+        m.toggleLFO(slot: 3)
+        #expect(!m.lfoIsOn(slot: 3))
+    }
+
     @Test func lfoRateReadsAsLoopsWhenSynced() {
         let m = AppModel()
         // LFOs start synced to the loop.

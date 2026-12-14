@@ -2,7 +2,7 @@ import SamplerCore
 import SwiftUI
 
 /// FX page: the selected track's insert chain as a rail down the left, in the order the sound runs
-/// through it (tap a block to edit it, hold and drag it to reorder), and the chosen effect's
+/// through it (tap a block to edit it, double tap it to switch it on / off, hold and drag it to reorder), and the chosen effect's
 /// controls beside it. Every effect has an ON switch (by its title) and the same MIX dial (dry → wet).
 /// The rail and the settings scroll on their own, so in the half tray either can be scrolled
 /// without moving the other out of view. Fills the height it is given (the tray's).
@@ -92,15 +92,11 @@ private struct FXRail: View {
                     .offset(y: slot * Self.pitch + (lifted ? dragY : 0))
                     .zIndex(lifted ? 1 : 0)
                     .gesture(HoldDrag { phase in reorder(fx, phase, order: order) })
-                    // Alongside the hold-to-drag, which would otherwise swallow a quick tap.
-                    .simultaneousGesture(TapGesture().onEnded { model.fxSlot = fx })
-                    .accessibilityElement(children: .ignore)
-                    .accessibilityLabel(fx.title.capitalized)
-                    .accessibilityValue(mixText(fx))
-                    .accessibilityAddTraits(model.fxSlot == fx ? [.isButton, .isSelected] : .isButton)
-                    .accessibilityAction { model.fxSlot = fx }
-                    .accessibilityAction(named: "Move up") { move(fx, by: -1, in: order) }
-                    .accessibilityAction(named: "Move down") { move(fx, by: 1, in: order) }
+                    // Both UIKit recognizers: a tap ends before the hold would begin.
+                    .gesture(TapOrDoubleTap { model.fxSlot = fx } doubleTap: { model.toggleFX(fx) })
+                    .modifier(BlockAccessibility(fx: fx, value: mixText(fx), selected: model.fxSlot == fx, on: model.fxIsOn(fx),
+                                                 select: { model.fxSlot = fx }, toggle: { model.toggleFX(fx) },
+                                                 move: { move(fx, by: $0, in: order) }))
             }
         }
         .frame(height: CGFloat(order.count) * Self.pitch - Self.gap, alignment: .top)
@@ -205,6 +201,29 @@ private struct FXRail: View {
     private func mixText(_ fx: SCInsert) -> String {
         let mix = model.value(fx.mixParam)
         return model.fxIsOn(fx) ? "Mix \(model.display(fx.mixParam, mix))" : "Off"
+    }
+}
+
+/// A rail block for VoiceOver: one button that selects the effect, with actions to switch it and move it.
+private struct BlockAccessibility: ViewModifier {
+    let fx: SCInsert
+    let value: String
+    let selected: Bool
+    let on: Bool
+    let select: () -> Void
+    let toggle: () -> Void
+    let move: (Int) -> Void
+
+    func body(content: Content) -> some View {
+        content
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(fx.title.capitalized)
+            .accessibilityValue(value)
+            .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
+            .accessibilityAction { select() }
+            .accessibilityAction(named: on ? "Turn off" : "Turn on") { toggle() }
+            .accessibilityAction(named: "Move up") { move(-1) }
+            .accessibilityAction(named: "Move down") { move(1) }
     }
 }
 

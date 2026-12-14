@@ -1,7 +1,7 @@
 import SamplerCore
 import SwiftUI
 
-/// Four track pads: tap to select. Shows status, mode and level.
+/// Four track pads: tap to select, double tap to mute / unmute. Shows status, mode and level.
 struct TrackPads: View {
     @Environment(AppModel.self) private var model
 
@@ -12,7 +12,10 @@ struct TrackPads: View {
                          muted: model.value(SC_P_MUTE, track: t) > 0.5,
                          soloed: model.value(SC_P_SOLO, track: t) > 0.5,
                          audible: model.isAudible(track: t))
-                    .onTapGesture { model.selectedTrack = t }
+                    .gesture(TapOrDoubleTap { model.selectedTrack = t } doubleTap: { model.toggleMute(track: t) })
+                    .accessibilityAction(named: model.value(SC_P_MUTE, track: t) > 0.5 ? "Unmute" : "Mute") {
+                        model.toggleMute(track: t)
+                    }
                     .modifier(SampleMenu(track: t, menu: SampleMenuState(model, track: t)))
             }
         }
