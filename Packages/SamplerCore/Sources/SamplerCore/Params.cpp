@@ -112,6 +112,10 @@ struct Table {
         set(SC_G_SHIMMER, "Shimmer", "SHIMMER", 0, 1, 0, SC_UNIT_PERCENT);
         set(SC_G_REVERB_LEVEL, "Reverb Return", "RETURN", 0, 1, 0.8f, SC_UNIT_PERCENT);
         set(SC_G_MONITOR, "Input Monitor", "MONITOR", 0, 1, 0, SC_UNIT_PERCENT);
+        // Output level while recording from the mic on the speaker: lower keeps more of the loop out of the take,
+        // higher lets the player hear it better. Off: the loop plays at full level (and bleeds in at full level).
+        set(SC_G_REC_DUCK_ON, "Record Duck", "DUCK", 0, 1, 1, SC_UNIT_CHOICE, false, D);
+        set(SC_G_REC_DUCK, "Duck Amount", "DUCK AMOUNT", -60, 0, -12, SC_UNIT_DB);
         set(SC_G_MASTER, "Master", "MASTER", 0, 1, 0.85f, SC_UNIT_PERCENT);
 
         dests[0] = -1;
@@ -182,7 +186,7 @@ const char *choiceLabel(int id, int index) {
     if (id == SC_P_REC_SOURCE) return pick(sources, 2);
     if (id == SC_P_PITCH_DIRECTION) return pick(directions, 3);
     if (id == SC_P_SCRUB || id == SC_P_BOUNCE || id == SC_P_HEAD2 || id == SC_G_DELAY_REVERSE || id == SC_P_MUTE ||
-        id == SC_P_SOLO)
+        id == SC_P_SOLO || id == SC_G_REC_DUCK_ON)
         return pick(offOn, 2);
     if (id >= SC_P_MOD1_SHAPE && id <= SC_P_MOD4_DEST) {
         const int field = (id - SC_P_MOD1_SHAPE) % SC_MOD_FIELDS;

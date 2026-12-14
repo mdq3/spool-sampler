@@ -142,6 +142,8 @@ typedef enum {
     SC_G_SHIMMER,
     SC_G_REVERB_LEVEL,
     SC_G_MONITOR,
+    SC_G_REC_DUCK_ON,   /* 0/1: duck the output while recording from the mic on the speaker */
+    SC_G_REC_DUCK,      /* dB the output drops to then */
     SC_G_MASTER,
     SC_PARAM_COUNT
 } SCParamID;
@@ -169,7 +171,8 @@ typedef enum {
     SC_UNIT_FILTER,     /* -1 LP … 0 off … +1 HP */
     SC_UNIT_PAN,
     SC_UNIT_HZ,
-    SC_UNIT_BITS        /* bit depth; the max value means off */
+    SC_UNIT_BITS,       /* bit depth; the max value means off */
+    SC_UNIT_DB          /* decibels */
 } SCUnit;
 
 typedef struct {
@@ -235,12 +238,12 @@ int32_t sc_sample_capacity(const SCEngine *engine);
 int32_t sc_copy_sample(const SCEngine *engine, int32_t track, float *left, float *right, int32_t maxFrames);
 int32_t sc_paste_sample(SCEngine *engine, int32_t track, const float *left, const float *right, int32_t frames);
 int32_t sc_paste_pending(const SCEngine *engine);
-/* Mute the whole output while any track records or overdubs from the mic input (not resample). Turn it
- * on when the output is a loudspeaker the mic can hear: otherwise the other tracks bleed into a new
- * recording, and an overdub writes the loop back on top every pass (acoustic feedback that squeals).
- * Resampling still hears the unmuted mix. Off by default. Any non-audio thread. */
+/* While SC_G_REC_DUCK_ON is on, duck the whole output by SC_G_REC_DUCK while any track records or overdubs from
+ * the mic input (not resample). Turn this on when the output is a loudspeaker the mic can hear: otherwise the
+ * other tracks bleed into a new recording at full level, and an overdub writes the loop back on top every pass
+ * (acoustic feedback that squeals). Resampling still hears the full mix. Off by default. Any non-audio thread. */
 void sc_set_mute_on_mic_overdub(SCEngine *engine, int32_t enabled);
-int32_t sc_output_muted(const SCEngine *engine); /* 1 while that mute is in effect */
+int32_t sc_output_muted(const SCEngine *engine); /* 1 while that duck is in effect */
 
 /* metadata */
 SCParamInfo sc_param_info(SCParamID param);

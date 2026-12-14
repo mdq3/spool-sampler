@@ -562,17 +562,19 @@ func destIndex(of p: SCParamID) -> Float {
         #expect(after < original * 0.7, "\(after) vs \(original)")
     }
 
-    /// With the speaker mute on, a mic overdub silences the output (and only then); a resample overdub doesn't.
+    /// With the speaker duck on at its deepest, a mic overdub all but silences the output (and only then); a resample
+    /// overdub doesn't.
     @Test func micOverdubMutesOutput() {
         let h = Harness()
         h.dryOnly()
         sc_set_mute_on_mic_overdub(h.engine, 1)
+        h.set(SC_G_REC_DUCK, -60)
         h.recordSine(seconds: 0.5, amp: 0.3)
         #expect(rms(h.run(seconds: 0.2).l) > 0.05)
         h.command(SC_CMD_RECORD) // loop -> overdub (mic)
         let dub = h.run(seconds: 0.3).l
         #expect(sc_output_muted(h.engine) == 1)
-        #expect(rms(Array(dub[960...])) < 1e-4)
+        #expect(rms(Array(dub[960...])) < 1e-3)
         h.command(SC_CMD_RECORD) // overdub -> loop
         let after = h.run(seconds: 0.3).l
         #expect(sc_output_muted(h.engine) == 0)
@@ -588,7 +590,7 @@ func destIndex(of p: SCParamID) -> Float {
         h.command(SC_CMD_RECORD, track: 1)
         let rec = h.run(seconds: 0.3).l
         #expect(sc_output_muted(h.engine) == 1)
-        #expect(rms(Array(rec[960...])) < 1e-4)
+        #expect(rms(Array(rec[960...])) < 1e-3)
         h.command(SC_CMD_RECORD, track: 1)
         h.set(SC_P_LEVEL, 0, track: 1) // only hear track 0
         #expect(rms(Array(h.run(seconds: 0.3).l[2400...])) > 0.05)
@@ -596,6 +598,31 @@ func destIndex(of p: SCParamID) -> Float {
         sc_set_mute_on_mic_overdub(h.engine, 0)
         h.command(SC_CMD_RECORD) // mute off: mic overdub stays audible
         #expect(rms(Array(h.run(seconds: 0.2).l[960...])) > 0.02)
+    }
+
+    /// The record duck lowers the output by its depth during a mic overdub; switched off, the output stays at full level.
+    @Test func micOverdubDucksOutput() {
+        let h = Harness()
+        h.dryOnly()
+        sc_set_mute_on_mic_overdub(h.engine, 1)
+        h.set(SC_G_REC_DUCK, -20)
+        h.recordSine(seconds: 0.5, amp: 0.3)
+        let full = rms(Array(h.run(seconds: 0.4).l[2400...]))
+        h.command(SC_CMD_RECORD) // loop -> overdub (mic, silent input)
+        let ducked = rms(Array(h.run(seconds: 0.3).l[2400...]))
+        #expect(sc_output_muted(h.engine) == 1)
+        #expect(abs(ducked / full - 0.1) < 0.02, "\(ducked) vs \(full)")
+        h.command(SC_CMD_RECORD) // overdub -> loop: back up (the overdub's feedback has faded the loop a little)
+        let back = rms(Array(h.run(seconds: 0.4).l[2400...]))
+        #expect(sc_output_muted(h.engine) == 0)
+        #expect(back > ducked * 5, "\(back) vs \(ducked)")
+
+        h.set(SC_G_REC_DUCK_ON, 0)
+        h.command(SC_CMD_RECORD) // overdub with the duck off: no duck
+        let unducked = rms(Array(h.run(seconds: 0.3).l[2400...]))
+        #expect(sc_output_muted(h.engine) == 0)
+        #expect(unducked > back * 0.8, "\(unducked) vs \(back)")
+        h.command(SC_CMD_RECORD)
     }
 
     /// At default levels a resampled loop plays back as loud as its source, generation after generation.

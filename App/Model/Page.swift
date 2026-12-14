@@ -23,14 +23,17 @@ enum Page: String, CaseIterable, Identifiable {
         }
     }
 
-    /// The page's controls. Pages with one untitled section show a plain knob grid; pages with
-    /// titled sections show one box per device, holding only the params that affect it.
+    /// The page's controls: knob grids, one per section, each under its title if it has one (TAPE's
+    /// PLAYBACK / RECORDING); the FX page draws its titled sections as a rail of effects instead.
     func sections(mode: SCPlayMode, modSlot: Int) -> [ParamSection] {
         switch self {
         case .tape:
             // START/END are set with the waveform calipers (still modulatable); SCRUB with the
             // waveform's SCRUB button. DUB FEEDBACK is left off for now and stays at its default.
-            [ParamSection([SC_P_SPEED, SC_P_BRAKE, SC_P_REC_SOURCE])]
+            // DUCK and DUCK AMOUNT are global (the speaker level while any track records from the mic), shown here
+            // beside REC SOURCE.
+            [ParamSection("PLAYBACK", [SC_P_SPEED, SC_P_BRAKE]),
+             ParamSection("RECORDING", [SC_P_REC_SOURCE, SC_G_REC_DUCK_ON, SC_G_REC_DUCK])]
         case .source:
             switch mode {
             case SC_MODE_CHOP:
@@ -234,8 +237,10 @@ extension Page {
             let modes: [SCPlayMode] = page == .source ? SCPlayMode.all : [SC_MODE_LOOP]
             for mode in modes {
                 for section in page.sections(mode: mode, modSlot: 0) {
-                    // Source params are grouped under their mode (CHOP, GRAIN), not the tab name.
-                    add(section.title ?? (page == .source ? mode.title : page.title(mode: mode)), section.params)
+                    // FX params are grouped under their effect; source params under their mode (CHOP, GRAIN), not
+                    // the tab name; others under the tab name (TAPE, not PLAYBACK).
+                    let title = page == .fx ? section.title : nil
+                    add(title ?? (page == .source ? mode.title : page.title(mode: mode)), section.params)
                 }
             }
             // START/END are set on the waveform, not the tape knobs.

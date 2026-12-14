@@ -44,7 +44,10 @@ import Testing
             let ids = page.sections(mode: mode, modSlot: 1).flatMap(\.params).map { Int($0.rawValue) }
             #expect(!ids.isEmpty)
             #expect(Set(ids).count == ids.count, "\(page) repeats a param")
-            #expect(ids.allSatisfy { $0 < CoreEngine.trackParamCount }, "\(page) holds a global")
+            // The only globals on a knob page: TAPE's record duck switch and depth, beside REC SOURCE.
+            let duck = [SC_G_REC_DUCK_ON, SC_G_REC_DUCK].map { Int($0.rawValue) }
+            #expect(ids.allSatisfy { $0 < CoreEngine.trackParamCount || duck.contains($0) },
+                    "\(page) holds a global")
         }
     }
 

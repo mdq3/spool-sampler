@@ -125,6 +125,12 @@ final class AppModel {
         return value(SC_P_MUTE, track: track) < 0.5 && (!anySolo || value(SC_P_SOLO, track: track) > 0.5)
     }
 
+    /// Whether a control is greyed out and ignores input because another setting makes it do nothing: DUCK AMOUNT
+    /// while DUCK is off.
+    func isDisabled(_ p: SCParamID) -> Bool {
+        p == SC_G_REC_DUCK && value(SC_G_REC_DUCK_ON) < 0.5
+    }
+
     /// Solo is exclusive: turning it on for a track turns it off on every other track; tapping a soloed
     /// track's solo turns it off (and nothing is soloed).
     func toggleSolo(track: Int) {

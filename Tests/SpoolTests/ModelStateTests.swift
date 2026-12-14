@@ -131,6 +131,16 @@ import Testing
         #expect(!m.isAudible(track: 0))
     }
 
+    @Test func duckAmountIsDisabledWhileDuckIsOff() {
+        let m = AppModel()
+        #expect(!m.isDisabled(SC_G_REC_DUCK))
+        m.set(SC_G_REC_DUCK_ON, 0)
+        #expect(m.isDisabled(SC_G_REC_DUCK))
+        #expect(!m.isDisabled(SC_G_REC_DUCK_ON))
+        m.set(SC_G_REC_DUCK_ON, 1)
+        #expect(!m.isDisabled(SC_G_REC_DUCK))
+    }
+
     @Test func soloIsExclusive() {
         let m = AppModel()
         m.toggleSolo(track: 1)

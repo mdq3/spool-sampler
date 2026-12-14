@@ -1,7 +1,8 @@
 import SwiftUI
 
 /// Rotary knob: drag vertically to change, double-tap to reset.
-/// Always shows a bead at the live (post-modulation) value.
+/// Always shows a bead at the live (post-modulation) value. Disabled: the arc and bead fade back, the centre text
+/// stays legible, and it ignores input.
 struct Knob: View {
     let spec: ParamSpec
     let value: Float
@@ -10,6 +11,7 @@ struct Knob: View {
     let label: String
     let valueText: String
     var size: CGFloat = 62
+    var disabled = false
     let onChange: (Float) -> Void
 
     /// Normalized value when the current drag began; nil when the knob isn't held. A gesture state
@@ -25,19 +27,26 @@ struct Knob: View {
         let effNorm = effective.map { spec.toNorm($0) }
         VStack(spacing: 4) {
             ZStack {
-                arc(from: 0, to: 1)
-                    .stroke(Theme.line, style: StrokeStyle(lineWidth: 4, lineCap: .round))
-                valueArc(norm: norm)
-                    .stroke(accent, style: StrokeStyle(lineWidth: 4, lineCap: .round))
-                modDot(norm: effNorm ?? norm)
+                ZStack {
+                    arc(from: 0, to: 1)
+                        .stroke(Theme.line, style: StrokeStyle(lineWidth: 4, lineCap: .round))
+                    valueArc(norm: norm)
+                        .stroke(accent, style: StrokeStyle(lineWidth: 4, lineCap: .round))
+                    modDot(norm: effNorm ?? norm)
+                }
+                // Flattened first so the bead stays opaque over the arc instead of each layer fading separately.
+                .compositingGroup()
+                .opacity(disabled ? 0.15 : 1)
                 Text(valueText)
                     .font(Theme.mono(10))
+                    .foregroundStyle(disabled ? Theme.dim : Color.primary)
                     .lineLimit(1)
                     .minimumScaleFactor(0.6)
                     .padding(.horizontal, size * 0.16)
             }
             .frame(width: size, height: size)
             .contentShape(Rectangle())
+            .allowsHitTesting(!disabled)
             // High priority so a drag that starts on the knob turns it instead of scrolling the page.
             .highPriorityGesture(drag(currentNorm: norm))
             .onTapGesture(count: 2) { onChange(spec.defaultValue) }
@@ -50,7 +59,9 @@ struct Knob: View {
         .accessibilityElement()
         .accessibilityLabel(spec.name)
         .accessibilityValue(valueText)
+        .accessibilityAddTraits(disabled ? .isStaticText : [])
         .accessibilityAdjustableAction { direction in
+            guard !disabled else { return }
             let step: Float = spec.isDiscrete ? 1 / max(1, spec.maxValue - spec.minValue) : 0.05
             let n = norm + (direction == .increment ? step : -step)
             onChange(spec.fromNorm(min(1, max(0, n))))

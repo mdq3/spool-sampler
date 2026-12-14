@@ -44,19 +44,23 @@ private struct MasterStrip: View {
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
             Color.clear.frame(height: MuteSoloButtons.height) // lines the monitor knob up with pan
-            let spec = model.spec(SC_G_MONITOR)
-            let value = model.value(SC_G_MONITOR)
-            Knob(spec: spec,
-                 value: value,
-                 effective: nil,
-                 accent: color,
-                 label: spec.shortName,
-                 valueText: model.display(SC_G_MONITOR, value),
-                 size: 58) { model.set(SC_G_MONITOR, $0) }
+            knob(SC_G_MONITOR, color: color)
         }
         .padding(.horizontal, 2)
         .padding(.vertical, 8)
         .frame(maxWidth: .infinity)
+    }
+
+    private func knob(_ p: SCParamID, color: Color) -> some View {
+        let spec = model.spec(p)
+        let value = model.value(p)
+        return Knob(spec: spec,
+                    value: value,
+                    effective: nil,
+                    accent: color,
+                    label: spec.shortName,
+                    valueText: model.display(p, value),
+                    size: 58) { model.set(p, $0) }
     }
 }
 

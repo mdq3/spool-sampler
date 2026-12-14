@@ -180,17 +180,18 @@ void Engine::processBlock(const float *inL, const float *inR, float *outL, float
     const float master = global(SC_G_MASTER);
     masterGain_.target(master * master, n);
 
-    // Mute (fast) while any track records or overdubs from the mic, so the speaker isn't recorded along with it
-    // (and an overdub doesn't feed the loop back into the mic). Unmute more slowly: an overdub fades out over 10 ms.
+    // Duck (fast) while any track records or overdubs from the mic, so the speaker is recorded along with it only at
+    // the duck level (and an overdub feeds the loop back into the mic that much quieter). Come back up more slowly:
+    // an overdub fades out over 10 ms.
     bool micDub = false;
-    if (muteOnMicDub_.load(std::memory_order_relaxed))
+    if (muteOnMicDub_.load(std::memory_order_relaxed) && global(SC_G_REC_DUCK_ON) > 0.5f)
         for (const auto &t : tracks_) {
             const int s = t.statusOut.load(std::memory_order_relaxed);
             micDub |= (s == SC_TRACK_RECORDING || s == SC_TRACK_OVERDUBBING) &&
                       t.params[SC_P_REC_SOURCE].load(std::memory_order_relaxed) < 0.5f;
         }
     outputMuted_.store(micDub, std::memory_order_relaxed);
-    const float muteTarget = micDub ? 0.0f : 1.0f;
+    const float muteTarget = micDub ? std::pow(10.0f, global(SC_G_REC_DUCK) / 20.0f) : 1.0f;
     const float muteStep = 1.0f / ((micDub ? 0.005f : 0.03f) * (float)sr_);
 
     float blockPeak = 0;

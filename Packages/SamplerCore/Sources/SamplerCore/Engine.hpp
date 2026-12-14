@@ -106,7 +106,7 @@ private:
     uint32_t resWrite_ = 0;
     float peakHold_ = 0;
     std::atomic<float> masterPeak_{0};
-    // Output mute while a track records or overdubs from the mic (see sc_set_mute_on_mic_overdub).
+    // Output duck while a track records or overdubs from the mic (see sc_set_mute_on_mic_overdub).
     std::atomic<bool> muteOnMicDub_{false}, outputMuted_{false};
     float dubMute_ = 1; // output gain, 0 = muted
 };

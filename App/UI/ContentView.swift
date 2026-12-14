@@ -296,8 +296,18 @@ struct PageControls: View {
                 .frame(maxWidth: .infinity)
                 .padding(.top, 18)
         }
-        VStack(spacing: 8) {
-            ForEach(sections) { KnobGrid(params: $0.params) }
+        VStack(alignment: .leading, spacing: 20) {
+            ForEach(sections) { section in
+                VStack(alignment: .leading, spacing: 10) {
+                    if let title = section.title {
+                        Text(title)
+                            .font(Theme.mono(10, weight: .bold))
+                            .tracking(2)
+                            .foregroundStyle(Theme.dim)
+                    }
+                    KnobGrid(params: section.params)
+                }
+            }
         }
         .padding(.top, 4)
     }
@@ -386,14 +396,16 @@ struct ParamControl: View {
             ) { model.set(p, $0) }
         } else {
             let eff = spec.isModulatable ? model.effectiveValue(p) : nil
+            let disabled = model.isDisabled(p)
             Knob(
                 spec: spec,
                 value: value,
                 effective: eff,
-                accent: accent,
+                accent: disabled ? Theme.dim : accent,
                 label: spec.shortName,
-                valueText: model.display(p, value),
-                size: size
+                valueText: disabled ? "OFF" : model.display(p, value),
+                size: size,
+                disabled: disabled
             ) { model.set(p, $0) }
         }
     }

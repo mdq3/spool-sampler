@@ -89,6 +89,8 @@ struct ParamSpec: Identifiable, Sendable {
             return v >= 1000 ? String(format: "%.1fk", v / 1000) : (v < 1 ? String(format: "%.2fHz", v) : v < 10 ? String(format: "%.1fHz", v) : "\(Int(v.rounded()))Hz")
         case SC_UNIT_BITS:
             return v >= maxValue - 0.05 ? "MAX" : String(format: "%.1fbit", v)
+        case SC_UNIT_DB:
+            return String(format: "%.0fdB", v)
         default:
             return String(format: "%.2f", v)
         }
