@@ -47,6 +47,12 @@ enum Theme {
         dyn(light: 0x5AA67C, dark: 0x5AA67C), // sage green
     ]
 
+    /// A track's colour inside its selected pad (scope trace and meter). The yellow is as light as the sand
+    /// fill and disappears into it, so on the sand it deepens to ochre; the others read well as they are.
+    static func trackOnSelectedPad(_ index: Int) -> Color {
+        index == 0 ? dyn(light: 0x9A7A12, dark: 0xDCC25E) : tracks[index]
+    }
+
     private static func dyn(light: UInt32, dark: UInt32) -> Color {
         Color(UIColor { $0.userInterfaceStyle == .dark ? uiColor(dark) : uiColor(light) })
     }

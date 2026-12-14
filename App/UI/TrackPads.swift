@@ -106,7 +106,7 @@ private struct TrackPad: View {
     let audible: Bool
 
     var body: some View {
-        let color = audible ? Theme.tracks[index] : Theme.dim
+        let color = !audible ? Theme.dim : selected ? Theme.trackOnSelectedPad(index) : Theme.tracks[index]
         VStack(alignment: .leading, spacing: 5) {
             HStack {
                 Text("Track \(index + 1)")
