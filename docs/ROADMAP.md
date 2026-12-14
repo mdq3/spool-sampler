@@ -34,7 +34,14 @@ Design pillars
 ## Phase 2 — make it a usable instrument
 
 - [x] Projects: save / save as / load / delete (loops to CAF, params to JSON by name)
-- [ ] Autosave on background
+- [x] Record over the built-in speaker: duck the playback while recording from the mic, and an echo canceller
+      (adaptive filter, no gating) that takes the playback out of the mic; mono output while cancelling, learning
+      paused while something is played into the mic (coherence), no resets from quiet passages
+- [ ] Echo canceller: optional residual suppression knob, if the leftover bleed bothers on device
+- [ ] Echo canceller: once it has been stable in real sessions, remove the diagnostics (the DEBUG echo log in
+      `AudioEngine.swift`, its wrappers in `CoreEngine.swift`, and `sc_echo_stats`, `sc_echo_path_profile` and
+      `sc_echo_filter_updates` in the C API; keep `EchoCancelTests` and the `sc_echo_resets` /
+      `sc_echo_reduction_db` they use)
 - [ ] Import audio from Files; export loops / master recording
 - [ ] Overdub undo (one level, snapshot on overdub start)
 - [ ] Loop-length quantization: lock later loops to multiples/divisions of the first loop
@@ -44,6 +51,9 @@ Design pillars
 - [ ] Better varispeed overdub (interpolated write head) and loop-seam crossfade on record end
 - [ ] Handle sample-rate changes on route change without wiping loops (resample buffers)
 - [ ] Haptics, accessibility labels, landscape/iPad layout
+- [ ] Show mute/solo status in track button. Disable non-playing track buttons.
+- [ ] Do not allow saving over other projects - save button only appears for loaded project.
+- [ ] Detect project changes. If no changes do not warn when new/changing project.
 
 ## Phase 3 — deeper modulation & performance
 
@@ -62,6 +72,8 @@ Design pillars
   - [ ] Time stretch
   - [ ] Grain delay
   - [ ] Resonator
+  - [ ] Compressor (can it replace normalize?)
+  - [ ] Allow disabling of all fx on track
 
 ## Phase 4 — integration
 

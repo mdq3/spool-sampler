@@ -30,10 +30,10 @@ enum Page: String, CaseIterable, Identifiable {
         case .tape:
             // START/END are set with the waveform calipers (still modulatable); SCRUB with the
             // waveform's SCRUB button. DUB FEEDBACK is left off for now and stays at its default.
-            // DUCK and DUCK AMOUNT are global (the speaker level while any track records from the mic), shown here
-            // beside REC SOURCE.
+            // DUCK, DUCK AMOUNT and ECHO CANCEL are global (how recording from the mic deals with the speaker's
+            // playback, for every track), shown here beside REC SOURCE.
             [ParamSection("PLAYBACK", [SC_P_SPEED, SC_P_BRAKE]),
-             ParamSection("RECORDING", [SC_P_REC_SOURCE, SC_G_REC_DUCK_ON, SC_G_REC_DUCK])]
+             ParamSection("RECORDING", [SC_P_REC_SOURCE, SC_G_REC_DUCK_ON, SC_G_REC_DUCK, SC_G_REC_ECHO_CANCEL])]
         case .source:
             switch mode {
             case SC_MODE_CHOP:

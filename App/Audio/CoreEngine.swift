@@ -99,6 +99,21 @@ final class CoreEngine {
     /// True while that mute is in effect.
     var outputMuted: Bool { sc_output_muted(handle) != 0 }
 
+    // Echo canceller diagnostics (see sampler_core.h).
+    var echoReductionDb: Float { sc_echo_reduction_db(handle) }
+    var echoResets: Int { Int(sc_echo_resets(handle)) }
+    var echoFilterUpdates: Int { Int(sc_echo_filter_updates(handle)) }
+    func echoStats() -> [Float] {
+        var s = [Float](repeating: 0, count: 12)
+        let n = Int(sc_echo_stats(handle, &s, Int32(s.count)))
+        return Array(s.prefix(n))
+    }
+    func echoPathProfile() -> [Float] {
+        var e = [Float](repeating: 0, count: 512)
+        let n = Int(sc_echo_path_profile(handle, &e, Int32(e.count)))
+        return Array(e.prefix(n))
+    }
+
     /// The track's latest output samples (mono), oldest first.
     func scope(track: Int) -> [Float] {
         var out = [Float](repeating: 0, count: Int(SC_SCOPE_SAMPLES))

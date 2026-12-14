@@ -63,6 +63,15 @@ Master: dry + ping-pong tape delay + FDN reverb (with shimmer feedback) + input 
 soft limiter. The "resample" record source is the master mix before the master volume, with
 the default track level made up (so resampling at default levels keeps loudness).
 
+**Mic input on the speaker.** While the output is the built-in speaker (`sc_set_mute_on_mic_overdub`), the mic
+first goes through `EchoCanceller` (switch `SC_G_REC_ECHO_CANCEL`): a two-filter frequency-domain adaptive filter that
+learns the speaker-to-mic path from the engine's own output and subtracts it (no gating; adds 64 frames of latency;
+the output is mono while it runs). It stops learning while something is played into the mic, judged by the coherence
+of the mic with its echo estimate, and starts over only when cancelling keeps making the mic louder. The output is
+ducked by `SC_G_REC_DUCK` while a track records from the mic (switch `SC_G_REC_DUCK_ON`). Tune it against
+`EchoCancelTests` (a simulated speaker, room and player); `sc_echo_stats` and the DEBUG log in `AudioEngine` show how it
+behaves on a device.
+
 **Tape head model.** Each track has one tape head (`pos_`) moving at
 `speed × transport (brake)` inside a circular loop window (`START`, `LENGTH`, both
 fractions of the recording; the window can wrap past the end). Its normalized phase in the window

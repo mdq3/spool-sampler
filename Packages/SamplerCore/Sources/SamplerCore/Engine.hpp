@@ -1,5 +1,6 @@
 #pragma once
 
+#include "EchoCanceller.hpp"
 #include "DSP.hpp"
 #include "Effects.hpp"
 #include "Track.hpp"
@@ -70,6 +71,8 @@ public:
     float masterPeak() const { return masterPeak_.load(std::memory_order_relaxed); }
     void setMuteOnMicOverdub(bool on) { muteOnMicDub_.store(on, std::memory_order_relaxed); }
     bool outputMuted() const { return outputMuted_.load(std::memory_order_relaxed); }
+    float echoReductionDb() const { return aec_.reductionDb(); }
+    const EchoCanceller &echoCanceller() const { return aec_; }
 
 private:
     struct Command {
@@ -109,6 +112,8 @@ private:
     // Output duck while a track records or overdubs from the mic (see sc_set_mute_on_mic_overdub).
     std::atomic<bool> muteOnMicDub_{false}, outputMuted_{false};
     float dubMute_ = 1; // output gain, 0 = muted
+    // Cleans the mic of the speaker's playback (see sc_echo_reduction_db).
+    EchoCanceller aec_;
 };
 
 } // namespace sc

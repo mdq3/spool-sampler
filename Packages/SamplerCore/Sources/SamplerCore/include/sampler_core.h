@@ -144,6 +144,7 @@ typedef enum {
     SC_G_MONITOR,
     SC_G_REC_DUCK_ON,   /* 0/1: duck the output while recording from the mic on the speaker */
     SC_G_REC_DUCK,      /* dB the output drops to then */
+    SC_G_REC_ECHO_CANCEL, /* 0/1: subtract the speaker's playback from the mic (while on the speaker, see below) */
     SC_G_MASTER,
     SC_PARAM_COUNT
 } SCParamID;
@@ -244,6 +245,24 @@ int32_t sc_paste_pending(const SCEngine *engine);
  * (acoustic feedback that squeals). Resampling still hears the full mix. Off by default. Any non-audio thread. */
 void sc_set_mute_on_mic_overdub(SCEngine *engine, int32_t enabled);
 int32_t sc_output_muted(const SCEngine *engine); /* 1 while that duck is in effect */
+/* The same setting also runs the echo canceller (while SC_G_REC_ECHO_CANCEL is on), all the time, not only while
+ * recording, so it has learnt the speaker-to-mic path by the time a recording starts. It subtracts its estimate of
+ * the playback from the mic (no gating, so what is played into the mic comes through whole) and delays the mic by
+ * 64 frames while it runs. While it runs the output is mono (the phone's two speakers would otherwise give the
+ * difference between left and right a second path to the mic, which it can't cancel). sc_echo_reduction_db: how far it brings the mic level down, in dB (smoothed), i.e. the
+ * echo reduction while nothing is played into the mic; 0 while it isn't running or nothing plays. Any thread. */
+float sc_echo_reduction_db(const SCEngine *engine);
+/* Echo canceller diagnostics. sc_echo_path_profile: the filter's energy per 64-frame partition, earliest first
+ * (where the speaker-to-mic path sits; refreshed about twice a second); returns the count written. sc_echo_resets:
+ * times it started over because cancelling made the mic louder; sc_echo_filter_updates: times its working filter took
+ * on the one that is learning. Any thread. */
+int32_t sc_echo_path_profile(const SCEngine *engine, float *energies, int32_t maxCount);
+int32_t sc_echo_resets(const SCEngine *engine);
+int32_t sc_echo_filter_updates(const SCEngine *engine);
+/* Diagnostics of the echo canceller, refreshed about every 2 s: mean and lowest coherence of the mic with the echo
+ * estimate, share of the time something was judged played into the mic, share warming up, mean mic and output levels
+ * (dB), then for the latest reset: mic level, error level (dB), coherence, blocks of 64 frames since. Any thread. */
+int32_t sc_echo_stats(const SCEngine *engine, float *out, int32_t maxCount);
 
 /* metadata */
 SCParamInfo sc_param_info(SCParamID param);

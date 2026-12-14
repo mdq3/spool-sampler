@@ -123,8 +123,16 @@ void Engine::render(float *outL, float *outR, int frames) {
     while (done < frames) {
         const int n = std::min(kBlock, frames - done);
         input_.read(inL, inR, n);
+        // On the speaker, take the playback out of the mic (the canceller learns from what was sent out before).
+        const bool cancel = muteOnMicDub_.load(std::memory_order_relaxed) && global(SC_G_REC_ECHO_CANCEL) > 0.5f;
+        aec_.process(inL, inR, n, cancel);
         float *dstR = outR ? outR + done : scratchR;
         processBlock(inL, inR, outL + done, dstR, n);
+        // While cancelling, play mono: the phone's two speakers sit in different places, so the difference between
+        // left and right (stereo reverb, delay, panning) reaches the mic by two paths that one filter can't model.
+        if (cancel)
+            for (int i = 0; i < n; ++i) outL[done + i] = dstR[i] = 0.5f * (outL[done + i] + dstR[i]);
+        aec_.pushReference(outL + done, dstR, n);
         if (!outR)
             for (int i = 0; i < n; ++i) outL[done + i] = 0.5f * (outL[done + i] + scratchR[i]);
         done += n;

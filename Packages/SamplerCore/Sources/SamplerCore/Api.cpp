@@ -213,6 +213,21 @@ void sc_set_mute_on_mic_overdub(SCEngine *e, int32_t enabled) {
 
 int32_t sc_output_muted(const SCEngine *e) { return e && e->engine.outputMuted() ? 1 : 0; }
 
+float sc_echo_reduction_db(const SCEngine *e) { return e ? e->engine.echoReductionDb() : 0; }
+
+int32_t sc_echo_path_profile(const SCEngine *e, float *energies, int32_t maxCount) {
+    if (!e || !energies || maxCount <= 0) return 0;
+    return e->engine.echoCanceller().pathProfile(energies, maxCount);
+}
+
+int32_t sc_echo_resets(const SCEngine *e) { return e ? e->engine.echoCanceller().resets() : 0; }
+
+int32_t sc_echo_filter_updates(const SCEngine *e) { return e ? e->engine.echoCanceller().foregroundUpdates() : 0; }
+
+int32_t sc_echo_stats(const SCEngine *e, float *out, int32_t maxCount) {
+    return e && out && maxCount > 0 ? e->engine.echoCanceller().stats(out, maxCount) : 0;
+}
+
 int32_t sc_scope(const SCEngine *e, int32_t track, float *out, int32_t count) {
     if (!e || !out || count <= 0 || !validTrack(track)) return 0;
     const sc::Track &t = e->engine.track(track);

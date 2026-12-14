@@ -97,6 +97,9 @@ final class AudioEngine {
         try engine.start()
         updateSpeakerMute()
         setStatus(.running(inputEnabled: inputEnabled))
+        #if DEBUG
+        startEchoLog()
+        #endif
     }
 
     /// Re-activates the session and rebuilds the graph. Can fail while the app is in the background
@@ -182,6 +185,56 @@ final class AudioEngine {
             Task { @MainActor in self?.resumeIfNeeded() }
         })
     }
+
+    #if DEBUG
+    // MARK: - Echo canceller log (debug builds; read with `devicectl device process launch --console`)
+
+    private var echoLog: Task<Void, Never>?
+
+    /// Unbuffered (stderr), so lines show up in the device console as they're written.
+    private static func log(_ line: String) {
+        FileHandle.standardError.write(Data((line + "\n").utf8))
+    }
+
+    private func startEchoLog() {
+        let s = AVAudioSession.sharedInstance()
+        Self.log(String(format: "AEC session: rate %.0f, input latency %.1f ms, output latency %.1f ms, IO buffer %.1f ms",
+                     s.sampleRate, s.inputLatency * 1000, s.outputLatency * 1000, s.ioBufferDuration * 1000))
+        guard echoLog == nil else { return }
+        echoLog = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(2))
+                self?.logEcho()
+            }
+        }
+    }
+
+    private func logEcho() {
+        let e = core.echoPathProfile()
+        let total = e.reduce(0, +)
+        guard total > 0 else { Self.log("AEC: no filter yet"); return }
+        let rate = core.sampleRate
+        let ms = { (p: Int) in Double(p * 64) / rate * 1000 }
+        let peak = e.indices.max { e[$0] < e[$1] } ?? 0
+        var cum: Float = 0
+        var onset = 0
+        for (p, v) in e.enumerated() { cum += v; if cum >= 0.01 * total { onset = p; break } }
+        let last = e.suffix(8).reduce(0, +) / total
+        let afterPeak = e.dropFirst(peak + 1).reduce(0, +) / total
+        let coarse = stride(from: 0, to: e.count, by: 8).map { i -> String in
+            let v = e[i..<min(i + 8, e.count)].reduce(0, +) / total
+            return String(format: "%.0f", 10 * log10(max(v, 1e-9)))
+        }
+        Self.log(String(format: "AEC: reduction %.1f dB | path starts %.0f ms, peak %.0f ms | after peak %.1f%%, last 11 ms %.2f%% | resets %d, updates %d | dB per 11 ms: %@",
+                     core.echoReductionDb, ms(onset), ms(peak), afterPeak * 100, last * 100,
+                     core.echoResets, core.echoFilterUpdates, coarse.joined(separator: " ")))
+        let s = core.echoStats()
+        if s.count == 12 {
+            Self.log(String(format: "AEC stats: coherence mean %.2f min %.2f | playing %.0f%% | warming %.0f%% | mic %.0f dB, out %.0f dB | last reset: mic %.0f dB, error %.0f dB, floor %.0f dB, playback %.0f dB, coherence %.2f, %.1f s ago",
+                            s[0], s[1], s[2] * 100, s[3] * 100, s[4], s[5], s[6], s[7], s[10], s[11], s[8], Double(s[9]) * 64 / core.sampleRate))
+        }
+    }
+    #endif
 
     // MARK: - Real-time nodes
     // Built in nonisolated functions so the closures are never main-actor isolated.
