@@ -436,16 +436,32 @@ final class AppModel {
         return true
     }
 
-    /// MASTER transport: start every stopped track (recordings are left running).
-    func playAll() {
-        for t in states.indices where states[t].status == SC_TRACK_STOPPED { command(SC_CMD_PLAY, track: t) }
+    /// A first take still open (not yet told to stop): PLAY closes it rather than pausing.
+    var hasOpenTake: Bool { states.contains { $0.status == SC_TRACK_RECORDING && !$0.isFinishing } }
+
+    /// What PLAY does now: pause everything that runs, unless a first take is open (then PLAY closes it).
+    var playPauses: Bool { !hasOpenTake && states.contains { $0.isRunning } }
+
+    /// The PLAY / PAUSE button.
+    func playPressed() {
+        if playPauses { pauseAll() } else { playAll() }
     }
 
+    /// PLAY: close every open first take into playback and start every stopped track. A track already cued stays
+    /// cued, one counting in to an overdub stays armed, and one finishing its take on the bar line is left to it.
+    func playAll() {
+        for (t, st) in states.enumerated() where !st.isCued && !st.isCountingIn && !st.isFinishing
+            && (st.status == SC_TRACK_STOPPED || st.status == SC_TRACK_RECORDING) {
+            command(SC_CMD_PLAY, track: t)
+        }
+    }
+
+    /// PAUSE: pause every running track where its tape head is.
     func pauseAll() {
         for t in states.indices where states[t].isRunning { command(SC_CMD_PLAY, track: t) }
     }
 
-    /// Stop every track and send each back to its loop start, so PLAY ALL starts them lined up.
+    /// Stop every track and send each back to its loop start, so PLAY starts them lined up.
     func stopAll() {
         for t in states.indices where !states[t].isEmpty { command(SC_CMD_STOP, track: t) }
     }

@@ -27,7 +27,7 @@ enum Theme {
     /// warm sand block, deep enough to stand out from the tray as well as the page.
     static let padSelected = dyn(light: 0xD3C1A4, dark: 0x25393B)
     static let selectedControl = dyn(light: 0xD3C1A4, dark: 0x233536)
-    /// Lit PLAY / PLAY ALL and the shown page's tab: deep sand with dark text in light mode, apricot with dark text in dark mode.
+    /// Lit PLAY and the shown page's tab: deep sand with dark text in light mode, apricot with dark text in dark mode.
     static let transportLit = dyn(light: 0xD3C1A4, dark: 0xD49D72)
     static let onTransportLit = dyn(light: 0x1C1A18, dark: 0x24160C)
     /// Meter track and scope baseline inside the selected pad: lighter than the sand fill so they

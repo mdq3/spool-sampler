@@ -2,7 +2,7 @@ import SamplerCore
 import Testing
 @testable import Spool
 
-/// MASTER transport, scrub, the page tray and other model state the UI hangs off.
+/// The all-track transport, scrub, the page tray and other model state the UI hangs off.
 @MainActor
 @Suite struct TransportTests {
     /// Track 0 stopped, 1 empty, 2 recording, 3 playing.
@@ -17,11 +17,24 @@ import Testing
         return m
     }
 
-    @Test func playAllStartsStoppedTracksOnly() {
+    @Test func playAllStartsStoppedTracksAndClosesOpenTakes() {
         let m = mixedTracks()
         m.playAll()
         m.settle()
-        #expect(m.states.map(\.status) == [SC_TRACK_PLAYING, SC_TRACK_EMPTY, SC_TRACK_RECORDING, SC_TRACK_PLAYING])
+        #expect(m.states.map(\.status) == [SC_TRACK_PLAYING, SC_TRACK_EMPTY, SC_TRACK_PLAYING, SC_TRACK_PLAYING])
+    }
+
+    /// Recording over playing loops, PLAY closes the take instead of pausing the others.
+    @Test func playClosesAnOpenTakeRatherThanPausing() {
+        let m = mixedTracks()
+        #expect(m.hasOpenTake && !m.playPauses)
+        m.playPressed()
+        m.settle()
+        #expect(m.states.map(\.status) == [SC_TRACK_PLAYING, SC_TRACK_EMPTY, SC_TRACK_PLAYING, SC_TRACK_PLAYING])
+        #expect(m.playPauses)
+        m.playPressed()
+        m.render(seconds: 0.5)
+        #expect(m.states.map(\.status) == [SC_TRACK_STOPPED, SC_TRACK_EMPTY, SC_TRACK_STOPPED, SC_TRACK_STOPPED])
     }
 
     @Test func pauseAllPausesRunningTracksOnly() {

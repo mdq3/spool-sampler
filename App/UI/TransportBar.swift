@@ -1,8 +1,9 @@
 import SamplerCore
 import SwiftUI
 
-/// Record/overdub, play/pause, stop (back to the loop start), clear (confirmed). The record source (input or resample)
-/// is on the TAPE page; the source mode is chosen from the mode row on the source page.
+/// Record/overdub and clear (confirmed) for the selected track; play/pause and stop (back to the loop start) for every
+/// track. The record source (input or resample) is on the TAPE page; the source mode is chosen from the mode row on the
+/// source page.
 struct TransportBar: View {
     @Environment(AppModel.self) private var model
 
@@ -15,16 +16,24 @@ struct TransportBar: View {
                 model.command(SC_CMD_RECORD)
             }
             .disabled(st.isFinishing) // finishing the bar: greyed until it stops on the bar line
-            PadButton(title: st.isCued ? "CUED" : st.isRunning ? "PAUSE" : "PLAY",
-                      systemImage: st.isRunning && !st.isCued ? "pause.fill" : "play.fill",
-                      tint: accent, lit: st.isRunning || st.isCued, litFill: Theme.transportLit, height: 64) {
-                model.command(SC_CMD_PLAY)
+            // PLAY / STOP drive every track at once; solo or mute to hear one alone.
+            let states = model.states
+            let pauses = model.playPauses
+            let anyRunning = states.contains { $0.isRunning }
+            let anyCued = states.contains { $0.isCued }
+            let allEmpty = states.allSatisfy(\.isEmpty)
+            PadButton(title: pauses ? "PAUSE" : anyCued && !model.hasOpenTake ? "CUED" : "PLAY",
+                      systemImage: pauses ? "pause.fill" : "play.fill",
+                      tint: accent, lit: anyRunning || anyCued, litFill: Theme.transportLit, height: 64) {
+                model.playPressed()
             }
-            .disabled(st.isEmpty || st.isFinishing)
+            .disabled(allEmpty)
+            .accessibilityLabel(pauses ? "Pause all tracks" : "Play all tracks")
             PadButton(title: "STOP", systemImage: "stop.fill", tint: accent, lit: false, height: 64) {
-                model.command(SC_CMD_STOP)
+                model.stopAll()
             }
-            .disabled(st.isEmpty || st.isFinishing)
+            .disabled(allEmpty)
+            .accessibilityLabel("Stop all tracks")
             ClearButton(trackNumber: model.selectedTrack + 1) { model.clearTrack() }
                 .disabled(st.isEmpty)
         }

@@ -5,7 +5,7 @@ struct ContentView: View {
     @Environment(AppModel.self) private var model
     /// Bottom of the track pads in the content area: the tall tray stops just under them.
     @State private var padsBottom: CGFloat = 0
-    /// Height of the transport rows under the waveform: the tray slides over them.
+    /// Height of the transport row under the waveform: the tray slides over them.
     @State private var transportHeight: CGFloat = 0
 
     var body: some View {
@@ -33,18 +33,13 @@ struct ContentView: View {
                         // show past the tray's rounded top corners.
                         .opacity(model.trayOpen && trayTall ? 0 : 1)
                         .modifier(TrayClearance(trayHeight: trayHeight, limit: half, covered: transportHeight + 24))
-                    VStack(spacing: 12) {
-                        TransportBar()
-                        // Below the selected track's transport: play/stop for every track.
-                        Rule()
-                        MasterTransport()
-                    }
-                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: {
-                        transportHeight = $0
-                    }
-                    // Under the tray: out of reach of taps and VoiceOver.
-                    .allowsHitTesting(!model.trayOpen)
-                    .accessibilityHidden(model.trayOpen)
+                    TransportBar()
+                        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: {
+                            transportHeight = $0
+                        }
+                        // Under the tray: out of reach of taps and VoiceOver.
+                        .allowsHitTesting(!model.trayOpen)
+                        .accessibilityHidden(model.trayOpen)
                 }
                 .padding(.bottom, 12) // same as the gap above the transport
                 // Tapping off the tray (anywhere on the recorder that isn't a control) folds it.
@@ -225,8 +220,7 @@ struct HeaderBar: View {
             }
             Spacer()
             ProjectButton()
-            LevelMeter(level: model.masterPeak, color: Theme.global)
-                .frame(width: 70, height: 6)
+            TempoPad()
         }
     }
 
@@ -448,31 +442,8 @@ struct ColumnsLayout: Layout {
     }
 }
 
-/// Play/pause and stop for every track at once.
-struct MasterTransport: View {
-    @Environment(AppModel.self) private var model
-
-    var body: some View {
-        let states = model.states
-        let anyRunning = states.contains { $0.isRunning }
-        HStack(spacing: 8) {
-            PadButton(title: anyRunning ? "PAUSE ALL" : "PLAY ALL",
-                      systemImage: anyRunning ? "pause.fill" : "play.fill",
-                      tint: Theme.global, lit: anyRunning, litFill: Theme.transportLit) {
-                if anyRunning { model.pauseAll() } else { model.playAll() }
-            }
-            .disabled(states.allSatisfy(\.isEmpty))
-            PadButton(title: "STOP ALL", systemImage: "stop.fill", tint: Theme.global, lit: false) {
-                model.stopAll()
-            }
-            .disabled(states.allSatisfy(\.isEmpty))
-            TempoPad()
-        }
-    }
-}
-
 /// The tempo and time signature, with a light per beat that follows the clock while it runs (the metronome icon
-/// filled while the click sounds). Opens the CLOCK tab.
+/// filled while the click sounds). Sits in the header beside the project button; opens the CLOCK tab.
 struct TempoPad: View {
     @Environment(AppModel.self) private var model
 
@@ -480,20 +451,21 @@ struct TempoPad: View {
         let c = model.clock
         let beats = Int(sc_meter_beats(Int32(model.value(SC_G_METER).rounded())))
         Button { model.showClock() } label: {
-            VStack(spacing: 6) {
-                HStack(spacing: 5) {
-                    Image(systemName: c.clicking != 0 ? "metronome.fill" : "metronome")
-                        .font(.system(size: 12, weight: .semibold))
+            HStack(spacing: 6) {
+                Image(systemName: c.clicking != 0 ? "metronome.fill" : "metronome")
+                    .font(.system(size: 12, weight: .semibold))
+                VStack(spacing: 3) {
                     Text("\(Int(model.value(SC_G_TEMPO).rounded())) · \(model.meterText)")
                         .font(Theme.mono(10, weight: .semibold))
                         .lineLimit(1)
-                        .minimumScaleFactor(0.8)
+                        .fixedSize()
+                    BeatLights(count: beats, current: c.running != 0 ? Int(c.beat) : nil)
                 }
-                BeatLights(count: beats, current: c.running != 0 ? Int(c.beat) : nil)
             }
             .foregroundStyle(Theme.global)
-            .frame(maxWidth: .infinity, minHeight: 52)
-            .background(Theme.panel, in: RoundedRectangle(cornerRadius: 10))
+            .padding(.horizontal, 10)
+            .frame(height: 28)
+            .background(Theme.panel, in: RoundedRectangle(cornerRadius: 8))
         }
         .buttonStyle(.plain)
         .accessibilityLabel("Tempo \(Int(model.value(SC_G_TEMPO).rounded())) BPM, \(model.meterText)")
