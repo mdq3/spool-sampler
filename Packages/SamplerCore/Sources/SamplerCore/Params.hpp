@@ -45,5 +45,7 @@ float modRateCycles(float rate); ///< cycles per loop when synced
 void describeModRate(float rate, bool synced, char *out, int maxLen);
 
 inline int modParam(int slot, int field) { return SC_P_MOD1_SHAPE + slot * SC_MOD_FIELDS + field; }
+/// True for any LFO slot's params (SC_P_MODn_*).
+inline bool isModParam(int id) { return id >= SC_P_MOD1_SHAPE && id <= SC_P_MOD4_DEST; }
 
 } // namespace sc

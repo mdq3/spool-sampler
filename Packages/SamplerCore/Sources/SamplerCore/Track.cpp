@@ -379,26 +379,37 @@ void Track::updateParams(int n) {
     } else {
         nominalLoopPos_ += (double)base_[SC_P_SPEED] * transport_ * n / baseWin;
     }
+    auto applyMod = [&](int p, float amount) {
+        float lo, hi;
+        modRange(p, base_, lo, hi);
+        if (lo == 0 && hi == 1) {
+            eff_[p] = fromNorm(p, toNorm(p, eff_[p]) + amount);
+        } else { // START/END (plain 0..1) sweep within [lo, hi] instead
+            const float span = hi - lo;
+            const float n0 = span > 0 ? (eff_[p] - lo) / span : 0.0f;
+            eff_[p] = lo + clampf(n0 + amount, 0.0f, 1.0f) * span;
+        }
+    };
+    // LFOs aimed at an LFO's RATE or DEPTH (another's or their own) apply last block's output, so
+    // slot order doesn't matter and two LFOs can drive each other: the loop has one block (32
+    // frames) of delay and every value stays clamped to its range, so it can't run away.
+    for (int m = 0; m < SC_NUM_MODS; ++m) {
+        const int p = modDestParam((int)base_[modParam(m, SC_MOD_DEST)]);
+        if (isModParam(p) && modAmount_[m] != 0.0f) applyMod(p, modAmount_[m]);
+    }
     for (int m = 0; m < SC_NUM_MODS; ++m) {
         const int shape = (int)base_[modParam(m, SC_MOD_SHAPE)];
-        const float rate = base_[modParam(m, SC_MOD_RATE)];
-        const float depth = base_[modParam(m, SC_MOD_DEPTH)];
+        const float rate = eff_[modParam(m, SC_MOD_RATE)];
+        const float depth = eff_[modParam(m, SC_MOD_DEPTH)];
         const bool synced = base_[modParam(m, SC_MOD_SYNC)] > 0.5f;
         const int dest = (int)base_[modParam(m, SC_MOD_DEST)];
         const int p = modDestParam(dest);
         const double clock = onTapeClock(p) ? nominalLoopPos_ : loopPosition;
         const float value = lfos_[m].advance(shape, rate, synced, n, sr_, clock, len_ > 0 && playing_);
         modOut[m].store(value, std::memory_order_relaxed);
-        if (p < 0 || depth == 0.0f) continue;
-        float lo, hi;
-        modRange(p, base_, lo, hi);
-        if (lo == 0 && hi == 1) {
-            eff_[p] = fromNorm(p, toNorm(p, eff_[p]) + depth * value);
-        } else { // START/END (plain 0..1) sweep within [lo, hi] instead
-            const float span = hi - lo;
-            const float n0 = span > 0 ? (eff_[p] - lo) / span : 0.0f;
-            eff_[p] = lo + clampf(n0 + depth * value, 0.0f, 1.0f) * span;
-        }
+        modAmount_[m] = p < 0 ? 0.0f : depth * value;
+        if (p < 0 || depth == 0.0f || isModParam(p)) continue;
+        applyMod(p, depth * value);
     }
     // fromNorm already rounds discrete params.
     for (int p = 0; p < SC_TRACK_PARAM_COUNT; ++p) effectiveOut[p].store(eff_[p], std::memory_order_relaxed);

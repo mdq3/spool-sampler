@@ -59,7 +59,7 @@ Design pillars
 
 - [ ] More modulators: envelope follower (input or another track), random walk, step-shape "pattern"
       LFO, per-slice envelopes
-- [ ] Mod-of-mod (LFO → LFO rate/depth), macro knobs, per-mod smoothing/slew
+- [x] Mod-of-mod (LFO → LFO rate/depth), macro knobs, per-mod smoothing/slew
 - [ ] Per-track insert FX (tape saturation model, comb/resonator)
   - [x] Bitcrusher (bit depth + sample-rate hold) and ring modulator, before the filter, all modulatable
   - [x] Phaser (8-stage, feedback) and stereo chorus, after the ringmod, all modulatable

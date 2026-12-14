@@ -255,6 +255,8 @@ extension Page {
                 add("DELAY", [SC_P_SEND_DELAY])
             }
         }
+        // Other LFOs' rate and depth ("LFO 2 Rate" reads "2 Rate" under LFO).
+        add("LFO", (0..<Int32(SC_NUM_MODS)).flatMap { [sc_mod_param($0, SC_MOD_RATE), sc_mod_param($0, SC_MOD_DEPTH)] })
         // Anything modulatable that isn't on a page yet.
         add("OTHER", dests.filter { !placed.contains($0) }.map { sc_mod_dest_param(Int32($0)) })
         return groups

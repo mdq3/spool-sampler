@@ -198,6 +198,9 @@ private:
     double grainHead_ = 0; // POS in double precision while SCAN moves it (see advanceScan)
 
     LFO lfos_[SC_NUM_MODS];
+    // Each LFO's last output x its effective depth (normalized offset), applied to other LFOs'
+    // RATE/DEPTH one block later.
+    float modAmount_[SC_NUM_MODS] = {};
     float base_[SC_TRACK_PARAM_COUNT] = {};
     float eff_[SC_TRACK_PARAM_COUNT] = {};
 

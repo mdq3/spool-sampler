@@ -1175,6 +1175,84 @@ func destIndex(of p: SCParamID) -> Float {
         }
         #expect(levels.count >= 2)
     }
+
+    /// Sets LFO `slot` to a free-running sine with `rate`/`depth` aimed at `dest`.
+    func setLFO(_ h: Harness, _ slot: Int32, rate: Float, depth: Float, dest: SCParamID) {
+        h.set(sc_mod_param(slot, SC_MOD_SHAPE), 0)
+        h.set(sc_mod_param(slot, SC_MOD_SYNC), 0)
+        h.set(sc_mod_param(slot, SC_MOD_RATE), rate)
+        h.set(sc_mod_param(slot, SC_MOD_DEPTH), depth)
+        h.set(sc_mod_param(slot, SC_MOD_DEST), destIndex(of: dest))
+    }
+
+    @Test func lfoRateAndDepthAreDestinations() {
+        for slot: Int32 in 0..<Int32(SC_NUM_MODS) {
+            #expect(destIndex(of: sc_mod_param(slot, SC_MOD_RATE)) > 0)
+            #expect(destIndex(of: sc_mod_param(slot, SC_MOD_DEPTH)) > 0)
+            #expect(destIndex(of: sc_mod_param(slot, SC_MOD_DEST)) == 0)
+            #expect(destIndex(of: sc_mod_param(slot, SC_MOD_SHAPE)) == 0)
+        }
+    }
+
+    // LFO 1 has no depth of its own; LFO 2 opens it up, so LEVEL moves only through LFO 2.
+    @Test func lfoModulatesAnotherLfosDepth() {
+        let h = Harness()
+        h.recordSine(seconds: 0.5)
+        setLFO(h, 0, rate: 0.6, depth: 0, dest: SC_P_LEVEL)
+        h.run(seconds: 0.3)
+        #expect(sc_effective_param(h.engine, 0, SC_P_LEVEL) == sc_get_param(h.engine, 0, SC_P_LEVEL))
+        setLFO(h, 1, rate: 0.5, depth: 1, dest: sc_mod_param(0, SC_MOD_DEPTH)) // 1 Hz
+        var depths: [Float] = [], levels = Set<Float>()
+        for _ in 0..<100 {
+            h.run(seconds: 0.02)
+            depths.append(sc_effective_param(h.engine, 0, sc_mod_param(0, SC_MOD_DEPTH)))
+            levels.insert((sc_effective_param(h.engine, 0, SC_P_LEVEL) * 100).rounded())
+        }
+        #expect(depths.max()! > 0.5 && depths.min()! == 0)
+        #expect(levels.count >= 5)
+    }
+
+    // Which slot drives which doesn't matter: LFO 1 -> LFO 2 matches LFO 2 -> LFO 1 exactly.
+    @Test func lfoToLfoDoesNotDependOnSlotOrder() {
+        func trace(driver: Int32, driven: Int32) -> [Float] {
+            let h = Harness()
+            h.recordSine(seconds: 0.5)
+            setLFO(h, driven, rate: 0.6, depth: 0.5, dest: SC_P_PAN)
+            setLFO(h, driver, rate: 0.35, depth: 0.7, dest: sc_mod_param(driven, SC_MOD_RATE))
+            return (0..<80).map { _ in
+                h.run(seconds: 0.01)
+                return sc_effective_param(h.engine, 0, SC_P_PAN)
+            }
+        }
+        let a = trace(driver: 0, driven: 1), b = trace(driver: 1, driven: 0)
+        #expect(a == b)
+        #expect(Set(a).count > 20)
+    }
+
+    // Two LFOs on each other's RATE and DEPTH (and one on its own rate) form a feedback loop: it
+    // stays bounded and keeps moving instead of sticking or blowing up.
+    @Test func lfosModulatingEachOtherStayBoundedAndAlive() {
+        let h = Harness()
+        h.recordSine(seconds: 0.5)
+        setLFO(h, 0, rate: 0.5, depth: 0.8, dest: sc_mod_param(1, SC_MOD_RATE))
+        setLFO(h, 1, rate: 0.4, depth: 0.8, dest: sc_mod_param(0, SC_MOD_RATE))
+        setLFO(h, 2, rate: 0.55, depth: 0.6, dest: sc_mod_param(2, SC_MOD_RATE)) // itself
+        setLFO(h, 3, rate: 0.3, depth: 1, dest: sc_mod_param(0, SC_MOD_DEPTH))
+        var rates: [[Float]] = [[], [], []]
+        for _ in 0..<500 {
+            h.run(seconds: 0.02)
+            let s = h.state()
+            for v in [s.modValues.0, s.modValues.1, s.modValues.2, s.modValues.3] {
+                #expect(v.isFinite && abs(v) <= 1)
+            }
+            for slot in 0..<3 {
+                let r = sc_effective_param(h.engine, 0, sc_mod_param(Int32(slot), SC_MOD_RATE))
+                #expect(r >= 0 && r <= 1)
+                rates[slot].append(r)
+            }
+        }
+        for r in rates { #expect(r.max()! - r.min()! > 0.2) }
+    }
 }
 
 @Suite struct EffectTests {

@@ -97,9 +97,10 @@ struct Table {
         static const char *destNames[SC_NUM_MODS] = {"LFO 1 Dest", "LFO 2 Dest", "LFO 3 Dest", "LFO 4 Dest"};
         for (int m = 0; m < SC_NUM_MODS; ++m) {
             set(modParam(m, SC_MOD_SHAPE), shapeNames[m], "SHAPE", 0, 7, 0, SC_UNIT_CHOICE, false, D);
-            set(modParam(m, SC_MOD_RATE), rateNames[m], "RATE", 0, 1, 0.45f, SC_UNIT_MOD_RATE);
+            // RATE and DEPTH are modulatable, so one LFO can drive another (see Track::updateParams).
+            set(modParam(m, SC_MOD_RATE), rateNames[m], "RATE", 0, 1, 0.45f, SC_UNIT_MOD_RATE, M);
             // Curve 2: half the knob travel is a 25% swing, so small depths get most of the knob.
-            set(modParam(m, SC_MOD_DEPTH), depthNames[m], "DEPTH", 0, 1, 0, SC_UNIT_PERCENT, false, false, 2.0f);
+            set(modParam(m, SC_MOD_DEPTH), depthNames[m], "DEPTH", 0, 1, 0, SC_UNIT_PERCENT, M, false, 2.0f);
             set(modParam(m, SC_MOD_SYNC), syncNames[m], "SYNC", 0, 1, 1, SC_UNIT_CHOICE, false, D);
             set(modParam(m, SC_MOD_DEST), destNames[m], "DEST", 0, 1, 0, SC_UNIT_CHOICE, false, D); // max fixed below
         }
