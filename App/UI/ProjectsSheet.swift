@@ -27,7 +27,7 @@ struct ProjectButton: View {
         .accessibilityLabel("Projects")
         .sheet(isPresented: $showing) {
             ProjectsSheet()
-                .presentationDetents([.medium, .large])
+                .presentationDetents([.large])
                 .presentationBackground(Theme.background)
         }
     }
