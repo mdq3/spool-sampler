@@ -13,7 +13,7 @@ struct ContentView: View {
             let full = geo.size.height
             let half = (full * 0.5).rounded()
             let tall = max(half, full - padsBottom - 12)
-            let trayTall = model.page.tallTray
+            let trayTall = model.trayIsTall
             let trayHeight = model.trayOpen
                 ? PageTray.height(rest: trayTall ? tall : half, drag: model.trayDrag)
                 : 0
@@ -108,10 +108,10 @@ private struct TrayFrame: ViewModifier, Animatable {
     }
 }
 
-/// The selected page's controls, in a tray that rises out of the tab bar over the recorder. Its
-/// height is fixed by the page: half the screen, or up to just under the track pads for MIX
-/// (`Page.tallTray`). Folds when swiped down (a drag anywhere on it that isn't a control), when
-/// tapped off, or when its tab is pressed again.
+/// The selected page's controls (or the clock settings, from the tempo pad), in a tray that rises
+/// out of the tab bar over the recorder. Its height is fixed by the page: half the screen, or up to
+/// just under the track pads for MIX (`Page.tallTray`). Folds when swiped down (a drag anywhere on
+/// it that isn't a control), when tapped off, or when its tab (or the tempo pad) is pressed again.
 struct PageTray: View {
     @Environment(AppModel.self) private var model
     let half: CGFloat
@@ -125,13 +125,13 @@ struct PageTray: View {
     }
 
     var body: some View {
-        let rest = model.page.tallTray ? tall : half
+        let rest = model.trayIsTall ? tall : half
         let height = Self.height(rest: rest, drag: model.trayDrag)
         ZStack(alignment: .top) {
             pageContents(rest: rest)
                 // Each page's contents are their own, swapped at once: a page leaving with the
                 // default fade would stay put where it last was while the tray moves under it.
-                .id(model.page)
+                .id(model.trayPage)
                 .transition(.identity)
         }
         .padding(.horizontal, 14)
@@ -156,16 +156,17 @@ struct PageTray: View {
         .contentShape(Rectangle())
         // Controls keep their own gestures; a vertical drag anywhere else swipes the tray. The FX
         // page routes the drag itself (see `pageContents`), so here it is left to the tray's contents.
-        .gesture(swipe(rest: rest), including: model.page == .fx ? .subviews : .all)
+        .gesture(swipe(rest: rest), including: model.trayPage == .fx ? .subviews : .all)
         .padding(.horizontal, -14) // edge to edge, past the screen's side padding
     }
 
     private func pageContents(rest: CGFloat) -> some View {
-        VStack(spacing: 12) {
-            if model.page == .source { ModeBar() }
-            if model.page == .mod { ModSlotBar() }
-            if model.page == .master { MixTabBar() }
-            if model.page == .fx {
+        let page = model.trayPage
+        return VStack(spacing: 12) {
+            if page == .source { ModeBar() }
+            if page == .mod { ModSlotBar() }
+            if page == .master { MixTabBar() }
+            if page == .fx {
                 // Its effect rail and settings each scroll on their own. A drag on the tray would
                 // win over their scrolling, so a column only moves the tray while it has nothing
                 // to scroll; the top strip always does.
@@ -293,7 +294,7 @@ struct PageTabs: View {
     }
 
     /// Highlighted only while the tray is up showing this page.
-    private func isShown(_ page: Page) -> Bool { model.trayOpen && model.page == page }
+    private func isShown(_ page: Page) -> Bool { model.trayOpen && model.trayPage == page }
 
     @ViewBuilder private func icon(_ page: Page) -> some View {
         switch page {
@@ -318,7 +319,8 @@ struct PageControls: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        switch model.page {
+        switch model.trayPage {
+        case nil: KnobGrid(params: Page.clockParams).padding(.top, 4)
         case .fx: EmptyView() // shown by the tray itself, outside this page's scroll view
         case .master: MixPage().padding(.top, 4)
         default: knobs
@@ -443,13 +445,15 @@ struct ColumnsLayout: Layout {
 }
 
 /// The tempo and time signature, with a light per beat that follows the clock while it runs (the metronome icon
-/// filled while the click sounds, and flipping on each beat). Sits in the header beside the project button; opens the CLOCK tab.
+/// filled while the click sounds, and flipping on each beat). Sits in the header beside the project button; opens and
+/// folds the clock tray, and is lit (like a shown page's tab) while that is up.
 struct TempoPad: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
         let c = model.clock
         let beats = Int(sc_meter_beats(Int32(model.value(SC_G_METER).rounded())))
+        let shown = model.trayOpen && model.trayShowsClock
         Button { model.showClock() } label: {
             HStack(spacing: 6) {
                 Image(systemName: c.clicking != 0 ? "metronome.fill" : "metronome")
@@ -468,17 +472,20 @@ struct TempoPad: View {
                         .font(Theme.mono(10, weight: .semibold))
                         .lineLimit(1)
                         .fixedSize()
-                    BeatLights(count: beats, current: c.running != 0 ? Int(c.beat) : nil)
+                    BeatLights(count: beats, current: c.running != 0 ? Int(c.beat) : nil,
+                               lit: shown ? Theme.onTransportLit : Theme.text,
+                               unlit: shown ? Theme.onTransportLit.opacity(0.35) : Theme.line)
                 }
             }
-            .foregroundStyle(Theme.global)
+            .foregroundStyle(shown ? Theme.onTransportLit : Theme.global)
             .padding(.horizontal, 10)
             .frame(height: 28)
-            .background(Theme.panel, in: RoundedRectangle(cornerRadius: 8))
+            .background(shown ? Theme.transportLit : Theme.panel, in: RoundedRectangle(cornerRadius: 8))
         }
         .buttonStyle(.plain)
+        .accessibilityAddTraits(shown ? .isSelected : [])
         .accessibilityLabel("Tempo \(Int(model.value(SC_G_TEMPO).rounded())) BPM, \(model.meterText)")
-        .accessibilityHint("Opens the clock settings")
+        .accessibilityHint(shown ? "Closes the clock settings" : "Opens the clock settings")
     }
 }
 
@@ -486,12 +493,14 @@ struct TempoPad: View {
 private struct BeatLights: View {
     let count: Int
     let current: Int?
+    var lit: Color = Theme.text
+    var unlit: Color = Theme.line
 
     var body: some View {
         HStack(spacing: count > 8 ? 2 : 3) {
             ForEach(0..<count, id: \.self) { b in
                 Capsule()
-                    .fill(b == current ? Theme.text : Theme.line)
+                    .fill(b == current ? lit : unlit)
                     .frame(width: b == 0 ? 9 : 5, height: 5)
             }
         }

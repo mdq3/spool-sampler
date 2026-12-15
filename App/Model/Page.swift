@@ -92,27 +92,28 @@ extension Page {
         id == SC_P_REC_SOURCE
     }
 
+    /// The clock tray (opened from the tempo pad): tempo, click level, time signature and loop bars first, then
+    /// CLICK (off, while recording, always; on, recording is counted in a bar) and SYNC (PLAY / retrigger on the
+    /// beat or bar).
+    static let clockParams: [SCParamID] = [SC_G_TEMPO, SC_G_CLICK_LEVEL, SC_G_METER, SC_G_REC_BARS,
+                                           SC_G_CLICK, SC_G_LAUNCH]
+
     /// Each track's mixer strip on the MIX page, top to bottom.
     static let mixerParams: [SCParamID] = [SC_P_LEVEL, SC_P_PAN, SC_P_DRIVE]
 }
 
 /// The MIX page's tabs: the track mixer, then the shared (all-track) reverb and delay, each with
-/// every track's send to it, then the tempo clock and metronome.
+/// every track's send to it.
 enum MixTab: String, CaseIterable, Identifiable {
-    case mixer, buses, clock
+    case mixer, buses
 
     var id: String { rawValue }
     var title: String {
         switch self {
         case .mixer: "MIXER"
         case .buses: "REVERB / DELAY"
-        case .clock: "CLOCK"
         }
     }
-
-    /// CLOCK tab: tempo, click level, time signature and loop bars first, then the click and sync.
-    static let clockParams: [SCParamID] = [SC_G_TEMPO, SC_G_CLICK_LEVEL, SC_G_METER, SC_G_REC_BARS,
-                                           SC_G_CLICK, SC_G_LAUNCH]
 
     static let reverbParams: [SCParamID] = [SC_G_REVERB_DECAY, SC_G_REVERB_DAMP, SC_G_SHIMMER, SC_G_REVERB_LEVEL]
     static let delayParams: [SCParamID] = [SC_G_DELAY_TIME, SC_G_DELAY_FEEDBACK, SC_G_DELAY_TONE, SC_G_DELAY_LEVEL,

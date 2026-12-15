@@ -2,7 +2,7 @@ import SamplerCore
 import Testing
 @testable import Spool
 
-/// Tempo clock state in the model: the time signature text, the clock telemetry and the CLOCK tab.
+/// Tempo clock state in the model: the time signature text, the clock telemetry and the clock tray.
 @MainActor
 @Suite struct ClockModelTests {
     @Test func meterTextAndTempoFormat() {
@@ -35,13 +35,21 @@ import Testing
         #expect(m.clock.bar == 0 && m.clock.beat == 2 && m.clock.beatsPerBar == 4)
     }
 
-    @Test func tempoPadOpensTheClockTab() {
+    @Test func tempoPadTogglesTheClockTray() {
         let m = AppModel()
         m.showClock()
-        #expect(m.trayOpen && m.page == .master && m.mixTab == .clock)
-        m.showClock() // already up: stays open
-        #expect(m.trayOpen)
+        #expect(m.trayOpen && m.trayShowsClock && m.trayPage == nil && !m.trayIsTall)
+        m.showClock() // already up: folds it
+        #expect(!m.trayOpen)
+        m.showClock()
+        m.tapPage(.master) // a page tab swaps the clock out, keeping the tray up
+        #expect(m.trayOpen && m.trayPage == .master && m.trayOpenings == 2)
+        m.showClock() // and back
+        #expect(m.trayOpen && m.trayShowsClock)
+        m.tapPage(.master) // the page's tab shows the page rather than folding the tray
+        #expect(m.trayOpen && m.trayPage == .master)
+        m.showClock()
         m.resetView()
-        #expect(m.mixTab == .mixer)
+        #expect(!m.trayOpen && !m.trayShowsClock)
     }
 }

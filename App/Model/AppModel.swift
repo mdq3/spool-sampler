@@ -35,21 +35,45 @@ final class AppModel {
         set { fxPicked = newValue }
     }
     var mixTab: MixTab = .mixer
+    /// Whether the tray holds the clock settings (opened from the tempo pad) rather than `page`.
+    private(set) var trayShowsClock = false
+
+    /// The page shown in the tray, unless it holds the clock settings instead.
+    var trayPage: Page? { trayShowsClock ? nil : page }
+    /// Whether the tray stands tall (up to just under the track pads) rather than half the screen.
+    var trayIsTall: Bool { trayPage?.tallTray ?? false }
 
     /// A page tab was pressed: opens the tray on that page, or folds it if that page is already up.
     func tapPage(_ p: Page) {
         withAnimation(Self.trayAnimation) {
-            if trayOpen && page == p {
+            if trayOpen && trayPage == p {
                 trayOpen = false
             } else {
                 page = p
-                if !trayOpen {
-                    trayOpenings += 1
-                    trayDrag = 0
-                }
-                trayOpen = true
+                trayShowsClock = false
+                openTray()
             }
         }
+    }
+
+    /// The tempo pad was pressed: opens the tray on the clock settings, or folds it if they are already up.
+    func showClock() {
+        withAnimation(Self.trayAnimation) {
+            if trayOpen && trayShowsClock {
+                trayOpen = false
+            } else {
+                trayShowsClock = true
+                openTray()
+            }
+        }
+    }
+
+    private func openTray() {
+        if !trayOpen {
+            trayOpenings += 1
+            trayDrag = 0
+        }
+        trayOpen = true
     }
 
     /// The view as at launch: track 1 selected, the tray closed on its first page, LFO 1, the top effect, the mixer.
@@ -57,6 +81,7 @@ final class AppModel {
         closeTray()
         selectedTrack = 0
         page = .tape
+        trayShowsClock = false
         modSlot = 0
         fxPicked = nil
         mixTab = .mixer
@@ -280,12 +305,6 @@ final class AppModel {
     var meterText: String {
         let meter = Int32(value(SC_G_METER).rounded())
         return "\(sc_meter_beats(meter))/\(sc_meter_unit(meter))"
-    }
-
-    /// Opens the MIX page's CLOCK tab (the tempo pad in the master transport).
-    func showClock() {
-        mixTab = .clock
-        if !(trayOpen && page == .master) { tapPage(.master) }
     }
 
     // MARK: - Transport
