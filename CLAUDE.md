@@ -51,7 +51,7 @@ the Xcode project must be regenerated (`xcodegen generate`) for new files in `Ap
   the audio thread reads them once per 32-frame control block.
 - Commands (record/play/clear/retrigger): lock-free SPSC queue, drained at the start of each render.
   The main thread is the **only** producer — call `sc_send_command` from the main actor only.
-- Telemetry (status, playhead, peaks, LFO values, effective modulated values, grain positions):
+- Telemetry (status, playhead, peaks, LFO values, effective modulated values, grain spawns):
   atomics written by the audio thread, polled by `AppModel.tick()`. That includes the header's CPU meter
   (`sc_cpu_load`: `Engine::render` times itself against the buffer's duration; the source node passes each buffer's
   sample time to `sc_note_render_time`, which counts skipped buffers as dropouts).

@@ -20,6 +20,7 @@ extern "C" {
 #define SC_NUM_TRACKS 4
 #define SC_NUM_MODS 4
 #define SC_MAX_GRAINS 32
+#define SC_GRAIN_HISTORY 64 /* grain spawns kept per track, see sc_grain_spawns */
 #define SC_MOD_FIELDS 6
 #define SC_SCOPE_SAMPLES 2048 /* live output history per track, see sc_scope */
 #define SC_NUM_INSERTS 6       /* effects in each track's reorderable insert chain */
@@ -398,6 +399,15 @@ float sc_effective_param(const SCEngine *engine, int32_t track, SCParamID param)
 void sc_effective_params(const SCEngine *engine, int32_t track, float *out, int32_t count);
 int32_t sc_waveform(const SCEngine *engine, int32_t track, float *out, int32_t bins);
 int32_t sc_grain_positions(const SCEngine *engine, int32_t track, float *out, int32_t maxCount);
+/* A grain the track started: where it began reading (0..1 of recorded length) and how long it sounds. */
+typedef struct {
+    float position;
+    float seconds;
+} SCGrainSpawn;
+/* Grains started since `*seen` (a running count of the track's spawns; it wraps): writes the newest of them,
+ * up to maxCount (and SC_GRAIN_HISTORY), oldest first, and returns how many. `*seen` becomes the count now, so
+ * passing it back next time gives only newer ones; pass maxCount 0 to just catch up. */
+int32_t sc_grain_spawns(const SCEngine *engine, int32_t track, uint32_t *seen, SCGrainSpawn *out, int32_t maxCount);
 float sc_master_peak(const SCEngine *engine);
 /* How hard rendering works: the time sc_render takes over the time its frames last (1 = the deadline; audio
  * breaks up before that, as the system needs some of each buffer too). */

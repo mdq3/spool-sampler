@@ -87,6 +87,7 @@ struct ProjectsSheet: View {
                     ForEach(model.projects) { p in
                         ProjectCard(project: p, isCurrent: p.id == model.currentProject?.id,
                                     saveState: saveState(for: p),
+                                    canLoad: p.id != model.currentProject?.id || unsaved,
                                     save: { run(then: saved) { try await model.saveProject() } },
                                     load: { if model.hasUnsavedChanges { loadTarget = p } else { load(p) } },
                                     delete: { deleteTarget = p })
@@ -194,7 +195,7 @@ struct ProjectsSheet: View {
 }
 
 /// A saved project: its name, date and size over a row of Load and Delete buttons. The open
-/// project's card is filled in sand and also has Save while there are changes to save.
+/// project's card is filled in sand and has Save and Load only while there are changes to save.
 struct ProjectCard: View {
     /// What the first slot of the open project's card shows.
     enum SaveState { case none, save, saved }
@@ -202,6 +203,8 @@ struct ProjectCard: View {
     let project: ProjectInfo
     let isCurrent: Bool
     let saveState: SaveState
+    /// Off for the open project while it has nothing unsaved (loading it would change nothing).
+    let canLoad: Bool
     let save: () -> Void
     let load: () -> Void
     let delete: () -> Void
@@ -231,15 +234,23 @@ struct ProjectCard: View {
                     .transition(.opacity)
                     .accessibilityLabel("Saved")
                 case .none:
-                    // Keeps Load and Delete the same size and place on every card.
-                    Color.clear.frame(maxWidth: .infinity, minHeight: 52).accessibilityHidden(true)
+                    placeholder
                 }
-                button("LOAD", "tray.and.arrow.up", tint: Theme.ui, action: load)
+                if canLoad {
+                    button("LOAD", "tray.and.arrow.up", tint: Theme.ui, action: load)
+                } else {
+                    placeholder
+                }
                 button("DELETE", "trash", tint: Theme.record, action: delete)
             }
         }
         .padding(16)
         .background(isCurrent ? Theme.selectedControl : Theme.panel, in: RoundedRectangle(cornerRadius: 14))
+    }
+
+    /// Keeps Load and Delete the same size and place on every card.
+    private var placeholder: some View {
+        Color.clear.frame(maxWidth: .infinity, minHeight: 52).accessibilityHidden(true)
     }
 
     private func button(_ title: String, _ icon: String, tint: Color, action: @escaping () -> Void) -> some View {

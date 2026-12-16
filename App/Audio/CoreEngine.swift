@@ -68,9 +68,15 @@ final class CoreEngine {
         return n == 0 ? [] : out
     }
 
-    func grainPositions(track: Int) -> [Float] {
-        var out = [Float](repeating: 0, count: Int(SC_MAX_GRAINS))
-        let n = Int(sc_grain_positions(handle, Int32(track), &out, SC_MAX_GRAINS))
+    /// Grains the track started since `seen` (see sc_grain_spawns), oldest first; moves `seen` on to now.
+    /// With `catchUp`, only moves `seen` on.
+    func grainSpawns(track: Int, seen: inout UInt32, catchUp: Bool = false) -> [SCGrainSpawn] {
+        if catchUp {
+            sc_grain_spawns(handle, Int32(track), &seen, nil, 0)
+            return []
+        }
+        var out = [SCGrainSpawn](repeating: SCGrainSpawn(), count: Int(SC_GRAIN_HISTORY))
+        let n = Int(sc_grain_spawns(handle, Int32(track), &seen, &out, SC_GRAIN_HISTORY))
         return Array(out.prefix(n))
     }
 

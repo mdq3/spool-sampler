@@ -161,7 +161,11 @@ final class AppModel {
     /// Post-modulation track params, per track.
     private(set) var effective: [[Float]]
     private(set) var waveform: [Float] = []
-    private(set) var grains: [Float] = []
+    /// Grain mode: a line where each recent grain of the selected track started, fading out over its life.
+    private(set) var grainLines: [GrainLine] = []
+    /// The selected track's spawn count already turned into lines (sc_grain_spawns), and the track it counts.
+    private var grainSeen: UInt32 = 0
+    private var grainTrack: Int?
     private(set) var masterPeak: Float = 0
     /// CPU meter (see sc_cpu_load): the render time over the time the buffer lasts, in whole percent so it only
     /// redraws when that changes. `cpuPeak` holds the worst buffer for a second, then falls back.
@@ -679,11 +683,33 @@ final class AppModel {
             pastedTracks.removeAll()
         }
         pumpPastes()
-        grains = selectedState.mode == SC_MODE_GRAIN ? core.grainPositions(track: selectedTrack) : []
+        updateGrainLines()
         refreshWaveform(force: false)
     }
 
     func refreshWaveformNow() { refreshWaveform(force: true) }
+
+    /// Ages the grain lines by a tick and adds a line for each grain started since the last tick.
+    private func updateGrainLines() {
+        let t = selectedTrack
+        guard selectedState.mode == SC_MODE_GRAIN else {
+            grainTrack = nil
+            if !grainLines.isEmpty { grainLines = [] }
+            return
+        }
+        guard grainTrack == t else { // a new track to follow: start from its next grain
+            _ = core.grainSpawns(track: t, seen: &grainSeen, catchUp: true)
+            grainTrack = t
+            if !grainLines.isEmpty { grainLines = [] }
+            return
+        }
+        var lines = grainLines.compactMap { $0.aged() }
+        for s in core.grainSpawns(track: t, seen: &grainSeen) {
+            lines.append(GrainLine(position: s.position, seconds: s.seconds))
+        }
+        if lines.count > GrainLine.maxShown { lines.removeFirst(lines.count - GrainLine.maxShown) }
+        if lines != grainLines { grainLines = lines }
+    }
 
     /// The EQ panel's curve and spectra, for the selected track.
     func refreshEQ() {

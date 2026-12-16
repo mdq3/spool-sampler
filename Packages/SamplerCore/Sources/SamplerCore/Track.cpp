@@ -962,6 +962,10 @@ void Track::spawnGrain(bool atHead) {
     const float angle = (pan + 1.0f) * kPi * 0.25f;
     g->gainL = std::cos(angle) * 1.41421356f;
     g->gainR = std::sin(angle) * 1.41421356f;
+    const uint32_t k = grainSpawns.load(std::memory_order_relaxed);
+    spawnPosOut[k % SC_GRAIN_HISTORY].store((float)(g->pos / (double)len_), std::memory_order_relaxed);
+    spawnSecondsOut[k % SC_GRAIN_HISTORY].store((float)g->length / sr_, std::memory_order_relaxed);
+    grainSpawns.store(k + 1, std::memory_order_release);
 }
 
 void Track::renderGrains(float &l, float &r, float norm, float spd) {

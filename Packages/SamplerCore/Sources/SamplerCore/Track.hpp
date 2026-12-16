@@ -90,6 +90,9 @@ public:
     std::atomic<float> modOut[SC_NUM_MODS];
     std::atomic<int> grainCountOut{0};
     std::atomic<float> grainPosOut[SC_MAX_GRAINS];
+    // Grain spawn history (sc_grain_spawns): spawn i lives at i % SC_GRAIN_HISTORY; grainSpawns = spawns so far.
+    std::atomic<float> spawnPosOut[SC_GRAIN_HISTORY], spawnSecondsOut[SC_GRAIN_HISTORY];
+    std::atomic<uint32_t> grainSpawns{0};
     // Output scope ring (sc_scope): sample i lives at i % SC_SCOPE_SAMPLES; scopeWrite = samples written.
     std::atomic<float> scope[SC_SCOPE_SAMPLES];
     std::atomic<uint32_t> scopeWrite{0};

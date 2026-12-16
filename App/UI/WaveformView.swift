@@ -1,8 +1,8 @@
 import SamplerCore
 import SwiftUI
 
-/// Loop overview for the selected track: peaks, loop window, tape head, chop slices and live
-/// grains. Two draggable calipers set the loop window (`SC_P_START` / `SC_P_END`); dragging
+/// Loop overview for the selected track: peaks, loop window, tape head, chop slices and grains
+/// (a line where each started, fading out). Two draggable calipers set the loop window (`SC_P_START` / `SC_P_END`); dragging
 /// inside the window moves both together. A tap (no drag) plays/pauses the track. With the SCRUB
 /// button on, the calipers are locked and a finger on the waveform grabs the tape head anywhere in
 /// the recording instead; a quick tap still plays/pauses there.
@@ -23,7 +23,7 @@ struct WaveformView: View {
         let st = model.selectedState
         let accent = Theme.tracks[model.selectedTrack]
         let peaks = model.waveform
-        let grains = model.grains
+        let grainLines = model.grainLines
         let calStart = model.value(SC_P_START)
         let calEnd = model.value(SC_P_END)
         let scrubMode = model.isScrubMode
@@ -87,12 +87,10 @@ struct WaveformView: View {
                 if let a = o.activeSlice { ctx.fill(band(a), with: .color(Theme.text.opacity(0.1))) }
                 for f in o.sliceLines { ctx.stroke(line(at: f), with: .color(accent.opacity(0.7)), lineWidth: 0.75) }
 
-                // Grains
-                for (i, g) in grains.enumerated() {
-                    let y = h * (0.2 + 0.6 * CGFloat((i * 37) % 17) / 16)
-                    let r: CGFloat = 3
-                    ctx.fill(Path(ellipseIn: CGRect(x: x(g) - r, y: y - r, width: 2 * r, height: 2 * r)),
-                             with: .color(Theme.text.opacity(0.85)))
+                // Grains: a line where each started, fading out over its life.
+                for g in grainLines {
+                    let fade = Double(g.fade)
+                    ctx.stroke(line(at: g.position), with: .color(Theme.text.opacity(0.7 * fade * fade)), lineWidth: 1.5)
                 }
 
                 if let f = o.tapeHead { ctx.stroke(line(at: f), with: .color(Theme.playhead), lineWidth: 3) }

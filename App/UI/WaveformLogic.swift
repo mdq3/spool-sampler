@@ -166,3 +166,31 @@ struct BeatGrid: Equatable {
         }
     }
 }
+
+/// A grain drawn on the waveform: a line where it started reading, bright when it spawns and fading out over the
+/// time it sounds (at least `minTicks`, so short grains still show). Ages a step per `AppModel.tick()`.
+struct GrainLine: Equatable {
+    static let ticksPerSecond: Float = 30
+    static let minTicks = 8
+    /// Lines kept at once (the newest): DENSITY times SIZE beyond this is a wash anyway.
+    static let maxShown = 96
+
+    let position: Float
+    let life: Int
+    private(set) var age = 0
+
+    init(position: Float, seconds: Float) {
+        self.position = position
+        life = max(Self.minTicks, Int((seconds * Self.ticksPerSecond).rounded(.up)))
+    }
+
+    /// 1 when it spawns, falling to 0 as its life runs out.
+    var fade: Float { 1 - Float(age) / Float(life) }
+
+    /// A tick older, or nil once its life is over.
+    func aged() -> GrainLine? {
+        var g = self
+        g.age += 1
+        return g.age < life ? g : nil
+    }
+}

@@ -218,6 +218,24 @@ int32_t sc_grain_positions(const SCEngine *e, int32_t track, float *out, int32_t
     return n;
 }
 
+int32_t sc_grain_spawns(const SCEngine *e, int32_t track, uint32_t *seen, SCGrainSpawn *out, int32_t maxCount) {
+    if (!e || !seen || !validTrack(track)) return 0;
+    const sc::Track &t = e->engine.track(track);
+    const uint32_t total = t.grainSpawns.load(std::memory_order_acquire);
+    const uint32_t fresh = total - *seen; // wraps
+    *seen = total;
+    if (!out || maxCount <= 0) return 0;
+    const uint32_t cap = (uint32_t)std::min<int32_t>(maxCount, SC_GRAIN_HISTORY);
+    const int32_t n = (int32_t)std::min(fresh, cap);
+    // An entry may be overwritten while we read it; that only nudges this visual.
+    for (int32_t i = 0; i < n; ++i) {
+        const uint32_t idx = (total - (uint32_t)n + (uint32_t)i) % SC_GRAIN_HISTORY;
+        out[i].position = t.spawnPosOut[idx].load(std::memory_order_relaxed);
+        out[i].seconds = t.spawnSecondsOut[idx].load(std::memory_order_relaxed);
+    }
+    return n;
+}
+
 float sc_master_peak(const SCEngine *e) { return e ? e->engine.masterPeak() : 0; }
 
 SCCpuLoad sc_cpu_load(SCEngine *e) { return e ? e->engine.cpuLoad() : SCCpuLoad{0, 0, 0}; }

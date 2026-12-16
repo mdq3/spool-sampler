@@ -415,3 +415,44 @@ import Testing
         #expect(m.cpuPeak == 0)
     }
 }
+
+/// Grain mode's lines on the waveform (`AppModel.grainLines`).
+@MainActor
+@Suite struct GrainLineTests {
+    @Test func grainsAppearAtTheirSpawnAndFadeOut() {
+        let m = AppModel()
+        m.recordSine(track: 0, seconds: 0.5)
+        m.setMode(SC_MODE_GRAIN)
+        m.set(SC_P_GRAIN_POS, 0.5)
+        m.set(SC_P_GRAIN_SPRAY, 0)
+        m.set(SC_P_GRAIN_DENSITY, 60)
+        m.set(SC_P_GRAIN_SIZE, 100)
+        m.render(seconds: 0.02) // starts following the track
+        m.render(seconds: 1.0 / 30)
+        let first = m.grainLines
+        #expect(!first.isEmpty)
+        #expect(first.allSatisfy { abs($0.position - 0.5) < 0.01 && $0.fade == 1 })
+        m.render(seconds: 1.0 / 30)
+        #expect(m.grainLines.contains { $0.fade < 1 }) // last tick's lines are fading
+    }
+
+    @Test func linesClearOutsideGrainMode() {
+        let m = AppModel()
+        m.recordSine(track: 0, seconds: 0.5)
+        m.setMode(SC_MODE_GRAIN)
+        m.render(seconds: 0.1)
+        m.render(seconds: 0.1)
+        #expect(!m.grainLines.isEmpty)
+        m.setMode(SC_MODE_LOOP)
+        m.render(seconds: 0.05)
+        #expect(m.grainLines.isEmpty)
+    }
+
+    @Test func linesLiveAsLongAsTheGrainButAtLeastAFewTicks() {
+        #expect(GrainLine(position: 0, seconds: 1).life == 30)
+        #expect(GrainLine(position: 0, seconds: 0.01).life == GrainLine.minTicks)
+        var g: GrainLine? = GrainLine(position: 0, seconds: 0.01)
+        for _ in 0..<GrainLine.minTicks { g = g?.aged() }
+        #expect(g == nil)
+    }
+}

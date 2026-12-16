@@ -778,6 +778,30 @@ func destIndex(of p: SCParamID) -> Float {
         #expect(rms(out.l) > 0.02)
     }
 
+    @Test func grainSpawnsAreReportedOnce() {
+        let h = Harness()
+        h.dryOnly()
+        h.recordSine(seconds: 1.0)
+        h.set(SC_P_MODE, Float(SC_MODE_GRAIN.rawValue))
+        h.set(SC_P_GRAIN_POS, 0.5)
+        h.set(SC_P_GRAIN_SPRAY, 0.2)
+        h.set(SC_P_GRAIN_SIZE, 200)
+        h.set(SC_P_GRAIN_DENSITY, 40)
+        var seen: UInt32 = 0
+        var out = [SCGrainSpawn](repeating: SCGrainSpawn(), count: Int(SC_GRAIN_HISTORY))
+        _ = sc_grain_spawns(h.engine, 0, &seen, nil, 0) // catch up
+        h.run(seconds: 0.5)
+        let n = Int(sc_grain_spawns(h.engine, 0, &seen, &out, SC_GRAIN_HISTORY))
+        #expect(n >= 18 && n <= 22) // 40 a second
+        // Around POS within the spray (±10% of the window), each sounding for SIZE.
+        #expect(out.prefix(n).allSatisfy { abs($0.position - 0.5) <= 0.101 && abs($0.seconds - 0.2) < 0.001 })
+        #expect(sc_grain_spawns(h.engine, 0, &seen, &out, SC_GRAIN_HISTORY) == 0) // nothing new
+        // Fallen behind: only the newest SC_GRAIN_HISTORY come back.
+        h.set(SC_P_GRAIN_DENSITY, 120)
+        h.run(seconds: 1.0)
+        #expect(sc_grain_spawns(h.engine, 0, &seen, &out, SC_GRAIN_HISTORY) == SC_GRAIN_HISTORY)
+    }
+
     @Test func grainPitchFollowsTapeSpeed() {
         let h = Harness()
         h.dryOnly()
