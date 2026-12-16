@@ -93,7 +93,6 @@ typedef enum {
     SC_P_GRAIN_SPRAY,
     SC_P_GRAIN_PITCH,
     SC_P_GRAIN_SPREAD,
-    SC_P_GRAIN_SCAN,
     /* insert fx (before the filter) */
     /* Each insert's ON switch (0/1) bypasses it without touching its MIX. */
     SC_P_CRUSH_ON,
@@ -258,7 +257,7 @@ typedef struct {
     SCPlayMode mode;
     float playhead;       /* tape head, 0..1 of recorded length */
     float chopPlayhead;   /* chop mode: read position of the sounding slice, 0..1 of recorded length; -1 when silent */
-    float grainCenter;    /* grain mode: where new grains spawn (POS + SCAN, before spray), 0..1 of recorded length */
+    float grainCenter;    /* grain mode: where new grains spawn (POS, before spray), 0..1 of recorded length */
     float loopStart;      /* 0..1 */
     float loopLength;     /* 0..1, start+length <= 1 */
     float lengthSeconds;  /* recorded length (grows while recording) */

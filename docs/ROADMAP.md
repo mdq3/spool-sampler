@@ -24,7 +24,7 @@ Design pillars
 - [x] Loop mode: plays straight from the tape head
 - [x] Loop mode params: wow/flutter, hiss (hiss, dull top, dropouts), second read head, bounce
 - [x] Chop mode: N slices (each triggered as the tape head reaches it), order (fwd/rev/random/pendulum), gate, chance, attack
-- [x] Grain mode: position, size, density, spray, pitch, stereo spread, scan (pitch and scan follow the tape speed)
+- [x] Grain mode: position, size, density, spray, pitch, stereo spread (pitch follows the tape speed; an LFO on position scans)
 - [x] Per track: DJ filter + resonance, drive, level, pan, delay & reverb sends
 - [x] 4 LFOs per track: 8 shapes, free (Hz) or loop-synced, depth, any modulatable destination
 - [x] Master FX: ping-pong tape delay, FDN reverb with **shimmer**, input monitor, limiter

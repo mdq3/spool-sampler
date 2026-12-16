@@ -116,6 +116,36 @@ import Testing
         #expect(b.value(SC_P_FILTER_ON, track: 3) == 0)
     }
 
+    /// An LFO saved aimed at a param since removed (SCAN) loads switched off, not on the first destination.
+    @Test func lfoOnRemovedParamLoadsOff() async throws {
+        let store = tempStore()
+        let a = AppModel(projectStore: store)
+        a.set(sc_mod_param(2, SC_MOD_ON), 1, track: 0)
+        a.set(sc_mod_param(2, SC_MOD_DEPTH), 0.5, track: 0)
+        a.set(sc_mod_param(3, SC_MOD_ON), 1, track: 0)
+        a.set(sc_mod_param(3, SC_MOD_DEPTH), 0.5, track: 0)
+        a.set(sc_mod_param(3, SC_MOD_DEST), 3, track: 0)
+        try await a.saveProject(name: "Scan", asNew: true)
+
+        let id = try #require(a.currentProject?.id)
+        let url = store.directory.appendingPathComponent(id.uuidString).appendingPathComponent("project.json")
+        var json = try #require(JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
+        var tracks = try #require(json["tracks"] as? [[String: Any]])
+        var dests = try #require(tracks[0]["modDestinations"] as? [String])
+        dests[2] = "Scan"
+        tracks[0]["modDestinations"] = dests
+        json["tracks"] = tracks
+        try JSONSerialization.data(withJSONObject: json).write(to: url)
+
+        let b = AppModel(projectStore: store)
+        try await b.loadProject(try #require(b.projects.first))
+        settleLoad(b)
+        #expect(b.value(sc_mod_param(2, SC_MOD_ON), track: 0) == 0)
+        #expect(b.value(sc_mod_param(2, SC_MOD_DEPTH), track: 0) == 0.5)
+        #expect(b.value(sc_mod_param(3, SC_MOD_ON), track: 0) == 1)
+        #expect(b.value(sc_mod_param(3, SC_MOD_DEST), track: 0) == 3)
+    }
+
     @Test func reopenedProjectPlaysFromStartCaliper() async throws {
         let store = tempStore()
         let a = AppModel(projectStore: store)
@@ -344,10 +374,22 @@ import Testing
         var data = m.snapshot(name: "Old")
         data.tracks[0].params.removeValue(forKey: m.spec(SC_P_ORDER).name)
         data.tracks[0].params["Order"] = 2
+        data.tracks[0].params.removeValue(forKey: m.spec(SC_P_GRAIN_SPREAD).name)
+        data.tracks[0].params["Spread"] = 0.9
+        data.tracks[0].modDestinations[1] = "Spread"
+        data.tracks[0].params[m.spec(sc_mod_param(1, SC_MOD_ON)).name] = 1
+        data.globals.removeValue(forKey: m.spec(SC_G_DELAY_WIDTH).name)
+        data.globals["Delay Width"] = 0.3
         let id = UUID()
         try store.save(data, samples: [nil, nil, nil, nil], sampleRate: m.core.sampleRate, id: id)
         try await m.loadProject(ProjectInfo(id: id, name: "Old", modified: data.modified))
         #expect(m.value(SC_P_ORDER, track: 0) == 2)
+        #expect(m.value(SC_P_GRAIN_SPREAD, track: 0) == 0.9)
+        #expect(m.value(SC_G_DELAY_WIDTH) == 0.3)
+        // An LFO aimed at the old name keeps its destination and stays on.
+        let dest = m.value(sc_mod_param(1, SC_MOD_DEST), track: 0)
+        #expect(sc_mod_dest_param(Int32(dest)) == SC_P_GRAIN_SPREAD)
+        #expect(m.value(sc_mod_param(1, SC_MOD_ON), track: 0) == 1)
     }
 
     /// BARS and SYNC were global: a project saved then gives every track the old setting.

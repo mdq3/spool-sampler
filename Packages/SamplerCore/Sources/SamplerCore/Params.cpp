@@ -54,8 +54,7 @@ struct Table {
         set(SC_P_GRAIN_DENSITY, "Density", "DENSITY", 1, 120, 20, SC_UNIT_PER_SECOND, M, false, 2.0f);
         set(SC_P_GRAIN_SPRAY, "Spray", "SPRAY", 0, 1, 0.2f, SC_UNIT_PERCENT, M);
         set(SC_P_GRAIN_PITCH, "Pitch", "PITCH", -24, 24, 0, SC_UNIT_SEMITONES, M);
-        set(SC_P_GRAIN_SPREAD, "Spread", "SPREAD", 0, 1, 0.5f, SC_UNIT_PERCENT, M);
-        set(SC_P_GRAIN_SCAN, "Scan", "SCAN", -2, 2, 0, SC_UNIT_SPEED, M);
+        set(SC_P_GRAIN_SPREAD, "L/R Spread", "L/R SPREAD", 0, 1, 0.5f, SC_UNIT_PERCENT, M);
 
         set(SC_P_CRUSH_ON, "Bitcrush On", "ON", 0, 1, 0, SC_UNIT_CHOICE, false, D);
         set(SC_P_CRUSH_BITS, "Bitcrush Bits", "BITS", 1, 16, 8, SC_UNIT_BITS, M);
@@ -142,7 +141,7 @@ struct Table {
         set(SC_G_DELAY_TONE, "Delay Tone", "TONE", 0, 1, 0.6f, SC_UNIT_PERCENT);
         set(SC_G_DELAY_LEVEL, "Delay Return", "RETURN", 0, 1, 0.8f, SC_UNIT_PERCENT);
         set(SC_G_DELAY_REVERSE, "Delay Reverse", "REVERSE", 0, 1, 0, SC_UNIT_CHOICE, false, D);
-        set(SC_G_DELAY_WIDTH, "Delay Width", "WIDTH", 0, 1, 1, SC_UNIT_PERCENT);
+        set(SC_G_DELAY_WIDTH, "Delay L/R Spread", "L/R SPREAD", 0, 1, 1, SC_UNIT_PERCENT);
         set(SC_G_REVERB_DECAY, "Reverb Decay", "DECAY", 0.3f, 20, 3.5f, SC_UNIT_SECONDS, false, false, 2.0f);
         set(SC_G_REVERB_DAMP, "Reverb Damping", "DAMP", 0, 1, 0.4f, SC_UNIT_PERCENT);
         set(SC_G_SHIMMER, "Shimmer", "SHIMMER", 0, 1, 0, SC_UNIT_PERCENT);

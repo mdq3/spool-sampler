@@ -659,12 +659,6 @@ final class AppModel {
             let s = states[t].status
             if s == SC_TRACK_EMPTY || s == SC_TRACK_RECORDING || s == SC_TRACK_OVERDUBBING { undos[t] = nil }
         }
-        // SCAN moves POS inside the core; mirror it so the knob and its value follow.
-        let pos = Int(SC_P_GRAIN_POS.rawValue)
-        for t in states.indices where states[t].mode == SC_MODE_GRAIN {
-            let v = core.get(SC_P_GRAIN_POS, track: t)
-            if v != trackValues[t][pos] { trackValues[t][pos] = v }
-        }
         masterPeak = core.masterPeak
         updateCpu(core.cpuLoad())
         let c = core.clockState

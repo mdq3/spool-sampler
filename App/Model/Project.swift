@@ -323,7 +323,16 @@ extension AppModel {
     }
 
     /// Names params were saved under before a rename, so older projects still load them.
-    private static let formerNames: [Int: String] = [Int(SC_P_ORDER.rawValue): "Order"]
+    private static let formerNames: [Int: String] = [
+        Int(SC_P_ORDER.rawValue): "Order",
+        Int(SC_P_GRAIN_SPREAD.rawValue): "Spread",
+        Int(SC_G_DELAY_WIDTH.rawValue): "Delay Width",
+    ]
+
+    /// Whether `name` is what param `p` is saved under now, or was before a rename.
+    private static func isName(_ name: String, of p: SCParamID) -> Bool {
+        ParamSpec(p).name == name || formerNames[Int(p.rawValue)] == name
+    }
 
     /// Params saved under their name (the rest are saved in their own form).
     private static func isPlainTrackParam(_ i: Int) -> Bool {
@@ -379,6 +388,11 @@ extension AppModel {
                 set(sc_mod_param(Int32(slot), SC_MOD_DEST), Float(modDestIndex(named: name)), track: t)
             }
             if let track { applySwitchesOfOlderProject(track, track: t) }
+            // An LFO aimed at a param that no longer exists (SCAN) would land on the first destination: switch it off.
+            for slot in 0..<Int(SC_NUM_MODS) {
+                let name = track.flatMap { slot < $0.modDestinations.count ? $0.modDestinations[slot] : nil } ?? ""
+                if !name.isEmpty && !Self.isModDest(name) { set(sc_mod_param(Int32(slot), SC_MOD_ON), 0, track: t) }
+            }
             // Every LFO starts its cycle afresh, together (free-running ones would carry the old phase over).
             command(SC_CMD_RESET_LFOS, track: t)
             let order = (track?.fxOrder ?? []).map { Int32($0) }
@@ -388,16 +402,20 @@ extension AppModel {
         }
         for i in CoreEngine.trackParamCount..<CoreEngine.paramCount {
             let s = specs[i]
-            set(s.id, data.globals[s.name] ?? s.defaultValue)
+            set(s.id, data.globals[s.name] ?? Self.formerNames[i].flatMap { data.globals[$0] } ?? s.defaultValue)
         }
         pumpPastes()
         refreshWaveformNow()
     }
 
+    private static func isModDest(_ name: String) -> Bool {
+        (1...max(1, Int(sc_mod_dest_count()))).contains { isName(name, of: sc_mod_dest_param(Int32($0))) }
+    }
+
     /// The destination saved under `name`; the first one for none ("" in projects saved before every LFO had one).
     private func modDestIndex(named name: String) -> Int {
         let count = Int(sc_mod_dest_count())
-        return (1...max(1, count)).first { spec(sc_mod_dest_param(Int32($0))).name == name } ?? 1
+        return (1...max(1, count)).first { Self.isName(name, of: sc_mod_dest_param(Int32($0))) } ?? 1
     }
 
     /// Projects saved before effects and LFOs had ON switches turned an effect on with its MIX and an LFO with its

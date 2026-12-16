@@ -150,7 +150,6 @@ private:
     void checkSliceTrigger(float spd);
     void triggerSlice(int slices, float spd);
     void renderChop(float &l, float &r, float spd);
-    void advanceScan(int n, float spd);
     void spawnGrain(bool atHead);
     void renderGrains(float &l, float &r, float norm, float spd);
     void runInserts(float *sigL, float *sigR, int n);
@@ -241,7 +240,6 @@ private:
     // grain
     Grain grains_[SC_MAX_GRAINS];
     double grainAccum_ = 0;
-    double grainHead_ = 0; // POS in double precision while SCAN moves it (see advanceScan)
 
     LFO lfos_[SC_NUM_MODS];
     // Each LFO's last output x its effective depth (normalized offset), applied to other LFOs'

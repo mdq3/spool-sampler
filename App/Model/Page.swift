@@ -41,7 +41,7 @@ enum Page: String, CaseIterable, Identifiable {
                 [ParamSection([SC_P_SLICES, SC_P_ATTACK, SC_P_GATE, SC_P_CHANCE, SC_P_ORDER])]
             case SC_MODE_GRAIN:
                 [ParamSection([SC_P_GRAIN_POS, SC_P_GRAIN_SIZE, SC_P_GRAIN_DENSITY, SC_P_GRAIN_SPRAY,
-                               SC_P_GRAIN_PITCH, SC_P_GRAIN_SPREAD, SC_P_GRAIN_SCAN])]
+                               SC_P_GRAIN_PITCH, SC_P_GRAIN_SPREAD])]
             default:
                 // Rows: the tape's character and BOUNCE / the second read head (switch, offset, level).
                 [ParamSection([SC_P_WOW, SC_P_FLUTTER, SC_P_HISS, SC_P_BOUNCE,

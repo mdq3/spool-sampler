@@ -802,6 +802,25 @@ func destIndex(of p: SCParamID) -> Float {
         #expect(sc_grain_spawns(h.engine, 0, &seen, &out, SC_GRAIN_HISTORY) == SC_GRAIN_HISTORY)
     }
 
+    /// With SCAN gone, an LFO on POS is how the spawn point travels.
+    @Test func lfoOnPosMovesTheSpawnPoint() {
+        let h = Harness()
+        h.dryOnly()
+        h.recordSine(seconds: 1.0)
+        h.set(SC_P_MODE, Float(SC_MODE_GRAIN.rawValue))
+        h.set(SC_P_GRAIN_POS, 0.5)
+        h.set(sc_mod_param(0, SC_MOD_ON), 1)
+        h.set(sc_mod_param(0, SC_MOD_DEPTH), 0.8)
+        h.set(sc_mod_param(0, SC_MOD_DEST), destIndex(of: SC_P_GRAIN_POS))
+        var centers: [Float] = []
+        for _ in 0..<40 {
+            _ = h.run(seconds: 0.05)
+            centers.append(h.state().grainCenter)
+        }
+        #expect(centers.max()! - centers.min()! > 0.2)
+        #expect(sc_get_param(h.engine, 0, SC_P_GRAIN_POS) == 0.5) // the knob stays put
+    }
+
     @Test func grainPitchFollowsTapeSpeed() {
         let h = Harness()
         h.dryOnly()
@@ -1103,25 +1122,6 @@ func destIndex(of p: SCParamID) -> Float {
         let blocks = stride(from: 0, to: 4_800, by: 48).map { rms(during[$0..<$0 + 48]) }
         #expect(blocks.min()! < 0.05 * rms(before))
         #expect(rms(during[4_800...]) > 0.8 * rms(before))
-    }
-
-    @Test func scanMovesPosParam() {
-        let h = Harness()
-        h.recordSine(seconds: 1.0)
-        h.set(SC_P_MODE, Float(SC_MODE_GRAIN.rawValue))
-        h.set(SC_P_GRAIN_POS, 0.2)
-        h.set(SC_P_GRAIN_SCAN, 1)
-        _ = h.run(seconds: 0.3)
-        // At 1x over a 1 s window, 0.3 s of scanning moves POS by ~0.3.
-        let scanned = sc_get_param(h.engine, 0, SC_P_GRAIN_POS)
-        #expect(abs(scanned - 0.5) < 0.02)
-        h.set(SC_P_GRAIN_SCAN, 0)
-        _ = h.run(seconds: 0.05)
-        #expect(sc_get_param(h.engine, 0, SC_P_GRAIN_POS) == scanned) // stopping holds the spot
-        #expect(abs(h.state().grainCenter - scanned) < 1e-3)
-        h.set(SC_P_GRAIN_POS, 0)
-        _ = h.run(seconds: 0.05)
-        #expect(h.state().grainCenter < 1e-3) // POS 0 is the window start again
     }
 
     @Test func lfoDepthIsFineNearZero() {

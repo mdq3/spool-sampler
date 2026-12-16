@@ -125,7 +125,6 @@ void Track::prepare(float sampleRate, size_t capacityFrames, uint32_t seed, bool
         effectiveOut[p].store(eff_[p]);
     }
     bypassOffInserts();
-    grainHead_ = base_[SC_P_GRAIN_POS];
     const size_t combLen = nextPow2((size_t)(sr_ / kCombLowHz) + 4);
     for (auto &c : comb_) c.assign(combLen, 0.0f);
     combMask_ = combLen - 1;
@@ -923,23 +922,6 @@ void Track::renderChop(float &l, float &r, float spd) {
 
 // ---------------------------------------------------------------- grain
 
-// SCAN moves the POS parameter itself, so the knob, its value and the waveform all follow.
-// The UI may write POS at any time: the CAS only lands if POS still holds what we last wrote,
-// so a knob move always wins and scanning continues from the new spot. grainHead_ keeps the
-// position in double precision so slow scans over long loops don't stall on float rounding.
-// Grains pick the new POS up at the next control block.
-void Track::advanceScan(int n, float spd) {
-    float cur = params[SC_P_GRAIN_POS].load(std::memory_order_relaxed);
-    if (cur != (float)grainHead_) grainHead_ = cur; // moved by the UI
-    const double step = (double)eff_[SC_P_GRAIN_SCAN] * spd * n / winLen_; // tape speed is the clock
-    if (step == 0.0) return;
-    grainHead_ = fract(grainHead_ + step);
-    float next = (float)grainHead_;
-    if (next >= 1.0f) next = grainHead_ = 0.0; // float rounding at the wrap
-    if (!params[SC_P_GRAIN_POS].compare_exchange_strong(cur, next, std::memory_order_relaxed))
-        grainHead_ = cur; // the UI wrote in between: take its value
-}
-
 void Track::spawnGrain(bool atHead) {
     Grain *g = nullptr;
     for (auto &c : grains_)
@@ -1260,7 +1242,6 @@ void Track::process(const float *inL, const float *inR, const float *rsL, const 
 
         const float density = eff_[SC_P_GRAIN_DENSITY];
         const float grainNorm = 1.0f / std::sqrt(std::max(1.0f, density * eff_[SC_P_GRAIN_SIZE] * 0.001f));
-        if (mode == SC_MODE_GRAIN && !scrubbing_) advanceScan(n, spd);
         updateLoopBlock(mode, spd, n);
         // Head 2 reads while switched on (even at level 0, so the waveform can show it) and while fading out.
         const bool head2 = (mode == SC_MODE_LOOP && base_[SC_P_HEAD2] > 0.5f) || h2Level_.cur > 0.0f || h2Level_.step > 0.0f;
