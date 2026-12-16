@@ -292,6 +292,10 @@ import Testing
             m.set(SC_P_EQ_HP_FREQ, hz)
             #expect(abs(m.eqStageDB(.highPass, at: hz) + 3) < 0.1)
         }
+        // Resonant: its gain at the cutoff is its Q, where its node sits.
+        m.set(SC_P_EQ_HP_Q, 4)
+        #expect(abs(m.eqStageDB(.highPass, at: 1500) - EQGraph.passDB(q: 4)) < 0.1)
+        #expect(EQBand.highPass.params == [SC_P_EQ_HP_FREQ, SC_P_EQ_HP_Q])
         m.set(SC_P_EQ_B2_FREQ, 2000)
         m.set(SC_P_EQ_B2_GAIN, -9)
         let curves = m.eqCurves()

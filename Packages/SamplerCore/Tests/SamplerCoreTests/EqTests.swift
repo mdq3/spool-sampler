@@ -83,7 +83,7 @@ import Testing
 
     /// sc_eq_response is the curve the track's EQ actually applies.
     @Test func responseMatchesWhatIsHeard() {
-        let freqs: [Double] = [60, 250, 1000, 3000, 9000]
+        let freqs: [Double] = [60, 250, 1000, 3000, 9000, 12000]
         let setup: (Harness) -> Void = { h in
             h.set(SC_P_EQ_HP_FREQ, 40)
             h.set(SC_P_EQ_B1_SHAPE, 1)
@@ -93,6 +93,7 @@ import Testing
             h.set(SC_P_EQ_B2_Q, 3)
             h.set(SC_P_EQ_B3_GAIN, 5)
             h.set(SC_P_EQ_LP_FREQ, 12000)
+            h.set(SC_P_EQ_LP_Q, 2.5) // resonant: +8 dB at the cutoff
         }
         let heard = gainDB(at: freqs, setup)
         let h = Harness()
@@ -231,5 +232,27 @@ import Testing
         #expect(abs(curve(0, [80])[0] + 3.01) < 0.05)
         #expect(abs(curve(4, [9000])[0] + 3.01) < 0.05)
         #expect(curve(3).allSatisfy { abs($0) < 0.001 }) // band 3 at 0 dB
+    }
+
+    /// A pass's resonance (Q) sets its gain at the cutoff: 0.707 is 3 dB down, higher peaks there; off ignores it.
+    @Test func passResonancePeaksAtTheCutoff() {
+        var params = [Float](repeating: 0, count: Int(SC_TRACK_PARAM_COUNT.rawValue))
+        for i in params.indices { params[i] = sc_param_info(SCParamID(rawValue: UInt32(i))).defaultValue }
+        func db(_ stage: Int32, _ hz: Float) -> Float {
+            var out: Float = 0
+            sc_eq_curve(params, 48_000, stage, [hz], &out, 1)
+            return out
+        }
+        #expect(abs(params[Int(SC_P_EQ_HP_Q.rawValue)] - 0.7071) < 0.001)
+        #expect(abs(db(0, 1000)) < 0.001) // off: flat, whatever its Q
+        params[Int(SC_P_EQ_HP_FREQ.rawValue)] = 200
+        for q: Float in [0.5, 0.7071, 2, 6] {
+            params[Int(SC_P_EQ_HP_Q.rawValue)] = q
+            #expect(abs(db(0, 200) - 20 * log10(q)) < 0.05)
+        }
+        params[Int(SC_P_EQ_LP_FREQ.rawValue)] = 4000
+        params[Int(SC_P_EQ_LP_Q.rawValue)] = 4
+        #expect(abs(db(4, 4000) - 20 * log10(4)) < 0.05)
+        #expect(db(4, 16000) < -12)
     }
 }

@@ -32,13 +32,13 @@ import Testing
         let reverb = Page.modDestGroups.first { $0.title == "REVERB" }
         #expect(reverb?.options.map(\.label) == ["Send"])
         let eq = Page.modDestGroups.first { $0.title == "EQ" }
-        #expect(eq?.options.map(\.label).prefix(4) == ["High Pass", "Band 1 Freq", "Band 1 Gain", "Band 1 Q"])
-        #expect(eq?.options.last?.label == "Low Pass")
+        #expect(eq?.options.map(\.label).prefix(4) == ["High Pass", "High Pass Q", "Band 1 Freq", "Band 1 Gain"])
+        #expect(eq?.options.last?.label == "Low Pass Q")
     }
 
     @Test func eqBandsCoverEveryEQParam() {
         let params = EQBand.all.flatMap(\.params)
-        let eqIDs = (SC_P_EQ_ON.rawValue + 1)...SC_P_EQ_LP_FREQ.rawValue
+        let eqIDs = (SC_P_EQ_ON.rawValue + 1)...SC_P_EQ_LP_Q.rawValue
         #expect(Set(params.map(\.rawValue)) == Set(eqIDs))
         #expect(EQBand.containing(SC_P_EQ_B3_SHAPE) == .band3)
         #expect(EQBand.highPass.gainParam == nil && EQBand.band2.shapeParam == nil)

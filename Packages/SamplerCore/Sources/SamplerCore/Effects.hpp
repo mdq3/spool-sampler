@@ -151,6 +151,7 @@ public:
     static constexpr int kBands = 3;
     struct Settings {
         float hp, lp;                                   // Hz
+        float hpQ, lpQ;                                 // their resonance (0.707: flat)
         float freq[kBands], gain[kBands], q[kBands];    // Hz, dB, Q
         bool lowShelf, highShelf;                       // band 1 / band 3 as shelves
     };

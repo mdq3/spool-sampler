@@ -487,10 +487,11 @@ void Eq::reset() {
 
 void Eq::targets(const Settings &s, float sr, Coefs *c) {
     constexpr float kButter = 1.41421356f; // 1 / Q for Q = 0.707: no bump at the corner
+    auto kOf = [](float q) { return 1.0f / std::max(0.1f, q); };
     auto gOf = [sr](float hz) { return std::tan(kPi * clampf(hz, 10.0f, sr * 0.49f) / sr); };
     auto amp = [](float db) { return std::pow(10.0f, db / 40.0f); }; // sqrt of the linear gain
     // Off: the input as it is (the state keeps running, so turning it on glides in).
-    c[0] = s.hp <= kEqHpOff * 1.0001f ? Coefs{gOf(kEqHpOff), kButter, 1, 0, 0} : Coefs{gOf(s.hp), kButter, 1, -kButter, -1};
+    c[0] = s.hp <= kEqHpOff * 1.0001f ? Coefs{gOf(kEqHpOff), kButter, 1, 0, 0} : Coefs{gOf(s.hp), kOf(s.hpQ), 1, -kOf(s.hpQ), -1};
     for (int b = 0; b < kBands; ++b) {
         const float A = amp(s.gain[b]);
         const float q = std::max(0.05f, s.q[b]);
@@ -506,7 +507,7 @@ void Eq::targets(const Settings &s, float sr, Coefs *c) {
             c[1 + b] = {g, k, 1, k * (A * A - 1), 0};
         }
     }
-    c[kStages - 1] = s.lp >= kEqLpOff * 0.9999f ? Coefs{gOf(kEqLpOff), kButter, 1, 0, 0} : Coefs{gOf(s.lp), kButter, 0, 0, 1};
+    c[kStages - 1] = s.lp >= kEqLpOff * 0.9999f ? Coefs{gOf(kEqLpOff), kButter, 1, 0, 0} : Coefs{gOf(s.lp), kOf(s.lpQ), 0, 0, 1};
 }
 
 void Eq::response(const Settings &s, float sr, const float *hz, float *db, int count, int stage) {

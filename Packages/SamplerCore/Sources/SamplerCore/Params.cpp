@@ -91,6 +91,7 @@ struct Table {
         // EQ frequencies and Qs on a log scale (kLogCurve), as on the EQ's graph, so LFOs sweep them evenly.
         set(SC_P_EQ_ON, "EQ On", "ON", 0, 1, 0, SC_UNIT_CHOICE, false, D);
         set(SC_P_EQ_HP_FREQ, "EQ High Pass", "HIGH PASS", kEqHpOff, 2000, kEqHpOff, SC_UNIT_HZ, M, false, kLogCurve);
+        set(SC_P_EQ_HP_Q, "EQ High Pass Q", "Q", 0.5f, 8, 0.7071f, SC_UNIT_PLAIN, M, false, kLogCurve);
         set(SC_P_EQ_B1_FREQ, "EQ Band 1 Freq", "FREQ", 20, 20000, 120, SC_UNIT_HZ, M, false, kLogCurve);
         set(SC_P_EQ_B1_GAIN, "EQ Band 1 Gain", "GAIN", -18, 18, 0, SC_UNIT_DB, M);
         set(SC_P_EQ_B1_Q, "EQ Band 1 Q", "Q", 0.2f, 10, 0.7f, SC_UNIT_PLAIN, M, false, kLogCurve);
@@ -103,6 +104,7 @@ struct Table {
         set(SC_P_EQ_B3_Q, "EQ Band 3 Q", "Q", 0.2f, 10, 0.7f, SC_UNIT_PLAIN, M, false, kLogCurve);
         set(SC_P_EQ_B3_SHAPE, "EQ Band 3 Shape", "SHAPE", 0, 1, 0, SC_UNIT_CHOICE, false, D);
         set(SC_P_EQ_LP_FREQ, "EQ Low Pass", "LOW PASS", 1000, kEqLpOff, kEqLpOff, SC_UNIT_HZ, M, false, kLogCurve);
+        set(SC_P_EQ_LP_Q, "EQ Low Pass Q", "Q", 0.5f, 8, 0.7071f, SC_UNIT_PLAIN, M, false, kLogCurve);
         set(SC_P_LEVEL, "Level", "LEVEL", 0, 1, 0.8f, SC_UNIT_PERCENT, M);
         set(SC_P_PAN, "Pan", "PAN", -1, 1, 0, SC_UNIT_PAN, M);
         set(SC_P_MUTE, "Mute", "MUTE", 0, 1, 0, SC_UNIT_CHOICE, false, D);

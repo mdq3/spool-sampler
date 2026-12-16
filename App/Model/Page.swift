@@ -350,7 +350,7 @@ enum EQBand: Int, CaseIterable, Identifiable {
         }
     }
 
-    /// The gain a band's node is dragged up and down by (nil: the passes, which only move sideways).
+    /// The gain a band's node is dragged up and down by (nil: the passes, whose node sets their resonance instead).
     var gainParam: SCParamID? {
         switch self {
         case .band1: SC_P_EQ_B1_GAIN
@@ -362,12 +362,15 @@ enum EQBand: Int, CaseIterable, Identifiable {
 
     var qParam: SCParamID? {
         switch self {
+        case .highPass: SC_P_EQ_HP_Q
         case .band1: SC_P_EQ_B1_Q
         case .band2: SC_P_EQ_B2_Q
         case .band3: SC_P_EQ_B3_Q
-        default: nil
+        case .lowPass: SC_P_EQ_LP_Q
         }
     }
+
+    var isPass: Bool { self == .highPass || self == .lowPass }
 
     /// Bell or shelf (the outer bands only).
     var shapeParam: SCParamID? {

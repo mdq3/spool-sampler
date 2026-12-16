@@ -83,6 +83,8 @@ float LFO::advance(int shape, float rate, bool synced, int frames, float sr, dou
 Eq::Settings Track::eqSettings(const float *p) {
     return Eq::Settings{p[SC_P_EQ_HP_FREQ],
                         p[SC_P_EQ_LP_FREQ],
+                        p[SC_P_EQ_HP_Q],
+                        p[SC_P_EQ_LP_Q],
                         {p[SC_P_EQ_B1_FREQ], p[SC_P_EQ_B2_FREQ], p[SC_P_EQ_B3_FREQ]},
                         {p[SC_P_EQ_B1_GAIN], p[SC_P_EQ_B2_GAIN], p[SC_P_EQ_B3_GAIN]},
                         {p[SC_P_EQ_B1_Q], p[SC_P_EQ_B2_Q], p[SC_P_EQ_B3_Q]},

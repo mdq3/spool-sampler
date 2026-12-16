@@ -2,8 +2,8 @@ import SamplerCore
 import SwiftUI
 
 /// The selected track's EQ, opened from its mixer strip's EQ button in place of the strips: a header (back to the
-/// mixer, the track, the EQ's ON switch), the graph (drag a node to move it, pinch to set the picked band's Q, double
-/// tap a node to reset it), the node picker and the picked node's settings.
+/// mixer, the track, the EQ's ON switch), the graph (drag a node to move it — up and down is a band's gain or a pass's
+/// resonance —, pinch to set the picked node's Q, double tap a node to reset it), the node picker and the picked node's settings.
 struct EQPanel: View {
     @Environment(AppModel.self) private var model
 
@@ -94,7 +94,7 @@ struct EQGraph: View {
     private struct Grab {
         let band: EQBand
         let freq: Float
-        let gain: Float
+        let gain: Float   // a band's gain; a pass's node level (its gain at the cutoff, set by its Q)
         let start: Date
     }
 
@@ -139,14 +139,14 @@ struct EQGraph: View {
         return h * (1 - CGFloat(n))
     }
 
-    /// Where a node sits: on its own stage's curve, at its frequency (a bell at its gain, a shelf half way), so it is
-    /// on the line it shapes. A pass always sits 3 dB down (where its curve is at its corner), switched off too, so it
-    /// slides along one level.
-    static let passDB: Float = -3
+    /// Where a node sits: on its own stage's curve, at its frequency (a bell at its gain, a shelf half way, a pass at
+    /// its gain at the cutoff, which is its Q: -3 dB when flat, above 0 when resonant). A switched-off pass sits where
+    /// it would be, so it doesn't jump when it is first dragged in.
+    static func passDB(q: Float) -> Float { 20 * log10(max(0.01, q)) }
 
     private func position(_ band: EQBand, _ size: CGSize, _ curves: Curves) -> CGPoint {
         let hz = model.value(band.freqParam)
-        let db = band.gainParam == nil ? Self.passDB
+        let db = band.isPass ? Self.passDB(q: model.value(band.qParam!))
             : curves.stages.indices.contains(band.rawValue) ? stageDB(curves.stages[band.rawValue], at: hz) : 0
         return CGPoint(x: x(hz, size.width), y: y(db, size.height))
     }
@@ -287,7 +287,8 @@ struct EQGraph: View {
                     guard let band = nearest(g.startLocation, size, curves) else { return }
                     model.eqBand = band
                     grab = Grab(band: band, freq: model.value(band.freqParam),
-                                gain: band.gainParam.map { model.value($0) } ?? 0, start: Date())
+                                gain: band.gainParam.map { model.value($0) }
+                                    ?? Self.passDB(q: model.value(band.qParam!)), start: Date())
                 }
                 guard let grab, pinchQ == nil, hypot(g.translation.width, g.translation.height) > 3 else { return }
                 let octaves = Float(g.translation.width / max(1, size.width)) * log2(EQAnalyzer.maxHz / EQAnalyzer.minHz)
@@ -297,6 +298,12 @@ struct EQGraph: View {
                     let shelf = grab.band.shapeParam.map { model.value($0) > 0.5 } ?? false
                     let span = Float(size.height / 2 - Self.inset)
                     model.set(gain, grab.gain - Float(g.translation.height) / span * Self.maxDB * (shelf ? 2 : 1))
+                } else if let q = grab.band.qParam {
+                    // A pass: up and down is its resonance, read off the node's level (its gain at the cutoff is Q).
+                    let span = Float(size.height / 2 - Self.inset)
+                    let db = grab.gain - Float(g.translation.height) / span * Self.maxDB
+                    let spec = model.spec(q)
+                    model.set(q, min(spec.maxValue, max(spec.minValue, pow(10, db / 20))))
                 }
             }
             .onEnded { g in
@@ -329,6 +336,7 @@ struct EQGraph: View {
         } else {
             model.set(band.freqParam, band == .highPass ? model.spec(band.freqParam).minValue
                                                         : model.spec(band.freqParam).maxValue)
+            if let q = band.qParam { model.set(q, model.spec(q).defaultValue) }
         }
     }
 }
