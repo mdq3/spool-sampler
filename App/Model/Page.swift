@@ -247,13 +247,41 @@ struct ChoiceGroup: Identifiable, Sendable {
 extension Page {
     /// LFO destinations grouped by the page section each param sits on, in page order, so the
     /// dropdown can say what a param belongs to. Inside a group the section name is dropped from
-    /// the label ("Delay Send" under DELAY reads "Send").
-    static let modDestGroups: [ChoiceGroup] = {
+    /// the label ("Delay Send" under DELAY reads "Send"). Only the given source mode's params are
+    /// listed (a GRAIN track offers no SLICE settings); `nil` lists every mode's. Given the LFO `slot`
+    /// the list is for, that LFO's own RATE and DEPTH are left out: an LFO has one destination, so
+    /// aimed at itself it would move nothing you can hear.
+    static func modDestGroups(mode: SCPlayMode?, slot: Int? = nil) -> [ChoiceGroup] {
+        let groups = modDestGroupsByMode[mode?.rawValue ?? UInt32.max] ?? []
+        guard let slot else { return groups }
+        let own = Set([SC_MOD_RATE, SC_MOD_DEPTH].compactMap { field -> Int? in
+            let p = sc_mod_param(Int32(slot), field)
+            return (1...max(1, Int(sc_mod_dest_count()))).first { sc_mod_dest_param(Int32($0)) == p }
+        })
+        return groups.compactMap { group in
+            let options = group.options.filter { !own.contains($0.value) }
+            return options.isEmpty ? nil : ChoiceGroup(title: group.title, options: options)
+        }
+    }
+
+    private static let modDestGroupsByMode: [UInt32: [ChoiceGroup]] = {
+        var byMode: [UInt32: [ChoiceGroup]] = [UInt32.max: buildModDestGroups(modes: SCPlayMode.all)]
+        for mode in SCPlayMode.all { byMode[mode.rawValue] = buildModDestGroups(modes: [mode]) }
+        return byMode
+    }()
+
+    private static func buildModDestGroups(modes sourceModes: [SCPlayMode]) -> [ChoiceGroup] {
         let dests = Array(stride(from: 1, through: Int(sc_mod_dest_count()), by: 1))
         var destIndex: [UInt32: Int] = [:]
         for i in dests { destIndex[sc_mod_dest_param(Int32(i)).rawValue] = i }
         var placed = Set<Int>()
         var groups: [ChoiceGroup] = []
+        // Other modes' source params are left out (marked placed, so they don't land under OTHER either).
+        for mode in SCPlayMode.all where !sourceModes.contains(mode) {
+            for section in Page.source.sections(mode: mode, modSlot: 0) {
+                for p in section.params { if let i = destIndex[p.rawValue] { placed.insert(i) } }
+            }
+        }
 
         func add(_ title: String, _ params: [SCParamID]) {
             let options: [ChoiceGroup.Option] = params.compactMap { p in
@@ -269,7 +297,7 @@ extension Page {
         }
 
         for page in Page.allCases where page != .mod {
-            let modes: [SCPlayMode] = page == .source ? SCPlayMode.all : [SC_MODE_LOOP]
+            let modes: [SCPlayMode] = page == .source ? sourceModes : [SC_MODE_LOOP]
             for mode in modes {
                 for section in page.sections(mode: mode, modSlot: 0) {
                     // FX params are grouped under their effect; source params under their mode (CHOP, GRAIN), not
@@ -293,7 +321,7 @@ extension Page {
         // Anything modulatable that isn't on a page yet.
         add("OTHER", dests.filter { !placed.contains($0) }.map { sc_mod_dest_param(Int32($0)) })
         return groups
-    }()
+    }
 
     private static func groupLabel(_ name: String, in title: String) -> String {
         let prefix = title + " "

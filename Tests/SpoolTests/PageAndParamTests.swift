@@ -8,7 +8,7 @@ import Testing
 @MainActor
 @Suite struct PageTests {
     @Test func everyModDestinationIsListedOnce() {
-        let groups = Page.modDestGroups
+        let groups = Page.modDestGroups(mode: nil)
         // No "None": the list starts with the default destination (an LFO's ON switch turns it off).
         #expect(groups.first?.title == "TAPE")
         let first = groups.first?.options.first
@@ -18,20 +18,44 @@ import Testing
         #expect(values.sorted() == Array(1...Int(sc_mod_dest_count())))
     }
 
+    @Test func modDestinationsFollowTheSourceMode() {
+        func titles(_ mode: SCPlayMode) -> [String?] { Page.modDestGroups(mode: mode).map(\.title) }
+        #expect(titles(SC_MODE_GRAIN).contains("GRAIN") && !titles(SC_MODE_GRAIN).contains("SLICE"))
+        #expect(titles(SC_MODE_CHOP).contains("SLICE") && !titles(SC_MODE_CHOP).contains("GRAIN"))
+        #expect(!titles(SC_MODE_LOOP).contains("SLICE") && !titles(SC_MODE_LOOP).contains("GRAIN"))
+        for mode in SCPlayMode.all {
+            let values = Page.modDestGroups(mode: mode).flatMap { $0.options.map(\.value) }
+            #expect(Set(values).count == values.count)
+            #expect(!titles(mode).contains("OTHER"))
+            #expect(titles(mode).first == "TAPE")
+        }
+    }
+
+    @Test(arguments: 0..<Int(SC_NUM_MODS))
+    func anLFOCannotTargetItsOwnRateOrDepth(slot: Int) {
+        let params = Page.modDestGroups(mode: SC_MODE_LOOP, slot: slot)
+            .flatMap { $0.options.map { sc_mod_dest_param(Int32($0.value)) } }
+        for m in 0..<Int32(SC_NUM_MODS) {
+            for field in [SC_MOD_RATE, SC_MOD_DEPTH] {
+                #expect(params.contains(sc_mod_param(m, field)) == (Int(m) != slot))
+            }
+        }
+    }
+
     @Test func everyModDestinationSitsOnAPage() {
         // Destinations nobody placed end up under OTHER: put a new modulatable param on its page.
-        let other = Page.modDestGroups.first { $0.title == "OTHER" }
+        let other = Page.modDestGroups(mode: nil).first { $0.title == "OTHER" }
         #expect(other == nil, "unplaced: \(other?.options.map(\.label) ?? [])")
     }
 
     @Test func modDestLabelsDropTheirSectionName() {
-        let mix = Page.modDestGroups.first { $0.title == "MIX" }
+        let mix = Page.modDestGroups(mode: nil).first { $0.title == "MIX" }
         #expect(mix?.options.contains { $0.label == "Level" } == true)
-        let crush = Page.modDestGroups.first { $0.title == "BITCRUSH" }
+        let crush = Page.modDestGroups(mode: nil).first { $0.title == "BITCRUSH" }
         #expect(crush?.options.map(\.label).contains("Bits") == true)
-        let reverb = Page.modDestGroups.first { $0.title == "REVERB" }
+        let reverb = Page.modDestGroups(mode: nil).first { $0.title == "REVERB" }
         #expect(reverb?.options.map(\.label) == ["Send"])
-        let eq = Page.modDestGroups.first { $0.title == "EQ" }
+        let eq = Page.modDestGroups(mode: nil).first { $0.title == "EQ" }
         #expect(eq?.options.map(\.label).prefix(4) == ["High Pass", "High Pass Q", "Band 1 Freq", "Band 1 Gain"])
         #expect(eq?.options.last?.label == "Low Pass Q")
     }

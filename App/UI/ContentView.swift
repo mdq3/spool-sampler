@@ -545,7 +545,7 @@ struct ParamControl: View {
                 accent: accent,
                 label: spec.shortName,
                 optionLabel: { model.display(p, Float($0)) },
-                groups: Page.isModDestParam(p) ? Page.modDestGroups : nil,
+                groups: Page.isModDestParam(p) ? Page.modDestGroups(mode: model.mode, slot: Page.modSlot(of: p)) : nil,
                 style: Page.columnSpan(p) > 1 ? .split : .dropdown,
                 disabled: model.isDisabled(p)
             ) { model.set(p, $0) }
