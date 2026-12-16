@@ -33,6 +33,7 @@ docs/ROADMAP.md                  phased plan
 ```bash
 xcodegen generate                       # regenerate Spool.xcodeproj after adding/removing files
 cd Packages/SamplerCore && swift test   # fast DSP tests on macOS, no simulator needed
+cd Packages/SamplerCore && swift test -c release --filter CpuLoad   # "everything on" render benchmark (prints x real time)
 xcodebuild -project Spool.xcodeproj -scheme Spool -destination 'platform=iOS Simulator,name=iPhone 17' build
 xcodebuild test -project Spool.xcodeproj -scheme Spool -destination 'platform=iOS Simulator,name=iPhone 17'  # app tests
 ```
@@ -51,7 +52,9 @@ the Xcode project must be regenerated (`xcodegen generate`) for new files in `Ap
 - Commands (record/play/clear/retrigger): lock-free SPSC queue, drained at the start of each render.
   The main thread is the **only** producer — call `sc_send_command` from the main actor only.
 - Telemetry (status, playhead, peaks, LFO values, effective modulated values, grain positions):
-  atomics written by the audio thread, polled by `AppModel.tick()`.
+  atomics written by the audio thread, polled by `AppModel.tick()`. That includes the header's CPU meter
+  (`sc_cpu_load`: `Engine::render` times itself against the buffer's duration; the source node passes each buffer's
+  sample time to `sc_note_render_time`, which counts skipped buffers as dropouts).
 - Input: `AVAudioSinkNode` pushes mic frames into a lock-free ring (`sc_process_input`);
   `AVAudioSourceNode` pulls them during `sc_render`.
 

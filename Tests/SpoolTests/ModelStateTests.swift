@@ -382,3 +382,36 @@ import Testing
         #expect(!m.mixerShown)
     }
 }
+
+/// The header CPU meter's numbers (the core's measurement itself is in the core's CpuLoadTests).
+@MainActor
+@Suite struct CpuMeterTests {
+    @Test func dropoutsCountFromTheLastReset() {
+        let m = AppModel()
+        var l = [Float](repeating: 0, count: 256), r = l
+        func render(at time: Double) {
+            sc_note_render_time(m.core.handle, time, 256)
+            sc_render(m.core.handle, &l, &r, 256)
+        }
+        render(at: 0)
+        render(at: 512) // skipped one
+        m.tick()
+        #expect(m.dropouts == 1)
+        #expect(m.cpuWorst >= m.cpuPeak)
+        m.resetCpuStats()
+        #expect(m.dropouts == 0)
+        render(at: 1024) // skipped another
+        m.tick()
+        #expect(m.dropouts == 1)
+    }
+
+    @Test func peakHoldsThenFalls() {
+        let m = AppModel()
+        m.render(seconds: 0.1)
+        let held = m.cpuPeak
+        for _ in 0..<20 { m.tick() } // nothing rendered: the peak read is 0, but the shown one holds
+        #expect(m.cpuPeak == held)
+        for _ in 0..<200 { m.tick() }
+        #expect(m.cpuPeak == 0)
+    }
+}

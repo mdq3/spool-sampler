@@ -3,6 +3,7 @@
 #include "Params.hpp"
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstring>
 
@@ -55,6 +56,7 @@ void Engine::setSampleRate(double sampleRate) {
 }
 
 void Engine::prepare(bool resetParams) {
+    nextSampleTime_ = -1;
     const float sr = (float)sr_;
     const size_t cap = (size_t)(maxSeconds_ * sr_);
     for (int t = 0; t < SC_NUM_TRACKS; ++t) tracks_[t].prepare(sr, cap, 0x1234u + 977u * (uint32_t)t, resetParams);
@@ -116,6 +118,32 @@ float Engine::getParam(int track, int id) const {
 
 void Engine::render(float *outL, float *outR, int frames) {
     if (!outL || frames <= 0) return;
+    const auto t0 = std::chrono::steady_clock::now();
+    renderFrames(outL, outR, frames);
+    const double spent = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
+    const double lasts = frames / sr_;
+    const float load = (float)(spent / lasts);
+    // Smoothed over about 300 ms; the peak holds the worst buffer until the UI reads it.
+    loadAvg_ += (float)(1.0 - std::exp(-lasts / 0.3)) * (load - loadAvg_);
+    loadOut_.store(loadAvg_, std::memory_order_relaxed);
+    float peak = loadPeak_.load(std::memory_order_relaxed);
+    while (load > peak && !loadPeak_.compare_exchange_weak(peak, load, std::memory_order_relaxed)) {}
+}
+
+void Engine::noteRenderTime(double sampleTime, int frames) {
+    // A buffer that starts later than the last one ended means the system skipped audio. A jump back, or of more
+    // than a second, is the audio restarting (a new graph, an interruption), not a dropout.
+    const double gap = sampleTime - nextSampleTime_;
+    if (nextSampleTime_ >= 0 && gap >= 1 && gap <= sr_) dropouts_.fetch_add(1, std::memory_order_relaxed);
+    nextSampleTime_ = sampleTime + frames;
+}
+
+SCCpuLoad Engine::cpuLoad() {
+    return SCCpuLoad{loadOut_.load(std::memory_order_relaxed), loadPeak_.exchange(0, std::memory_order_relaxed),
+                     dropouts_.load(std::memory_order_relaxed)};
+}
+
+void Engine::renderFrames(float *outL, float *outR, int frames) {
     // The input's round trip, for tracks recording from it (see sc_set_io_latency); the echo canceller adds a block.
     // Set before the commands, which may start a recording.
     {

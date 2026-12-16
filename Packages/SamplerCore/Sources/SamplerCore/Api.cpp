@@ -220,6 +220,12 @@ int32_t sc_grain_positions(const SCEngine *e, int32_t track, float *out, int32_t
 
 float sc_master_peak(const SCEngine *e) { return e ? e->engine.masterPeak() : 0; }
 
+SCCpuLoad sc_cpu_load(SCEngine *e) { return e ? e->engine.cpuLoad() : SCCpuLoad{0, 0, 0}; }
+
+void sc_note_render_time(SCEngine *e, double sampleTime, int32_t frames) {
+    if (e && frames > 0 && std::isfinite(sampleTime)) e->engine.noteRenderTime(sampleTime, frames);
+}
+
 int32_t sc_click_cancel_stats(const SCEngine *e, float *out, int32_t maxCount) {
     if (!e || !out || maxCount <= 0) return 0;
     return e->engine.clickCanceller().stats(out, maxCount);

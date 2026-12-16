@@ -399,6 +399,18 @@ void sc_effective_params(const SCEngine *engine, int32_t track, float *out, int3
 int32_t sc_waveform(const SCEngine *engine, int32_t track, float *out, int32_t bins);
 int32_t sc_grain_positions(const SCEngine *engine, int32_t track, float *out, int32_t maxCount);
 float sc_master_peak(const SCEngine *engine);
+/* How hard rendering works: the time sc_render takes over the time its frames last (1 = the deadline; audio
+ * breaks up before that, as the system needs some of each buffer too). */
+typedef struct {
+    float load;       /* smoothed over ~300 ms */
+    float peak;       /* the worst single buffer since the last call (the call resets it) */
+    int32_t dropouts; /* buffers the system skipped, counted from sc_note_render_time, since the engine was made */
+} SCCpuLoad;
+/* Main thread (it resets the peak). */
+SCCpuLoad sc_cpu_load(SCEngine *engine);
+/* Audio thread, just before sc_render: the host's sample time of the buffer (AudioTimeStamp.mSampleTime). A
+ * buffer that starts after the previous one ended counts as a dropout (a jump back or of over a second doesn't). */
+void sc_note_render_time(SCEngine *engine, double sampleTime, int32_t frames);
 SCClockState sc_clock_state(const SCEngine *engine);
 /* Live output scope: the last `count` (<= SC_SCOPE_SAMPLES) samples of the track's post-level
  * output, mono (L+R)/2, oldest first. Returns the number of samples written (count, clamped). */

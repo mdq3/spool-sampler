@@ -76,6 +76,9 @@ final class CoreEngine {
 
     var masterPeak: Float { sc_master_peak(handle) }
 
+    /// Render load (see sc_cpu_load). Reading it resets the peak, so only `AppModel.tick()` reads it.
+    func cpuLoad() -> SCCpuLoad { sc_cpu_load(handle) }
+
     var clockState: SCClockState { sc_clock_state(handle) }
 
     /// A copy of the track's tape (nil when empty).

@@ -231,6 +231,7 @@ struct HeaderBar: View {
                 Text("Spool doesn't have permission to use the microphone. To enable recording with the microphone, allow microphone for Spool in Settings.")
             }
             Spacer()
+            CpuMeter()
             ProjectButton()
             TempoPad()
         }

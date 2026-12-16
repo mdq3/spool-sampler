@@ -257,12 +257,16 @@ final class AudioEngine {
     // Built in nonisolated functions so the closures are never main-actor isolated.
 
     nonisolated private static func makeSourceNode(handle: RealtimeHandle, format: AVAudioFormat) -> AVAudioSourceNode {
-        AVAudioSourceNode(format: format) { _, _, frameCount, bufferList in
+        AVAudioSourceNode(format: format) { _, timestamp, frameCount, bufferList in
             let buffers = UnsafeMutableAudioBufferListPointer(bufferList)
             guard buffers.count > 0, let left = buffers[0].mData?.assumingMemoryBound(to: Float.self) else {
                 return noErr
             }
             let right = buffers.count > 1 ? buffers[1].mData?.assumingMemoryBound(to: Float.self) : nil
+            // For the dropout count of the CPU meter: a buffer starting later than the last one ended was skipped.
+            if timestamp.pointee.mFlags.contains(.sampleTimeValid) {
+                sc_note_render_time(handle.raw, timestamp.pointee.mSampleTime, Int32(frameCount))
+            }
             sc_render(handle.raw, left, right, Int32(frameCount))
             return noErr
         }

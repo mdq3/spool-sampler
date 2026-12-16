@@ -163,6 +163,16 @@ final class AppModel {
     private(set) var waveform: [Float] = []
     private(set) var grains: [Float] = []
     private(set) var masterPeak: Float = 0
+    /// CPU meter (see sc_cpu_load): the render time over the time the buffer lasts, in whole percent so it only
+    /// redraws when that changes. `cpuPeak` holds the worst buffer for a second, then falls back.
+    private(set) var cpuLoad = 0
+    private(set) var cpuPeak = 0
+    /// The worst buffer and the buffers the system skipped since the meter was last reset (`resetCpuStats`).
+    private(set) var cpuWorst = 0
+    private(set) var dropouts = 0
+    @ObservationIgnored private var dropoutBase: Int32 = 0
+    @ObservationIgnored private var dropoutTotal: Int32 = 0
+    @ObservationIgnored private var cpuPeakHeld = 0 // ticks the shown peak still holds
     /// Live output of each track, for the track pads.
     private(set) var scopes = [[Float]](repeating: [], count: CoreEngine.trackCount)
     private(set) var audioStatus: AudioEngine.Status = .idle
@@ -611,6 +621,31 @@ final class AppModel {
         }
     }
 
+    private func updateCpu(_ l: SCCpuLoad) {
+        let load = Int((l.load * 100).rounded()), peak = Int((l.peak * 100).rounded())
+        if load != cpuLoad { cpuLoad = load }
+        if peak >= cpuPeak {
+            if peak != cpuPeak { cpuPeak = peak }
+            cpuPeakHeld = 30 // a second at the tick rate
+        } else if cpuPeakHeld > 0 {
+            cpuPeakHeld -= 1
+        } else {
+            let fallen = max(peak, cpuPeak - 2)
+            if fallen != cpuPeak { cpuPeak = fallen }
+        }
+        if peak > cpuWorst { cpuWorst = peak }
+        dropoutTotal = l.dropouts
+        let d = Int(dropoutTotal - dropoutBase)
+        if d != dropouts { dropouts = d }
+    }
+
+    /// Starts the CPU meter's worst buffer and dropout count over.
+    func resetCpuStats() {
+        cpuWorst = cpuPeak
+        dropoutBase = dropoutTotal
+        dropouts = 0
+    }
+
     /// Pulls the core's telemetry into the model (internal so tests can drive it after rendering).
     func tick() {
         states = (0..<CoreEngine.trackCount).map { core.state(track: $0) }
@@ -627,6 +662,7 @@ final class AppModel {
             if v != trackValues[t][pos] { trackValues[t][pos] = v }
         }
         masterPeak = core.masterPeak
+        updateCpu(core.cpuLoad())
         let c = core.clockState
         if c.running != clock.running || c.clicking != clock.clicking || c.bar != clock.bar || c.beat != clock.beat
             || c.beatsPerBar != clock.beatsPerBar {

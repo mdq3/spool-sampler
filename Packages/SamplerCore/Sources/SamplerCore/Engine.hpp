@@ -58,7 +58,12 @@ public:
     double sampleRate() const { return sr_; }
 
     void pushInput(const float *l, const float *r, int n) { input_.write(l, r, n); }
+    /// Renders `frames` and measures how long that took against how long they last (see sc_cpu_load).
     void render(float *outL, float *outR, int frames);
+    /// Audio thread: the host's sample time of the buffer about to render, to count skipped buffers.
+    void noteRenderTime(double sampleTime, int frames);
+    /// Main thread: smoothed load, the peak since the last call (reset by it), and skipped buffers.
+    SCCpuLoad cpuLoad();
 
     bool sendCommand(int track, SCCommand cmd) { return commands_.push(Command{track, (int)cmd}); }
     /// Main thread (the command producer). Queues `frames` of l/r (r nullable) as the track's new tape.
@@ -91,6 +96,7 @@ private:
     static constexpr int kGlobalCount = SC_PARAM_COUNT - SC_TRACK_PARAM_COUNT;
 
     void prepare(bool resetParams);
+    void renderFrames(float *outL, float *outR, int frames);
     void processBlock(const float *inL, const float *inR, float *outL, float *outR, int n);
     float global(int id) const { return globals_[id - SC_TRACK_PARAM_COUNT].load(std::memory_order_relaxed); }
     float trackParam(int t, int id) const { return tracks_[t].params[id].load(std::memory_order_relaxed); }
@@ -138,6 +144,11 @@ private:
     bool sounding_[SC_NUM_TRACKS] = {}; // each track's tape running and audible, last block (for playbackStarted)
     std::atomic<int> countInOut_[SC_NUM_TRACKS] = {};
     void trackCommand(int track, int cmd);
+    // CPU load (see sc_cpu_load): written by the audio thread, read by the main thread.
+    float loadAvg_ = 0;
+    std::atomic<float> loadOut_{0}, loadPeak_{0};
+    std::atomic<int32_t> dropouts_{0};
+    double nextSampleTime_ = -1; // the host sample time the next buffer should start at (-1: unknown)
     // Cleans the mic of the speaker's playback (see sc_echo_reduction_db).
     EchoCanceller aec_;
 };

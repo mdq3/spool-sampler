@@ -37,6 +37,9 @@ enum Theme {
     static let padSelectedBaseline = dyn(light: 0xBFAE90, dark: 0x38504F)
     /// Tape heads and position markers on the waveform.
     static let playhead = dyn(light: 0x736C64, dark: 0xF0DCC8)
+    /// CPU meter nearing its limit (ochre), and at it (rust).
+    static let cpuWarn = dyn(light: 0xB8862B, dark: 0xD9A441)
+    static let cpuHot = dyn(light: 0xB5532E, dark: 0xD9693F)
     /// Fader caps.
     static let thumb = dyn(light: 0xFFFFFF, dark: 0xAFC0BF)
 
