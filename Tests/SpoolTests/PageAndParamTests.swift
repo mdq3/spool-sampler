@@ -31,6 +31,17 @@ import Testing
         #expect(crush?.options.map(\.label).contains("Bits") == true)
         let reverb = Page.modDestGroups.first { $0.title == "REVERB" }
         #expect(reverb?.options.map(\.label) == ["Send"])
+        let eq = Page.modDestGroups.first { $0.title == "EQ" }
+        #expect(eq?.options.map(\.label).prefix(4) == ["High Pass", "Band 1 Freq", "Band 1 Gain", "Band 1 Q"])
+        #expect(eq?.options.last?.label == "Low Pass")
+    }
+
+    @Test func eqBandsCoverEveryEQParam() {
+        let params = EQBand.all.flatMap(\.params)
+        let eqIDs = (SC_P_EQ_ON.rawValue + 1)...SC_P_EQ_LP_FREQ.rawValue
+        #expect(Set(params.map(\.rawValue)) == Set(eqIDs))
+        #expect(EQBand.containing(SC_P_EQ_B3_SHAPE) == .band3)
+        #expect(EQBand.highPass.gainParam == nil && EQBand.band2.shapeParam == nil)
     }
 
     @Test func everyInsertParamBelongsToExactlyOneEffect() {
@@ -115,6 +126,13 @@ import Testing
         #expect(ParamSpec(SC_P_GRAIN_PITCH).format(7) == "+7.0st")
         #expect(ParamSpec(SC_P_PHASER_RATE).format(0.3) == "0.30Hz")
         #expect(ParamSpec(SC_P_RING_FREQ).format(220) == "220Hz")
+        #expect(ParamSpec(SC_P_EQ_B2_GAIN).format(3.25) == "+3.2dB" || ParamSpec(SC_P_EQ_B2_GAIN).format(3.25) == "+3.3dB")
+        #expect(ParamSpec(SC_P_EQ_B1_GAIN).format(-6) == "-6.0dB")
+        #expect(ParamSpec(SC_P_EQ_B3_GAIN).format(0.01) == "0dB")
+        #expect(ParamSpec(SC_P_EQ_HP_FREQ).format(20) == "OFF")
+        #expect(ParamSpec(SC_P_EQ_LP_FREQ).format(20000) == "OFF")
+        #expect(ParamSpec(SC_P_EQ_LP_FREQ).format(12000) == "12.0k")
+        #expect(ParamSpec(SC_G_REC_DUCK).format(-12) == "-12dB")
         #expect(ParamSpec(SC_P_MODE).format(Float(SC_MODE_GRAIN.rawValue)) == "Grain"
             || ParamSpec(SC_P_MODE).format(Float(SC_MODE_GRAIN.rawValue)).uppercased() == "GRAIN")
     }

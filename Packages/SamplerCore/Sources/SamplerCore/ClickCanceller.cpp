@@ -19,6 +19,12 @@ constexpr float kClean = 4.0f;        // the band this much louder after a click
 constexpr float kVeryClean = 1000.0f; // ... this much: nothing else there at all
 constexpr float kGood = 0.01f;        // residue this far below the expected echo (-20 dB): cancelled well
 constexpr int kPre = 4096;            // frames before a click to measure the band in
+// Something started on the click and still there at the end of its window: the band (as learnt, its weighting) over the
+// window's last quarter this much louder than what was there before the click plus the echo the template expects there
+// (a room's reverb of the click), and not negligible against the window's mean.
+constexpr float kOnsetNew = 10.0f;    // +10 dB
+constexpr float kOnset = 1e-3f;       // -30 dB against the window
+constexpr int kGuard = 1024;          // frames kept clear of the click and the window's end (the weighting's smear)
 // Residue suppression: the cut around the ping and its overtones while a click's echo comes back, its width, and the
 // fade in and out of it.
 constexpr float kCutDb = -30.0f;
@@ -40,48 +46,58 @@ void ClickCanceller::prepare(float sr, const Clock &clock) {
     fft_.init(kN);
     re_.assign(kN, 0.0f);
     im_.assign(kN, 0.0f);
+    re2_.assign(kN, 0.0f);
+    im2_.assign(kN, 0.0f);
+    envPower_.assign((size_t)kN / 2 + 1, 0.0f);
+    for (auto &w : weight_) w.assign(kN, 0.0f);
+    active_ = false;
+    retune(clock);
+    resets_ = 0;
+}
+
+void ClickCanceller::retune(const Clock &clock) {
+    // The click's envelope's power spectrum: the ping's spectrum is this, centred on its pitch.
+    std::fill(re_.begin(), re_.end(), 0.0f);
+    std::fill(im_.begin(), im_.end(), 0.0f);
+    std::copy(clock.clickEnvelope(), clock.clickEnvelope() + std::min(clock.clickLength(), kLen), re_.begin());
+    fft_.forward(re_.data(), im_.data());
+    for (int k = 0; k <= kN / 2; ++k)
+        envPower_[(size_t)k] = re_[(size_t)k] * re_[(size_t)k] + im_[(size_t)k] * im_[(size_t)k];
+    // How far from its pitch the ping's spectrum matters (weights below 0.1% past it).
+    int reach = kN / 2;
+    while (reach > 1 && envPower_[(size_t)reach] < 1e-7f * envPower_[0]) --reach;
+    const float A = std::pow(10.0f, kCutDb / 40.0f);
+
     for (int a = 0; a < kAccents; ++a) {
-        const auto &wave = clock.clickWave(a);
-        std::fill(re_.begin(), re_.end(), 0.0f);
-        std::fill(im_.begin(), im_.end(), 0.0f);
-        std::copy(wave.begin(), wave.begin() + std::min<size_t>(wave.size(), kLen), re_.begin());
-        fft_.forward(re_.data(), im_.data());
-        // The ping's power spectrum, and the same around each of its overtones (a phone speaker distorts: they come
-        // back too), each as strong as the ping itself so they are learnt as fast.
         const float pitch = clock.clickPitch(a);
-        std::vector<float> power((size_t)kN / 2 + 1, 0.0f);
-        float peak = 0;
-        for (int k = 0; k <= kN / 2; ++k) {
-            power[(size_t)k] = re_[(size_t)k] * re_[(size_t)k] + im_[(size_t)k] * im_[(size_t)k];
-            peak = std::max(peak, power[(size_t)k]);
-        }
-        weight_[a].assign(kN, 0.0f);
-        for (int h = 1; h <= kHarmonics && h * pitch < 0.45f * sr; ++h) {
-            const int shift = (int)std::lround((h - 1) * pitch * kN / sr);
-            for (int k = shift; k <= kN / 2; ++k) {
-                const float p = power[(size_t)(k - shift)];
-                const float w = peak > 0 ? p / (p + kFloor * peak) : 0.0f;
-                weight_[a][(size_t)k] = std::max(weight_[a][(size_t)k], w);
+        // Per bin: the ping's power there, or around one of its overtones (a phone speaker distorts: they come back
+        // too), each overtone as strong as the ping itself so it is learnt as fast.
+        const float peak = envPower_[0];
+        auto &weight = weight_[a];
+        std::fill(weight.begin(), weight.end(), 0.0f);
+        for (int h = 1; h <= kHarmonics && h * pitch < 0.45f * sr_; ++h) {
+            const int centre = (int)std::lround(h * pitch * kN / sr_);
+            for (int k = std::max(1, centre - reach); k <= std::min(kN / 2, centre + reach); ++k) {
+                const float pw = envPower_[(size_t)std::abs(k - centre)];
+                const float w = peak > 0 ? pw / (pw + kFloor * peak) : 0.0f;
+                weight[(size_t)k] = std::max(weight[(size_t)k], w);
             }
         }
-        for (int k = 1; k < kN / 2; ++k) weight_[a][(size_t)(kN - k)] = weight_[a][(size_t)k];
+        for (int k = 1; k < kN / 2; ++k) weight[(size_t)(kN - k)] = weight[(size_t)k];
+
         // The suppressor's cuts: a peaking cut (RBJ) around the ping and each overtone, in series.
-        for (int h = 0; h < kHarmonics; ++h) {
-            auto &c = cut_[a][h];
-            const float f = (h + 1) * pitch;
-            if (f >= 0.45f * sr) {
-                c = Biquad{1, 0, 0, 0, 0}; // nothing to cut up there: passes through
-                continue;
-            }
-            const float A = std::pow(10.0f, kCutDb / 40.0f);
-            const float w0 = 2.0f * 3.14159265f * f / sr;
+        int n = 0;
+        for (int h = 1; h <= kHarmonics && h * pitch < 0.45f * sr_; ++h) {
+            const float f = h * pitch;
+            const float w0 = 2.0f * 3.14159265f * f / sr_;
             const float alpha = std::sin(w0) / (2.0f * f / kCutWidthHz);
             const float a0 = 1.0f + alpha / A;
-            c = Biquad{(1.0f + alpha * A) / a0, -2.0f * std::cos(w0) / a0, (1.0f - alpha * A) / a0,
-                       -2.0f * std::cos(w0) / a0, (1.0f - alpha / A) / a0};
+            cut_[a][n++] = Biquad{(1.0f + alpha * A) / a0, -2.0f * std::cos(w0) / a0, (1.0f - alpha * A) / a0,
+                                  -2.0f * std::cos(w0) / a0, (1.0f - alpha / A) / a0};
         }
+        cutCount_[a] = n;
         // A wide band-pass around the pitch, for measuring the band cheaply (learning's gate, the suppressor's judging).
-        const float w0 = 2.0f * 3.14159265f * pitch / sr;
+        const float w0 = 2.0f * 3.14159265f * pitch / sr_;
         const float alpha = std::sin(w0) / (2.0f * pitch / 500.0f);
         const float a0 = 1.0f + alpha;
         bp_[a][0] = alpha / a0;
@@ -89,9 +105,7 @@ void ClickCanceller::prepare(float sr, const Clock &clock) {
         bp_[a][2] = -2.0f * std::cos(w0) / a0;
         bp_[a][3] = (1.0f - alpha) / a0;
     }
-    active_ = false;
     reset();
-    resets_ = 0;
 }
 
 void ClickCanceller::reset() {
@@ -233,7 +247,7 @@ void ClickCanceller::suppress(float **chans, int n, int64_t first) {
             for (int a = 0; a < kAccents; ++a) {
                 // The cuts run all the time (so they are settled when needed) and are faded in by the gain.
                 float c = dry;
-                for (int h = 0; h < kHarmonics; ++h) c = cut_[a][h].run(c, cutState_[ch][a][h]);
+                for (int h = 0; h < cutCount_[a]; ++h) c = cut_[a][h].run(c, cutState_[ch][a][h]);
                 y += cutGain_[a] * (c - dry);
             }
             x[i] = y;
@@ -262,7 +276,7 @@ bool ClickCanceller::echoing(int64_t frame, int n) const {
 
 int ClickCanceller::stats(float *out, int maxCount) const {
     const float v[] = {(float)count_[0][0], (float)count_[0][1], (float)count_[0][2], (float)resets_, lastCleanDb_,
-                       lastResDb_, (float)skipped_};
+                       lastResDb_, (float)skipped_, lastOnsetDb_};
     const int n = std::min(maxCount, (int)(sizeof(v) / sizeof(v[0])));
     for (int i = 0; i < n; ++i) out[i] = v[i];
     return n;
@@ -282,6 +296,42 @@ double ClickCanceller::bandEnergy(const std::vector<float> &ring, int64_t from, 
         e += (double)y * y;
     }
     return e / std::max(1, n);
+}
+
+bool ClickCanceller::startedOnClick(const Event &e, int w, int ch) {
+    // Needs a window long enough for the echo to have died down over its last quarter (the ping, the round trip and the
+    // room's first reflections are over by then), and the accent learnt: its template is what tells the room's reverb
+    // of the click, which can still be there, from something played.
+    if (w < kLen || count_[ch][e.accent] == 0) return false;
+    const int pre = kPre, len = pre + w;
+    // From the mic with the loops taken out but not the click: what the template takes out (and anything it holds that
+    // isn't the echo) mustn't count.
+    std::fill(re2_.begin(), re2_.end(), 0.0f);
+    std::fill(im2_.begin(), im2_.end(), 0.0f);
+    for (int j = 0; j < len; ++j) re2_[(size_t)j] = micRing_[ch][(size_t)((e.t - pre + j) & kRingMask)];
+    fft_.forward(re2_.data(), im2_.data());
+    const auto &weight = weight_[e.accent];
+    for (int k = 0; k < kN; ++k) {
+        re2_[(size_t)k] *= weight[(size_t)k];
+        im2_[(size_t)k] *= weight[(size_t)k];
+    }
+    fft_.inverse(re2_.data(), im2_.data());
+    auto mean = [&](int from, int to) {
+        double sum = 0;
+        for (int j = from; j < to; ++j) sum += (double)re2_[(size_t)j] * re2_[(size_t)j];
+        return sum / std::max(1, to - from);
+    };
+    const int tailFrom = pre + w - w / 4, tailTo = len - kGuard;
+    const double before = mean(0, pre - kGuard), whole = mean(pre, len), tail = mean(tailFrom, tailTo);
+    double echo = 0; // the echo expected over the tail (the template is learnt within the band already)
+    for (int j = tailFrom; j < tailTo; ++j) {
+        const double p = predRing_[ch][(size_t)((e.t - pre + j) & kRingMask)];
+        echo += p * p;
+    }
+    echo /= std::max(1, tailTo - tailFrom);
+    const double started = tail - before - echo;
+    if (ch == 0) lastOnsetDb_ = (float)(10 * std::log10((std::max(0.0, started) + 1e-14) / (whole + 1e-14)));
+    return tail > kOnsetNew * (before + echo) && started > kOnset * whole;
 }
 
 void ClickCanceller::learn(const Event &e, int64_t nextStart, int channels) {
@@ -341,7 +391,7 @@ void ClickCanceller::learn(const Event &e, int64_t nextStart, int channels) {
                 continue;
             }
         }
-        if (clean < kClean) {
+        if (clean < kClean || startedOnClick(e, w, ch)) {
             ++skipped_;
             continue;
         }

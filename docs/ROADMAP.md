@@ -95,7 +95,7 @@ Design pillars
   - [ ] Grain delay
   - [ ] Resonator
   - [ ] Compressor (can it replace normalize?)
-  - [ ] EQ - per track or master?
+  - [x] EQ: per track, after the drive: high pass, three bands (bell / shelf), low pass; a graph with draggable nodes over a live pre/post spectrum, opened from the mixer strip's EQ button
   - [ ] Allow disabling of all fx on track
 
 ## Phase 4 — integration

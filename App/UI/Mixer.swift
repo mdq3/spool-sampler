@@ -2,7 +2,7 @@ import SamplerCore
 import SwiftUI
 
 /// One strip per track on the MIX page: a level fader beside the track's output meter, mute / solo
-/// buttons, then pan and drive below (the reverb/delay sends are on the REVERB / DELAY tab). A fifth strip holds the master
+/// buttons and the EQ button (opens the track's EQ panel), then pan and drive below (the reverb/delay sends are on the REVERB / DELAY tab). A fifth strip holds the master
 /// level and, under it, the input monitor.
 struct Mixer: View {
     var body: some View {
@@ -43,7 +43,8 @@ private struct MasterStrip: View {
                 .foregroundStyle(Theme.dim)
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
-            Color.clear.frame(height: MuteSoloButtons.height) // lines the monitor knob up with pan
+            // Lines the monitor knob up with pan (under mute / solo and EQ).
+            Color.clear.frame(height: 2 * MuteSoloButtons.height + 14)
             knob(SC_G_MONITOR, color: color)
         }
         .padding(.horizontal, 2)
@@ -99,6 +100,7 @@ private struct MixerStrip: View {
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
             MuteSoloButtons(track: track)
+            EQButton(track: track)
             knob(SC_P_PAN)
             knob(SC_P_DRIVE)
         }
@@ -150,6 +152,29 @@ private struct MuteSoloButtons: View {
         .buttonStyle(.plain)
         .accessibilityLabel("Track \(track + 1) \(model.spec(p).name)")
         .accessibilityAddTraits(on ? .isSelected : [])
+    }
+}
+
+/// Opens the track's EQ panel; lit in the track colour while its EQ is on.
+private struct EQButton: View {
+    @Environment(AppModel.self) private var model
+    let track: Int
+
+    var body: some View {
+        let on = model.value(SC_P_EQ_ON, track: track) > 0.5
+        Button {
+            model.showEQ(track: track)
+        } label: {
+            Text("EQ")
+                .font(Theme.mono(11, weight: .bold))
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .foregroundStyle(on ? Theme.onAccent : Theme.dim)
+                .background(on ? Theme.tracks[track] : Theme.panel, in: RoundedRectangle(cornerRadius: 5))
+        }
+        .buttonStyle(.plain)
+        .frame(height: MuteSoloButtons.height)
+        .accessibilityLabel("Track \(track + 1) EQ")
+        .accessibilityValue(on ? "On" : "Off")
     }
 }
 

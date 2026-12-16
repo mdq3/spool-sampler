@@ -141,4 +141,36 @@ private:
     float shimmerSignal_ = 0, shimmerLp_ = 0;
 };
 
+/// A track's EQ: a 12 dB/oct high pass, three bands (bells; the first can be a low shelf, the last a high shelf) and
+/// a 12 dB/oct low pass, each a Simper state-variable filter whose response is a mix of its outputs, so it stays
+/// stable and quiet while modulated. The high pass at kEqHpOff and the low pass at kEqLpOff pass the signal untouched.
+/// Each block's settings glide in from the last block's, sample by sample. In place. `on` crossfades it in or out
+/// over 5 ms; fully off it costs nothing, and starts from a clean state when switched back on.
+class Eq {
+public:
+    static constexpr int kBands = 3;
+    struct Settings {
+        float hp, lp;                                   // Hz
+        float freq[kBands], gain[kBands], q[kBands];    // Hz, dB, Q
+        bool lowShelf, highShelf;                       // band 1 / band 3 as shelves
+    };
+    void prepare(float sr);
+    void reset();
+    void process(float *l, float *r, int n, const Settings &s, bool on);
+    /// The settings' gain in dB at each of `count` frequencies, at sample rate `sr` (exact, not an estimate).
+    static void response(const Settings &s, float sr, const float *hz, float *db, int count, int stage = -1);
+
+private:
+    static constexpr int kStages = kBands + 2; // high pass, bands, low pass
+    struct Coefs {
+        float g, k, m0, m1, m2; // out = m0 * in + m1 * band + m2 * low
+    };
+    static void targets(const Settings &s, float sr, Coefs *out);
+    Coefs cur_[kStages] = {};
+    float ic1_[kStages][2] = {}, ic2_[kStages][2] = {};
+    float sr_ = 48000;
+    float wet_ = 0;     // 0 bypassed … 1 fully on
+    bool fresh_ = true; // the next block starts at its own settings (no glide) with cleared filters
+};
+
 } // namespace sc

@@ -1,5 +1,7 @@
 #include "Effects.hpp"
 
+#include "Params.hpp"
+
 #include <algorithm>
 #include <cmath>
 
@@ -468,6 +470,112 @@ void Reverb::process(const float *inL, const float *inR, float *outL, float *out
             shimmerSignal_ = 0;
         }
     }
+}
+
+// ---------------------------------------------------------------- eq
+
+void Eq::prepare(float sr) {
+    sr_ = sr;
+    wet_ = 0;
+    reset();
+}
+
+void Eq::reset() {
+    for (int b = 0; b < kStages; ++b) ic1_[b][0] = ic1_[b][1] = ic2_[b][0] = ic2_[b][1] = 0;
+    fresh_ = true;
+}
+
+void Eq::targets(const Settings &s, float sr, Coefs *c) {
+    constexpr float kButter = 1.41421356f; // 1 / Q for Q = 0.707: no bump at the corner
+    auto gOf = [sr](float hz) { return std::tan(kPi * clampf(hz, 10.0f, sr * 0.49f) / sr); };
+    auto amp = [](float db) { return std::pow(10.0f, db / 40.0f); }; // sqrt of the linear gain
+    // Off: the input as it is (the state keeps running, so turning it on glides in).
+    c[0] = s.hp <= kEqHpOff * 1.0001f ? Coefs{gOf(kEqHpOff), kButter, 1, 0, 0} : Coefs{gOf(s.hp), kButter, 1, -kButter, -1};
+    for (int b = 0; b < kBands; ++b) {
+        const float A = amp(s.gain[b]);
+        const float q = std::max(0.05f, s.q[b]);
+        const float g = gOf(s.freq[b]);
+        if (b == 0 && s.lowShelf) {
+            const float k = 1.0f / q;
+            c[1 + b] = {g / std::sqrt(A), k, 1, k * (A - 1), A * A - 1};
+        } else if (b == kBands - 1 && s.highShelf) {
+            const float k = 1.0f / q;
+            c[1 + b] = {g * std::sqrt(A), k, A * A, k * (1 - A) * A, 1 - A * A};
+        } else {
+            const float k = 1.0f / (q * A);
+            c[1 + b] = {g, k, 1, k * (A * A - 1), 0};
+        }
+    }
+    c[kStages - 1] = s.lp >= kEqLpOff * 0.9999f ? Coefs{gOf(kEqLpOff), kButter, 1, 0, 0} : Coefs{gOf(s.lp), kButter, 0, 0, 1};
+}
+
+void Eq::response(const Settings &s, float sr, const float *hz, float *db, int count, int stage) {
+    Coefs c[kStages];
+    targets(s, sr, c);
+    for (int i = 0; i < count; ++i) {
+        // The trapezoidal SVF is the analog one through the bilinear transform: at frequency f its response is
+        // H(s) = m0 + (m1 s + m2) / (s^2 + k s + 1), with s = j tan(pi f / sr) / g.
+        const float t = std::tan(kPi * clampf(hz[i], 1.0f, sr * 0.4999f) / sr);
+        float mag2 = 1;
+        for (int j = 0; j < kStages; ++j) {
+            if (stage >= 0 && j != stage) continue;
+            const Coefs &st = c[j];
+            const float w = t / st.g;
+            const float dr = 1 - w * w, di = st.k * w;             // denominator
+            const float nr = st.m2, ni = st.m1 * w;                // m1 s + m2
+            const float den = dr * dr + di * di;
+            const float qr = (nr * dr + ni * di) / den, qi = (ni * dr - nr * di) / den;
+            const float hr = st.m0 + qr, hi = qi;
+            mag2 *= hr * hr + hi * hi;
+        }
+        db[i] = 10.0f * std::log10(std::max(mag2, 1e-12f));
+    }
+}
+
+void Eq::process(float *l, float *r, int n, const Settings &s, bool on) {
+    if (n <= 0) return;
+    if (!on && wet_ <= 0.0f) {
+        if (!fresh_) reset();
+        return;
+    }
+    Coefs tgt[kStages], step[kStages];
+    targets(s, sr_, tgt);
+    const float inv = 1.0f / (float)n;
+    for (int b = 0; b < kStages; ++b) {
+        if (fresh_) cur_[b] = tgt[b];
+        step[b] = {(tgt[b].g - cur_[b].g) * inv, (tgt[b].k - cur_[b].k) * inv, (tgt[b].m0 - cur_[b].m0) * inv,
+                   (tgt[b].m1 - cur_[b].m1) * inv, (tgt[b].m2 - cur_[b].m2) * inv};
+    }
+    fresh_ = false;
+    const float wetTarget = on ? 1.0f : 0.0f;
+    const float wetStep = 1.0f / (0.005f * sr_);
+    for (int i = 0; i < n; ++i) {
+        float x[2] = {l[i], r[i]};
+        const float dry[2] = {x[0], x[1]};
+        for (int b = 0; b < kStages; ++b) {
+            Coefs &c = cur_[b];
+            c.g += step[b].g;
+            c.k += step[b].k;
+            c.m0 += step[b].m0;
+            c.m1 += step[b].m1;
+            c.m2 += step[b].m2;
+            const float a1 = 1.0f / (1.0f + c.g * (c.g + c.k));
+            const float a2 = c.g * a1, a3 = c.g * a2;
+            for (int ch = 0; ch < 2; ++ch) {
+                float &ic1 = ic1_[b][ch], &ic2 = ic2_[b][ch];
+                const float v3 = x[ch] - ic2;
+                const float v1 = a1 * ic1 + a2 * v3;
+                const float v2 = ic2 + a2 * ic1 + a3 * v3;
+                ic1 = 2.0f * v1 - ic1;
+                ic2 = 2.0f * v2 - ic2;
+                x[ch] = c.m0 * x[ch] + c.m1 * v1 + c.m2 * v2;
+            }
+        }
+        wet_ = wetTarget > wet_ ? std::min(wetTarget, wet_ + wetStep) : std::max(wetTarget, wet_ - wetStep);
+        l[i] = dry[0] + wet_ * (x[0] - dry[0]);
+        r[i] = dry[1] + wet_ * (x[1] - dry[1]);
+    }
+    for (int b = 0; b < kStages; ++b) cur_[b] = tgt[b]; // no drift from the per-sample steps
 }
 
 } // namespace sc

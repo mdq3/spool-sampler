@@ -16,6 +16,8 @@ final class EchoRoom {
     var tapsR: [(delay: Int, gain: Float)]
     let twoSpeakers: Bool
     let distortion: Float
+    /// Played into the mic all the time (by room frame), on top of any `nearEnd`: e.g. a note held from before a take.
+    var background: ((Int) -> Float)?
     private var rng = SystemRandomNumberGenerator()
 
     /// The direct path after `delay` frames, then reflections over the next ~60 ms.
@@ -68,7 +70,7 @@ final class EchoRoom {
                     }
                 }
                 echoes.append(echo)
-                mic[i] = echo + nearEnd(t) + Float.random(in: -1e-4...1e-4, using: &rng)
+                mic[i] = echo + nearEnd(t) + (background?(t) ?? 0) + Float.random(in: -1e-4...1e-4, using: &rng)
             }
             sc_process_input(engine, mic, nil, Int32(n))
             sc_render(engine, &l, &r, Int32(n))

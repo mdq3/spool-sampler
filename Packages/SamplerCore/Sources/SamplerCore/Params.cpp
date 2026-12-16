@@ -88,6 +88,21 @@ struct Table {
         set(SC_P_FILTER_ROOT, "Comb Key Root", "ROOT", 0, 11, 0, SC_UNIT_CHOICE, false, D);
         set(SC_P_FX_ORDER, "FX Order", "ORDER", 0, SC_FX_ORDER_COUNT - 1, 0, SC_UNIT_INTEGER, false, D);
         set(SC_P_DRIVE, "Drive", "DRIVE", 0, 1, 0, SC_UNIT_PERCENT, M);
+        // EQ frequencies and Qs on a log scale (kLogCurve), as on the EQ's graph, so LFOs sweep them evenly.
+        set(SC_P_EQ_ON, "EQ On", "ON", 0, 1, 0, SC_UNIT_CHOICE, false, D);
+        set(SC_P_EQ_HP_FREQ, "EQ High Pass", "HIGH PASS", kEqHpOff, 2000, kEqHpOff, SC_UNIT_HZ, M, false, kLogCurve);
+        set(SC_P_EQ_B1_FREQ, "EQ Band 1 Freq", "FREQ", 20, 20000, 120, SC_UNIT_HZ, M, false, kLogCurve);
+        set(SC_P_EQ_B1_GAIN, "EQ Band 1 Gain", "GAIN", -18, 18, 0, SC_UNIT_DB, M);
+        set(SC_P_EQ_B1_Q, "EQ Band 1 Q", "Q", 0.2f, 10, 0.7f, SC_UNIT_PLAIN, M, false, kLogCurve);
+        set(SC_P_EQ_B1_SHAPE, "EQ Band 1 Shape", "SHAPE", 0, 1, 0, SC_UNIT_CHOICE, false, D);
+        set(SC_P_EQ_B2_FREQ, "EQ Band 2 Freq", "FREQ", 20, 20000, 1000, SC_UNIT_HZ, M, false, kLogCurve);
+        set(SC_P_EQ_B2_GAIN, "EQ Band 2 Gain", "GAIN", -18, 18, 0, SC_UNIT_DB, M);
+        set(SC_P_EQ_B2_Q, "EQ Band 2 Q", "Q", 0.2f, 10, 0.7f, SC_UNIT_PLAIN, M, false, kLogCurve);
+        set(SC_P_EQ_B3_FREQ, "EQ Band 3 Freq", "FREQ", 20, 20000, 5000, SC_UNIT_HZ, M, false, kLogCurve);
+        set(SC_P_EQ_B3_GAIN, "EQ Band 3 Gain", "GAIN", -18, 18, 0, SC_UNIT_DB, M);
+        set(SC_P_EQ_B3_Q, "EQ Band 3 Q", "Q", 0.2f, 10, 0.7f, SC_UNIT_PLAIN, M, false, kLogCurve);
+        set(SC_P_EQ_B3_SHAPE, "EQ Band 3 Shape", "SHAPE", 0, 1, 0, SC_UNIT_CHOICE, false, D);
+        set(SC_P_EQ_LP_FREQ, "EQ Low Pass", "LOW PASS", 1000, kEqLpOff, kEqLpOff, SC_UNIT_HZ, M, false, kLogCurve);
         set(SC_P_LEVEL, "Level", "LEVEL", 0, 1, 0.8f, SC_UNIT_PERCENT, M);
         set(SC_P_PAN, "Pan", "PAN", -1, 1, 0, SC_UNIT_PAN, M);
         set(SC_P_MUTE, "Mute", "MUTE", 0, 1, 0, SC_UNIT_CHOICE, false, D);
@@ -136,6 +151,7 @@ struct Table {
         set(SC_G_METER, "Time Signature", "TIME SIG", 0, kMeterChoices - 1, 2, SC_UNIT_CHOICE, false, D);
         set(SC_G_CLICK, "Click", "CLICK", 0, 2, 0, SC_UNIT_CHOICE, false, D);
         set(SC_G_CLICK_LEVEL, "Click Level", "LEVEL", 0, 1, 0.3f, SC_UNIT_PERCENT);
+        set(SC_G_CLICK_PITCH, "Click Pitch", "PITCH", -12, 12, 0, SC_UNIT_SEMITONES, false, D);
         set(SC_G_REC_BARS, "Loop Bars", "BARS", 0, kRecBarsChoices - 1, 0, SC_UNIT_CHOICE, false, D);
         set(SC_G_LAUNCH, "Sync", "SYNC", 0, 2, 0, SC_UNIT_CHOICE, false, D);
 
@@ -175,6 +191,7 @@ float clampParam(int id, float value) {
 
 float toNorm(int id, float value) {
     const auto &d = paramDef(id);
+    if (d.curve == kLogCurve) return clampf(std::log(value / d.minValue) / std::log(d.maxValue / d.minValue), 0, 1);
     float n = (value - d.minValue) / (d.maxValue - d.minValue);
     n = n < 0 ? 0 : (n > 1 ? 1 : n);
     if (d.curve != 1.0f) n = std::pow(n, 1.0f / d.curve);
@@ -184,6 +201,7 @@ float toNorm(int id, float value) {
 float fromNorm(int id, float norm) {
     const auto &d = paramDef(id);
     float n = norm < 0 ? 0 : (norm > 1 ? 1 : norm);
+    if (d.curve == kLogCurve) return clampParam(id, d.minValue * std::pow(d.maxValue / d.minValue, n));
     if (d.curve != 1.0f) n = std::pow(n, d.curve);
     float v = d.minValue + n * (d.maxValue - d.minValue);
     if (d.discrete) v = std::round(v);
@@ -249,6 +267,7 @@ const char *choiceLabel(int id, int index) {
     static const char *offOn[] = {"Off", "On"};
     static const char *directions[] = {"Up", "Down", "Both"};
     static const char *filterTypes[] = {"DJ", "Comb"};
+    static const char *eqShapes[] = {"Bell", "Shelf"};
     static const char *scales[] = {"Off", "Chromatic", "Major", "Minor", "Dorian", "Mixolydian", "Major Pent",
                                    "Minor Pent"};
     static const char *meters[] = {"2/4", "3/4", "4/4", "5/4", "6/4", "7/4", "3/8", "5/8", "6/8", "7/8", "9/8", "12/8"};
@@ -265,6 +284,7 @@ const char *choiceLabel(int id, int index) {
     if (id == SC_P_REC_SOURCE) return pick(sources, 2);
     if (id == SC_P_PITCH_DIRECTION) return pick(directions, 3);
     if (id == SC_P_FILTER_TYPE) return pick(filterTypes, 2);
+    if (id == SC_P_EQ_B1_SHAPE || id == SC_P_EQ_B3_SHAPE) return pick(eqShapes, 2);
     if (id == SC_P_FILTER_KEY) return pick(scales, SC_SCALE_COUNT);
     if (id == SC_P_FILTER_ROOT) return pick(notes, 12);
     if (id == SC_G_METER) return pick(meters, kMeterChoices);
@@ -273,7 +293,8 @@ const char *choiceLabel(int id, int index) {
     if (id == SC_G_REC_BARS) return pick(recBars, kRecBarsChoices);
     if (id == SC_P_SCRUB || id == SC_P_BOUNCE || id == SC_P_HEAD2 || id == SC_G_DELAY_REVERSE || id == SC_P_MUTE ||
         id == SC_P_SOLO || id == SC_G_REC_DUCK_ON || id == SC_G_REC_ECHO_CANCEL || id == SC_P_CRUSH_ON ||
-        id == SC_P_RING_ON || id == SC_P_PITCH_ON || id == SC_P_PHASER_ON || id == SC_P_CHORUS_ON || id == SC_P_FILTER_ON)
+        id == SC_P_RING_ON || id == SC_P_PITCH_ON || id == SC_P_PHASER_ON || id == SC_P_CHORUS_ON || id == SC_P_FILTER_ON ||
+        id == SC_P_EQ_ON)
         return pick(offOn, 2);
     if (id >= SC_P_MOD1_SHAPE && id <= SC_P_MOD4_ON) {
         const int field = (id - SC_P_MOD1_SHAPE) % SC_MOD_FIELDS;

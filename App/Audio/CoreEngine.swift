@@ -123,6 +123,26 @@ final class CoreEngine {
     }
 
     /// The track's latest output samples (mono), oldest first.
+    func eqResponse(track: Int, hz: [Float]) -> [Float] {
+        var db = [Float](repeating: 0, count: hz.count)
+        sc_eq_response(handle, Int32(track), hz, &db, Int32(hz.count))
+        return db
+    }
+
+    /// The curve of an EQ set by `params` (a track's values), whole (stage -1) or one stage alone, in dB at `hz`.
+    func eqCurve(params: [Float], stage: Int, hz: [Float]) -> [Float] {
+        var db = [Float](repeating: 0, count: hz.count)
+        sc_eq_curve(params, sampleRate, Int32(stage), hz, &db, Int32(hz.count))
+        return db
+    }
+
+    /// The signal into and out of the track's EQ, the last SC_SCOPE_SAMPLES samples of each.
+    func eqScope(track: Int) -> (pre: [Float], post: [Float]) {
+        var pre = [Float](repeating: 0, count: Int(SC_SCOPE_SAMPLES)), post = pre
+        sc_eq_scope(handle, Int32(track), &pre, &post, Int32(pre.count))
+        return (pre, post)
+    }
+
     func scope(track: Int) -> [Float] {
         var out = [Float](repeating: 0, count: Int(SC_SCOPE_SAMPLES))
         sc_scope(handle, Int32(track), &out, Int32(out.count))

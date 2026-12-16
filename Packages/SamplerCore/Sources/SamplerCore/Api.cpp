@@ -267,6 +267,44 @@ int32_t sc_echo_stats(const SCEngine *e, float *out, int32_t maxCount) {
     return e && out && maxCount > 0 ? e->engine.echoCanceller().stats(out, maxCount) : 0;
 }
 
+void sc_eq_response(const SCEngine *e, int32_t track, const float *hz, float *db, int32_t count) {
+    if (!db || count <= 0) return;
+    if (!e || !hz || !validTrack(track)) {
+        for (int32_t i = 0; i < count; ++i) db[i] = 0;
+        return;
+    }
+    const sc::Track &t = e->engine.track(track);
+    if (t.params[SC_P_EQ_ON].load(std::memory_order_relaxed) < 0.5f) {
+        for (int32_t i = 0; i < count; ++i) db[i] = 0;
+        return;
+    }
+    float p[SC_TRACK_PARAM_COUNT];
+    for (int i = 0; i < SC_TRACK_PARAM_COUNT; ++i) p[i] = t.effectiveOut[i].load(std::memory_order_relaxed);
+    sc::Eq::response(sc::Track::eqSettings(p), (float)e->engine.sampleRate(), hz, db, count);
+}
+
+void sc_eq_curve(const float *params, double sampleRate, int32_t stage, const float *hz, float *db, int32_t count) {
+    if (!db || count <= 0) return;
+    if (!params || !hz || sampleRate <= 0 || stage < -1 || stage >= SC_EQ_STAGE_COUNT) {
+        for (int32_t i = 0; i < count; ++i) db[i] = 0;
+        return;
+    }
+    sc::Eq::response(sc::Track::eqSettings(params), (float)sampleRate, hz, db, count, stage);
+}
+
+int32_t sc_eq_scope(const SCEngine *e, int32_t track, float *pre, float *post, int32_t count) {
+    if (!e || !pre || !post || count <= 0 || !validTrack(track)) return 0;
+    const sc::Track &t = e->engine.track(track);
+    const int32_t n = std::min<int32_t>(count, SC_SCOPE_SAMPLES);
+    const uint32_t w = t.eqScopeWrite.load(std::memory_order_acquire);
+    for (int32_t i = 0; i < n; ++i) {
+        const uint32_t idx = (w - (uint32_t)n + (uint32_t)i) % SC_SCOPE_SAMPLES;
+        pre[i] = t.eqPre[idx].load(std::memory_order_relaxed);
+        post[i] = t.eqPost[idx].load(std::memory_order_relaxed);
+    }
+    return n;
+}
+
 int32_t sc_scope(const SCEngine *e, int32_t track, float *out, int32_t count) {
     if (!e || !out || count <= 0 || !validTrack(track)) return 0;
     const sc::Track &t = e->engine.track(track);

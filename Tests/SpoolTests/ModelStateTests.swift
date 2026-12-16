@@ -1,3 +1,4 @@
+import Foundation
 import SamplerCore
 import Testing
 @testable import Spool
@@ -263,5 +264,71 @@ import Testing
         #expect(m.mode == SC_MODE_LOOP)
         m.selectedTrack = 0
         #expect(m.mode == SC_MODE_GRAIN)
+    }
+}
+
+@MainActor
+@Suite struct EQPanelTests {
+    @Test func eqButtonOpensTheTracksPanel() {
+        let m = AppModel()
+        m.tapPage(.master)
+        m.showEQ(track: 2)
+        #expect(m.selectedTrack == 2 && m.eqOpen && m.eqShown)
+        m.mixTab = .buses // another tab hides it (and stops the analysis)
+        #expect(!m.eqShown)
+        m.mixTab = .mixer
+        m.showEQ(track: nil)
+        #expect(!m.eqOpen && !m.eqShown)
+    }
+
+    /// The curves follow a value as soon as it is set (no wait for the audio thread, so a dragged node and its line
+    /// move together), and each node's stage alone holds it: a pass is 3 dB down at its corner wherever it goes.
+    @Test func curvesFollowTheValuesAtOnce() {
+        let m = AppModel()
+        m.showEQ(track: 0)
+        m.set(SC_P_EQ_ON, 1)
+        let freqs = EQAnalyzer.frequencies
+        for hz: Float in [120, 400, 1500] {
+            m.set(SC_P_EQ_HP_FREQ, hz)
+            #expect(abs(m.eqStageDB(.highPass, at: hz) + 3) < 0.1)
+        }
+        m.set(SC_P_EQ_B2_FREQ, 2000)
+        m.set(SC_P_EQ_B2_GAIN, -9)
+        let curves = m.eqCurves()
+        #expect(abs(m.eqStageDB(.band2, at: 2000) + 9) < 0.05)
+        #expect(curves.stages.count == EQBand.all.count)
+        for i in freqs.indices { #expect(abs(curves.stages.map { $0[i] }.reduce(0, +) - curves.total[i]) < 0.001) }
+        #expect(curves.stages[EQBand.band1.rawValue].allSatisfy { abs($0) < 0.001 })
+    }
+
+    @Test func panelShowsTheCurveAndTheSpectrum() {
+        let m = AppModel()
+        m.tapPage(.master)
+        m.recordSine(track: 0)
+        m.showEQ(track: 0)
+        m.set(SC_P_EQ_ON, 1)
+        m.set(SC_P_EQ_B2_FREQ, 2000)
+        m.set(SC_P_EQ_B2_GAIN, 12)
+        m.render(seconds: 0.2)
+        let freqs = EQAnalyzer.frequencies
+        // The curve peaks at band 2.
+        let peak = freqs[m.eqCurve.indices.max { m.eqCurve[$0] < m.eqCurve[$1] }!]
+        #expect(abs(log2(peak / 2000)) < 0.1)
+        #expect(abs(m.eqCurve.max()! - 12) < 0.2)
+        // The 440 Hz sine shows up on both sides of the EQ, near where it is.
+        for levels in [m.eqSpectrum.pre, m.eqSpectrum.post] {
+            #expect(levels.count == freqs.count)
+            let loudest = freqs[levels.indices.max { levels[$0] < levels[$1] }!]
+            #expect(abs(log2(loudest / 440)) < 0.15)
+            #expect(levels.max()! > -20)
+        }
+        // EQ off: the curve is flat, and EQ params read as switched off.
+        m.set(SC_P_EQ_ON, 0)
+        m.render(seconds: 0.05)
+        #expect(m.eqCurve.allSatisfy { $0 == 0 })
+        #expect(m.isSwitchedOff(SC_P_EQ_B2_GAIN))
+        // ...but each band keeps its shape, to set it up while it is off.
+        #expect(abs(m.eqStageDB(.band2, at: 2000) - 12) < 0.05)
+        #expect(abs(m.eqCurves().stages[EQBand.band2.rawValue].max()! - 12) < 0.2)
     }
 }

@@ -103,10 +103,16 @@ struct ParamSpec: Identifiable, Sendable {
             return v < 0 ? "L\(Int((-v * 100).rounded()))" : "R\(Int((v * 100).rounded()))"
         case SC_UNIT_HZ:
             if self.id == SC_P_CRUSH_RATE && v >= maxValue - 0.5 { return "MAX" }
+            // The EQ's passes are off at their outer ends.
+            if (self.id == SC_P_EQ_HP_FREQ && v <= minValue * 1.0001) || (self.id == SC_P_EQ_LP_FREQ && v >= maxValue * 0.9999) {
+                return "OFF"
+            }
             return v >= 1000 ? String(format: "%.1fk", v / 1000) : (v < 1 ? String(format: "%.2fHz", v) : v < 10 ? String(format: "%.1fHz", v) : "\(Int(v.rounded()))Hz")
         case SC_UNIT_BITS:
             return v >= maxValue - 0.05 ? "MAX" : String(format: "%.1fbit", v)
         case SC_UNIT_DB:
+            // Boost / cut (EQ gains): signed, to a tenth.
+            if isBipolar { return abs(v) < 0.05 ? "0dB" : String(format: "%+.1fdB", v) }
             return String(format: "%.0fdB", v)
         case SC_UNIT_BPM:
             return "\(Int(v.rounded())) BPM"

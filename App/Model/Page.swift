@@ -92,28 +92,28 @@ extension Page {
         id == SC_P_REC_SOURCE
     }
 
-    /// The clock tray (opened from the tempo pad): tempo, click level, time signature and loop bars first, then
-    /// CLICK (off, while recording, always; on, recording is counted in a bar) and SYNC (PLAY / retrigger on the
-    /// beat or bar).
-    static let clockParams: [SCParamID] = [SC_G_TEMPO, SC_G_CLICK_LEVEL, SC_G_METER, SC_G_REC_BARS,
-                                           SC_G_CLICK, SC_G_LAUNCH]
-
     /// Each track's mixer strip on the MIX page, top to bottom.
     static let mixerParams: [SCParamID] = [SC_P_LEVEL, SC_P_PAN, SC_P_DRIVE]
 }
 
 /// The MIX page's tabs: the track mixer, then the shared (all-track) reverb and delay, each with
-/// every track's send to it.
+/// every track's send to it, then the tempo clock and metronome (a small icon tab, also opened by the tempo pad).
 enum MixTab: String, CaseIterable, Identifiable {
-    case mixer, buses
+    case mixer, buses, clock
 
     var id: String { rawValue }
     var title: String {
         switch self {
         case .mixer: "MIXER"
         case .buses: "REVERB / DELAY"
+        case .clock: "CLOCK"
         }
     }
+
+    /// CLOCK tab: tempo, click level, time signature and loop bars first, then CLICK (off, while recording, always;
+    /// on, recording is counted in a bar) with the click's pitch, and SYNC (PLAY / retrigger on the beat or bar).
+    static let clockParams: [SCParamID] = [SC_G_TEMPO, SC_G_CLICK_LEVEL, SC_G_METER, SC_G_REC_BARS,
+                                           SC_G_CLICK, SC_G_CLICK_PITCH, SC_G_LAUNCH]
 
     static let reverbParams: [SCParamID] = [SC_G_REVERB_DECAY, SC_G_REVERB_DAMP, SC_G_SHIMMER, SC_G_REVERB_LEVEL]
     static let delayParams: [SCParamID] = [SC_G_DELAY_TIME, SC_G_DELAY_FEEDBACK, SC_G_DELAY_TONE, SC_G_DELAY_LEVEL,
@@ -291,6 +291,7 @@ extension Page {
                 add("MIX", Page.mixerParams)
                 add("REVERB", [SC_P_SEND_REVERB])
                 add("DELAY", [SC_P_SEND_DELAY])
+                add("EQ", EQBand.all.flatMap(\.params))
             }
         }
         // Other LFOs' rate and depth ("LFO 2 Rate" reads "2 Rate" under LFO).
@@ -321,4 +322,65 @@ extension Page {
         guard raw >= first, raw < first + Int(SC_NUM_MODS) * Int(SC_MOD_FIELDS) else { return false }
         return (raw - first) % Int(SC_MOD_FIELDS) == Int(field.rawValue)
     }
+}
+
+/// The nodes of a track's EQ (opened from its mixer strip), left to right on its graph: the high pass, three bands
+/// and the low pass.
+enum EQBand: Int, CaseIterable, Identifiable {
+    case highPass, band1, band2, band3, lowPass
+
+    static let all = allCases
+    var id: Int { rawValue }
+
+    var title: String {
+        switch self {
+        case .highPass: "HP"
+        case .lowPass: "LP"
+        default: "\(rawValue)"
+        }
+    }
+
+    var freqParam: SCParamID {
+        switch self {
+        case .highPass: SC_P_EQ_HP_FREQ
+        case .band1: SC_P_EQ_B1_FREQ
+        case .band2: SC_P_EQ_B2_FREQ
+        case .band3: SC_P_EQ_B3_FREQ
+        case .lowPass: SC_P_EQ_LP_FREQ
+        }
+    }
+
+    /// The gain a band's node is dragged up and down by (nil: the passes, which only move sideways).
+    var gainParam: SCParamID? {
+        switch self {
+        case .band1: SC_P_EQ_B1_GAIN
+        case .band2: SC_P_EQ_B2_GAIN
+        case .band3: SC_P_EQ_B3_GAIN
+        default: nil
+        }
+    }
+
+    var qParam: SCParamID? {
+        switch self {
+        case .band1: SC_P_EQ_B1_Q
+        case .band2: SC_P_EQ_B2_Q
+        case .band3: SC_P_EQ_B3_Q
+        default: nil
+        }
+    }
+
+    /// Bell or shelf (the outer bands only).
+    var shapeParam: SCParamID? {
+        switch self {
+        case .band1: SC_P_EQ_B1_SHAPE
+        case .band3: SC_P_EQ_B3_SHAPE
+        default: nil
+        }
+    }
+
+    /// The node's settings, as shown under the graph.
+    var params: [SCParamID] { [freqParam] + [gainParam, qParam, shapeParam].compactMap { $0 } }
+
+    /// The band a param belongs to.
+    static func containing(_ p: SCParamID) -> EQBand? { all.first { $0.params.contains(p) } }
 }

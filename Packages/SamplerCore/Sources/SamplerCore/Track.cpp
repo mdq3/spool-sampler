@@ -80,6 +80,16 @@ float LFO::advance(int shape, float rate, bool synced, int frames, float sr, dou
 
 // ---------------------------------------------------------------- lifecycle
 
+Eq::Settings Track::eqSettings(const float *p) {
+    return Eq::Settings{p[SC_P_EQ_HP_FREQ],
+                        p[SC_P_EQ_LP_FREQ],
+                        {p[SC_P_EQ_B1_FREQ], p[SC_P_EQ_B2_FREQ], p[SC_P_EQ_B3_FREQ]},
+                        {p[SC_P_EQ_B1_GAIN], p[SC_P_EQ_B2_GAIN], p[SC_P_EQ_B3_GAIN]},
+                        {p[SC_P_EQ_B1_Q], p[SC_P_EQ_B2_Q], p[SC_P_EQ_B3_Q]},
+                        p[SC_P_EQ_B1_SHAPE] > 0.5f,
+                        p[SC_P_EQ_B3_SHAPE] > 0.5f};
+}
+
 void Track::prepare(float sampleRate, size_t capacityFrames, uint32_t seed, bool resetParams) {
     sr_ = sampleRate;
     cap_ = capacityFrames;
@@ -129,6 +139,7 @@ void Track::prepare(float sampleRate, size_t capacityFrames, uint32_t seed, bool
     duckHold_ = 0;
     phaser_.prepare(sr_);
     chorus_.prepare(sr_);
+    eq_.prepare(sr_);
     pitch_.prepare(sr_);
     gainL_.set(0);
     gainR_.set(0);
@@ -1299,10 +1310,23 @@ void Track::process(const float *inL, const float *inR, const float *rsL, const 
     // ---- insert fx, in the track's chosen order (SC_P_FX_ORDER)
     runInserts(sigL, sigR, n);
 
-    // ---- drive → level/pan → buses
+    // ---- drive → EQ → level/pan → buses
     const float drive = eff_[SC_P_DRIVE];
-    const float driveGain = 1.0f + drive * drive * 24.0f;
-    const float driveNorm = 1.0f / std::tanh(driveGain);
+    if (drive > 0.001f) {
+        const float driveGain = 1.0f + drive * drive * 24.0f;
+        const float driveNorm = 1.0f / std::tanh(driveGain);
+        for (int i = 0; i < n; ++i) {
+            sigL[i] = std::tanh(sigL[i] * driveGain) * driveNorm;
+            sigR[i] = std::tanh(sigR[i] * driveGain) * driveNorm;
+        }
+    }
+    const uint32_t eqW = eqScopeWrite.load(std::memory_order_relaxed);
+    for (int i = 0; i < n; ++i)
+        eqPre[(eqW + (uint32_t)i) % SC_SCOPE_SAMPLES].store(0.5f * (sigL[i] + sigR[i]), std::memory_order_relaxed);
+    eq_.process(sigL, sigR, n, eqSettings(eff_), base_[SC_P_EQ_ON] > 0.5f);
+    for (int i = 0; i < n; ++i)
+        eqPost[(eqW + (uint32_t)i) % SC_SCOPE_SAMPLES].store(0.5f * (sigL[i] + sigR[i]), std::memory_order_relaxed);
+    eqScopeWrite.store(eqW + (uint32_t)n, std::memory_order_release);
     const float level = eff_[SC_P_LEVEL];
     const float amp = level * level;
     const float pan = eff_[SC_P_PAN];
@@ -1316,10 +1340,7 @@ void Track::process(const float *inL, const float *inR, const float *rsL, const 
     float blockPeak = 0;
     const uint32_t scopeW = scopeWrite.load(std::memory_order_relaxed);
     for (int i = 0; i < n; ++i) {
-        float x[2] = {sigL[i], sigR[i]};
-        if (drive > 0.001f) {
-            for (float &v : x) v = std::tanh(v * driveGain) * driveNorm;
-        }
+        const float x[2] = {sigL[i], sigR[i]};
         muteGain_ = muteTarget > muteGain_ ? std::min(muteTarget, muteGain_ + muteStep)
                                            : std::max(muteTarget, muteGain_ - muteStep);
         const float l = x[0] * gainL_.next() * muteGain_;

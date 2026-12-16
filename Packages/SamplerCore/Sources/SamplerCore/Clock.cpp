@@ -7,33 +7,49 @@ namespace sc {
 
 namespace {
 constexpr double kTwoPi = 6.283185307179586;
-// Click pitch and loudness per accent (downbeat, group start, other beat).
+// Click pitch (at 0 semitones) and loudness per accent (downbeat, group start, other beat).
 constexpr float kClickHz[3] = {1760.0f, 1320.0f, 880.0f};
 constexpr float kClickGain[3] = {1.0f, 0.8f, 0.6f};
 // The ping's envelope: a Gaussian rise (2 ms) to its peak at 6 ms, then a Gaussian fall (8 ms). Smooth all through, so
-// its spectrum stays close around its pitch, which is what lets ClickCanceller learn it quickly from the mic.
+// its spectrum stays close around its pitch, which is what lets ClickCanceller learn it quickly from the mic and cut
+// what is left of it narrowly.
 constexpr float kRiseSigma = 0.002f, kFallSigma = 0.008f, kPeakAt = 3 * kRiseSigma;
 } // namespace
-
-float Clock::clickPitch(int accent) { return kClickHz[accent]; }
 
 void Clock::prepare(float sr) {
     sr_ = sr;
     running_ = ringing_ = false;
     inBeat_ = 0;
     beat_ = bar_ = 0;
-    const int len = (int)((kPeakAt + 4 * kFallSigma) * sr);
-    for (int a = 0; a < kAccents; ++a) {
-        wave_[a].assign((size_t)len, 0.0f);
-        for (int i = 0; i < len; ++i) {
-            const float t = (float)i / sr - kPeakAt;
-            const float sigma = t < 0 ? kRiseSigma : kFallSigma;
-            const float env = std::exp(-0.5f * (t / sigma) * (t / sigma));
-            wave_[a][(size_t)i] = kClickGain[a] * env * (float)std::sin(kTwoPi * kClickHz[a] * i / sr);
-        }
+    len_ = (int)((kPeakAt + 4 * kFallSigma) * sr);
+    for (auto &w : wave_) w.assign((size_t)len_, 0.0f);
+    env_.assign((size_t)len_, 0.0f);
+    for (int i = 0; i < len_; ++i) {
+        const float t = (float)i / sr - kPeakAt;
+        const float sigma = t < 0 ? kRiseSigma : kFallSigma;
+        env_[(size_t)i] = std::exp(-0.5f * (t / sigma) * (t / sigma));
     }
+    build();
     runningOut.store(false, std::memory_order_relaxed);
     clickingOut.store(false, std::memory_order_relaxed);
+}
+
+bool Clock::setPitch(int semitones) {
+    semitones = std::clamp(semitones, kMinSemitones, kMaxSemitones);
+    if (semitones == semitones_ || ringing_) return false;
+    semitones_ = semitones;
+    build();
+    return true;
+}
+
+float Clock::clickPitch(int accent) const { return kClickHz[accent] * std::exp2((float)semitones_ / 12.0f); }
+
+void Clock::build() {
+    for (int a = 0; a < kAccents; ++a) {
+        const double hz = clickPitch(a);
+        for (int i = 0; i < len_; ++i)
+            wave_[a][(size_t)i] = kClickGain[a] * env_[(size_t)i] * (float)std::sin(kTwoPi * hz * i / sr_);
+    }
 }
 
 int64_t Clock::beatFrames(float sr, float bpm, bool eighths) {
@@ -95,9 +111,8 @@ void Clock::process(float *click, int n, bool run, bool audible, float bpm, int 
             }
         }
         if (ringing_) {
-            const auto &w = wave_[voice_];
-            click[i] += voiceAmp_ * w[(size_t)age_];
-            if (++age_ >= (int)w.size()) ringing_ = false;
+            click[i] += voiceAmp_ * wave_[voice_][(size_t)age_];
+            if (++age_ >= len_) ringing_ = false;
         }
     }
 

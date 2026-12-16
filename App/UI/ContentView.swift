@@ -108,8 +108,7 @@ private struct TrayFrame: ViewModifier, Animatable {
     }
 }
 
-/// The selected page's controls (or the clock settings, from the tempo pad), in a tray that rises
-/// out of the tab bar over the recorder. Its height is fixed by the page: half the screen, or up to
+/// The selected page's controls, in a tray that rises out of the tab bar over the recorder. Its height is fixed by the page: half the screen, or up to
 /// just under the track pads for MIX (`Page.tallTray`). Folds when swiped down (a drag anywhere on
 /// it that isn't a control), when tapped off, or when its tab (or the tempo pad) is pressed again.
 struct PageTray: View {
@@ -131,7 +130,7 @@ struct PageTray: View {
             pageContents(rest: rest)
                 // Each page's contents are their own, swapped at once: a page leaving with the
                 // default fade would stay put where it last was while the tray moves under it.
-                .id(model.trayPage)
+                .id(model.page)
                 .transition(.identity)
         }
         .padding(.horizontal, 14)
@@ -156,12 +155,12 @@ struct PageTray: View {
         .contentShape(Rectangle())
         // Controls keep their own gestures; a vertical drag anywhere else swipes the tray. The FX
         // page routes the drag itself (see `pageContents`), so here it is left to the tray's contents.
-        .gesture(swipe(rest: rest), including: model.trayPage == .fx ? .subviews : .all)
+        .gesture(swipe(rest: rest), including: model.page == .fx ? .subviews : .all)
         .padding(.horizontal, -14) // edge to edge, past the screen's side padding
     }
 
     private func pageContents(rest: CGFloat) -> some View {
-        let page = model.trayPage
+        let page = model.page
         return VStack(spacing: 12) {
             if page == .source { ModeBar() }
             if page == .mod { ModSlotBar() }
@@ -294,7 +293,7 @@ struct PageTabs: View {
     }
 
     /// Highlighted only while the tray is up showing this page.
-    private func isShown(_ page: Page) -> Bool { model.trayOpen && model.trayPage == page }
+    private func isShown(_ page: Page) -> Bool { model.trayOpen && model.page == page }
 
     @ViewBuilder private func icon(_ page: Page) -> some View {
         switch page {
@@ -307,6 +306,7 @@ struct PageTabs: View {
         case .mod:
             LFOShapeView(shape: 0, lineWidth: 2.2) // one sine cycle
                 .frame(width: 24, height: 14)
+
         default:
             Image(systemName: page.systemImage)
                 .font(.system(size: 19, weight: .semibold))
@@ -319,8 +319,7 @@ struct PageControls: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        switch model.trayPage {
-        case nil: KnobGrid(params: Page.clockParams).padding(.top, 4)
+        switch model.page {
         case .fx: EmptyView() // shown by the tray itself, outside this page's scroll view
         case .master: MixPage().padding(.top, 4)
         default: knobs
@@ -446,14 +445,14 @@ struct ColumnsLayout: Layout {
 
 /// The tempo and time signature, with a light per beat that follows the clock while it runs (the metronome icon
 /// filled while the click sounds, and flipping on each beat). Sits in the header beside the project button; opens and
-/// folds the clock tray, and is lit (like a shown page's tab) while that is up.
+/// folds the MIX tray on its CLOCK tab.
 struct TempoPad: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
         let c = model.clock
         let beats = Int(sc_meter_beats(Int32(model.value(SC_G_METER).rounded())))
-        let shown = model.trayOpen && model.trayShowsClock
+        let shown = model.clockShown
         Button { model.showClock() } label: {
             HStack(spacing: 6) {
                 Image(systemName: c.clicking != 0 ? "metronome.fill" : "metronome")
@@ -473,17 +472,15 @@ struct TempoPad: View {
                         .lineLimit(1)
                         .fixedSize()
                     BeatLights(count: beats, current: c.running != 0 ? Int(c.beat) : nil,
-                               lit: shown ? Theme.onTransportLit : Theme.text,
-                               unlit: shown ? Theme.onTransportLit.opacity(0.35) : Theme.line)
+                               lit: Theme.text, unlit: Theme.line)
                 }
             }
-            .foregroundStyle(shown ? Theme.onTransportLit : Theme.global)
+            .foregroundStyle(Theme.global)
             .padding(.horizontal, 10)
             .frame(height: 28)
-            .background(shown ? Theme.transportLit : Theme.panel, in: RoundedRectangle(cornerRadius: 8))
+            .background(Theme.panel, in: RoundedRectangle(cornerRadius: 8))
         }
         .buttonStyle(.plain)
-        .accessibilityAddTraits(shown ? .isSelected : [])
         .accessibilityLabel("Tempo \(Int(model.value(SC_G_TEMPO).rounded())) BPM, \(model.meterText)")
         .accessibilityHint(shown ? "Closes the clock settings" : "Opens the clock settings")
     }
@@ -658,3 +655,4 @@ struct BipolarBar: View {
         }
     }
 }
+

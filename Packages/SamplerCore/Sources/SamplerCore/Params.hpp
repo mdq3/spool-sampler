@@ -14,8 +14,14 @@ struct ParamDef {
     bool global;
     bool modulatable;
     bool discrete;
-    float curve; ///< plain = min + (max-min) * norm^curve
+    float curve; ///< plain = min + (max-min) * norm^curve; kLogCurve: plain = min * (max/min)^norm
 };
+
+/// A ParamDef curve meaning a logarithmic scale (min > 0): equal knob turns are equal ratios (octaves of a frequency).
+constexpr float kLogCurve = 0.0f;
+/// The EQ's high pass at its minimum, and its low pass at its maximum, are off.
+constexpr float kEqHpOff = 20.0f;
+constexpr float kEqLpOff = 20000.0f;
 
 const ParamDef &paramDef(int id);
 bool isValidParam(int id);

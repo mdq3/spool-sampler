@@ -92,6 +92,11 @@ public:
     // Output scope ring (sc_scope): sample i lives at i % SC_SCOPE_SAMPLES; scopeWrite = samples written.
     std::atomic<float> scope[SC_SCOPE_SAMPLES];
     std::atomic<uint32_t> scopeWrite{0};
+    // The EQ's input and output, mono, before level (sc_eq_scope); both written together, eqScopeWrite = samples.
+    std::atomic<float> eqPre[SC_SCOPE_SAMPLES], eqPost[SC_SCOPE_SAMPLES];
+    std::atomic<uint32_t> eqScopeWrite{0};
+    /// The EQ settings in a track's params (indexed by param id: base, effective…).
+    static Eq::Settings eqSettings(const float *p);
     // Audio thread only: set by the engine before each process() from every track's mute/solo.
     bool audible = true;
     // Scrub input (sc_scrub): target is 0..1 of the recording.
@@ -256,6 +261,7 @@ private:
     static constexpr float kOrderHoldSeconds = 0.048f;
     Phaser phaser_;
     Chorus chorus_;
+    Eq eq_;
     PitchShifter pitch_;
 
     SVF lp_[2], hp_[2];

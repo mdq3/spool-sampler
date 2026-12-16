@@ -14,6 +14,9 @@
 //  - only when the band is much louder over the click's window than just before the click, and not while the residue is
 //    far above the echo the template expects: not while something is played into the mic in the band (a held note
 //    can be in step with the beat, and would otherwise be learnt as part of the echo);
+//  - not when something started with the click and is still there at the end of its window, well over what was there
+//    before it and the echo the template expects there (the room's reverb): a note played on the beat, near the
+//    click's pitch, would pass the check above (the band was quiet before it) and then be taken out of later clicks;
 //  - outright when there is nothing else in the band at all and the template is clearly off, so a moved phone is
 //    relearnt from the next click of each accent;
 //  - starting over when the subtraction keeps making the band louder (the path changed, e.g. the phone moved).
@@ -40,8 +43,11 @@ public:
     static constexpr int kAccents = 3;    // see Clock::accentOf
     static constexpr int kMaxEvents = 32; // clicks remembered (at most a few are within kLen of now)
 
-    /// Allocates: not on the audio thread. Takes the clicks' waveforms from `clock` (already prepared).
+    /// Allocates: not on the audio thread. Takes the clicks' pitch and envelope from `clock` (already prepared).
     void prepare(float sr, const Clock &clock);
+    /// Audio thread (real-time safe): the click's pitch changed (Clock::setPitch). Rebuilds what follows from it and
+    /// starts the templates over.
+    void retune(const Clock &clock);
 
     /// Audio thread: a click of `accent` and peak level `amp` started at engine frame `frame` (on the output).
     void addClick(int64_t frame, int accent, float amp);
@@ -65,7 +71,8 @@ public:
     int learnt(int ch, int accent) const { return count_[ch][accent]; }
     int resets() const { return resets_; }
     /// Diagnostics (audio-thread values, read racily): [clicks learnt per accent on channel 0 (3), resets, last
-    /// click's band level after vs before it (dB), last residue vs expected echo (dB), clicks skipped].
+    /// click's band level after vs before it (dB), last residue vs expected echo (dB), clicks skipped, what started on
+    /// the last click and stayed vs its window (dB)].
     int stats(float *out, int maxCount) const;
 
 private:
@@ -91,6 +98,9 @@ private:
 
     void reset();
     void learn(const Event &e, int64_t nextStart, int channels);
+    /// Whether something played into the mic started with the click `e` (in the band it learns, over a window of `w`
+    /// frames) and is still there at the window's end: then it isn't the click's echo, and isn't learnt from.
+    bool startedOnClick(const Event &e, int w, int ch);
     void suppress(float **chans, int n, int64_t first);
     float bandRun(int accent, int which, float x); // the accent's band-pass on the residue (0) or the prediction (1)
 
@@ -101,7 +111,7 @@ private:
     std::vector<float> micRing_[2], resRing_[2], predRing_[2];
     static constexpr int kN = 2 * kLen; // FFT size: a window plus room for the weighting's spread
     FFT fft_;
-    std::vector<float> re_, im_;
+    std::vector<float> re_, im_, re2_, im2_;
     std::vector<float> weight_[kAccents]; // per FFT bin: the ping's power / (that + a floor), 0..1
     float bp_[kAccents][4] = {};          // band-pass biquad per accent (RBJ, 0 dB peak): b0, b2 (b1 = 0), a1, a2
     /// Mean energy of `ring` over `n` frames from `from`, through the accent's band-pass.
@@ -114,13 +124,16 @@ private:
     int extentLo_[kAccents] = {}, extentHi_[kAccents] = {}; // where each template's echo is (channel 0)
     bool good_[kAccents] = {};                               // the accent's echo is cancelled well (channel 0)
     float resFrac_[kAccents] = {1, 1, 1};                    // share of the echo's energy cancelling leaves
-    // Residue suppressor: per accent, a peaking cut around the ping and each overtone, faded in by cutGain_.
+    // Residue suppressor: per accent, a peaking cut around the ping and each overtone (below Nyquist's margin), faded in
+    // by cutGain_.
     Biquad cut_[kAccents][kHarmonics] = {};
+    int cutCount_[kAccents] = {};
     float cutState_[2][kAccents][kHarmonics][2] = {};
+    std::vector<float> envPower_; // the click envelope's power spectrum (retune's scratch)
     float cutGain_[kAccents] = {};
     float bandState_[kAccents][2][2] = {};       // band-pass states: residue, prediction
     float bandEnergy_[kAccents] = {}, predEnergy_[kAccents] = {}; // their smoothed energies
-    float lastCleanDb_ = 0, lastResDb_ = 0;
+    float lastCleanDb_ = 0, lastResDb_ = 0, lastOnsetDb_ = -140;
     int skipped_ = 0;
 };
 

@@ -13,6 +13,8 @@ import Testing
         #expect(m.display(SC_G_METER, 8) == "6/8")
         #expect(m.display(SC_G_TEMPO, 97.4) == "97 BPM")
         #expect(m.display(SC_G_CLICK, 1) == "Rec")
+        #expect(m.display(SC_G_CLICK_PITCH, -5) == "-5st")
+        #expect(MixTab.clockParams.contains(SC_G_CLICK_PITCH))
     }
 
     @Test func recordingInBarsShowsTheBar() {
@@ -35,21 +37,22 @@ import Testing
         #expect(m.clock.bar == 0 && m.clock.beat == 2 && m.clock.beatsPerBar == 4)
     }
 
-    @Test func tempoPadTogglesTheClockTray() {
+    @Test func tempoPadTogglesTheClockTab() {
         let m = AppModel()
-        m.showClock()
-        #expect(m.trayOpen && m.trayShowsClock && m.trayPage == nil && !m.trayIsTall)
+        m.showClock() // the MIX tray, on its CLOCK tab
+        #expect(m.trayOpen && m.page == .master && m.mixTab == .clock && m.clockShown && m.trayIsTall)
         m.showClock() // already up: folds it
-        #expect(!m.trayOpen)
-        m.showClock()
-        m.tapPage(.master) // a page tab swaps the clock out, keeping the tray up
-        #expect(m.trayOpen && m.trayPage == .master && m.trayOpenings == 2)
-        m.showClock() // and back
-        #expect(m.trayOpen && m.trayShowsClock)
-        m.tapPage(.master) // the page's tab shows the page rather than folding the tray
-        #expect(m.trayOpen && m.trayPage == .master)
-        m.showClock()
+        #expect(!m.trayOpen && !m.clockShown)
+        m.tapPage(.master) // MIX reopens where it was
+        #expect(m.clockShown)
+        m.mixTab = .mixer
+        #expect(!m.clockShown)
+        m.showClock() // MIX up on another tab: switches to CLOCK rather than folding
+        #expect(m.clockShown && m.trayOpenings == 2)
+        m.tapPage(.tape)
+        m.showClock() // from another page
+        #expect(m.clockShown)
         m.resetView()
-        #expect(!m.trayOpen && !m.trayShowsClock)
+        #expect(!m.trayOpen && m.mixTab == .mixer)
     }
 }

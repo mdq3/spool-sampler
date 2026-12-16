@@ -280,6 +280,9 @@ void Engine::processBlock(const float *inL, const float *inR, float *outL, float
     const float muteTarget = micDub ? std::pow(10.0f, global(SC_G_REC_DUCK) / 20.0f) : 1.0f;
 
     const int clickMode = (int)global(SC_G_CLICK);
+    // A new click pitch (once the click ringing is done): the click canceller learns it over again.
+    if (clock_.setPitch((int)std::lround(global(SC_G_CLICK_PITCH))))
+        clickCancel_.retune(clock_);
     float click[kBlock] = {};
     const int beatsPerBar = meterBeats(global(SC_G_METER));
     clock_.process(click, n, anyRunning || anyArmed || clickMode == 2,

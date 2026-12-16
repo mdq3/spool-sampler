@@ -131,6 +131,22 @@ typedef enum {
     SC_P_FX_ORDER,      /* order of the insert chain, 0..SC_FX_ORDER_COUNT-1: see sc_fx_order_decode.
                            0 = crush → ring → pitch → phaser → chorus → filter. Changes duck the track briefly. */
     SC_P_DRIVE,
+    /* EQ: after the drive, before level/pan (not part of the reorderable insert chain). A high pass, three bands and
+       a low pass; sc_eq_response gives its curve, sc_eq_scope the signal either side of it. */
+    SC_P_EQ_ON,         /* 0/1: bypasses the EQ (crossfaded) without touching its settings */
+    SC_P_EQ_HP_FREQ,    /* 12 dB/oct high pass, Hz; its minimum is off */
+    SC_P_EQ_B1_FREQ,    /* band 1: centre (bell) or corner (low shelf), Hz */
+    SC_P_EQ_B1_GAIN,    /* dB */
+    SC_P_EQ_B1_Q,       /* width: higher = narrower (a shelf's Q sets the steepness of its slope) */
+    SC_P_EQ_B1_SHAPE,   /* 0 bell, 1 low shelf */
+    SC_P_EQ_B2_FREQ,    /* band 2: always a bell */
+    SC_P_EQ_B2_GAIN,
+    SC_P_EQ_B2_Q,
+    SC_P_EQ_B3_FREQ,    /* band 3 */
+    SC_P_EQ_B3_GAIN,
+    SC_P_EQ_B3_Q,
+    SC_P_EQ_B3_SHAPE,   /* 0 bell, 1 high shelf */
+    SC_P_EQ_LP_FREQ,    /* 12 dB/oct low pass, Hz; its maximum is off */
     SC_P_LEVEL,
     SC_P_PAN,
     SC_P_MUTE,          /* 0/1: silence the track's output (dry and sends) */
@@ -171,6 +187,9 @@ typedef enum {
                            after a bar; with it running, after the rest of the current bar and then a whole one.
                            RECORD again, PLAY, STOP or CLEAR disarm it. */
     SC_G_CLICK_LEVEL,
+    SC_G_CLICK_PITCH,   /* semitones the click is transposed by (-12..+12, whole). A change takes effect once the
+                           click ringing finishes, and the click canceller learns it over again (a
+                           click of each accent) */
     SC_G_REC_BARS,      /* loop length of a new recording: 0 Free (as long as it is recorded), 1 Auto (whole bars:
                            stopping rounds it to the nearest, at least 1), 2.. that many bars (sc_rec_bars_count: it
                            stops by itself then; stopping earlier rounds as Auto). Any but Free starts it on a downbeat
@@ -327,7 +346,9 @@ int32_t sc_echo_filter_updates(const SCEngine *engine);
  * (dB), then for the latest reset: mic level, error level (dB), coherence, blocks of 64 frames since. Any thread. */
 int32_t sc_echo_stats(const SCEngine *engine, float *out, int32_t maxCount);
 /* The metronome click canceller (runs with the echo canceller): [clicks learnt per accent (3), resets, last click's
-   band level over its echo window vs before it (dB), last residue vs the echo expected (dB), clicks not learnt from].
+   band level over its echo window vs before it (dB), last residue vs the echo expected (dB), clicks not learnt from, what started on the last click and was still
+   there at the end of its window vs the window (dB: something played, not learnt from, when well over what was there before and the
+   echo expected there)].
    Returns the count written. */
 int32_t sc_click_cancel_stats(const SCEngine *engine, float *out, int32_t maxCount);
 
@@ -377,6 +398,17 @@ SCClockState sc_clock_state(const SCEngine *engine);
 /* Live output scope: the last `count` (<= SC_SCOPE_SAMPLES) samples of the track's post-level
  * output, mono (L+R)/2, oldest first. Returns the number of samples written (count, clamped). */
 int32_t sc_scope(const SCEngine *engine, int32_t track, float *out, int32_t count);
+/* The track's EQ curve as it sounds now (after modulation; flat while the EQ is off): its gain in dB at each of
+ * `count` frequencies in Hz. Any non-audio thread. */
+void sc_eq_response(const SCEngine *engine, int32_t track, const float *hz, float *db, int32_t count);
+/* The curve of an EQ set by `params` (SC_TRACK_PARAM_COUNT plain values, as sc_get_param gives them; SC_P_EQ_ON is
+ * ignored), in dB at each of `count` frequencies: the whole EQ for stage -1, else one stage of it alone (0 = high
+ * pass, 1..3 = bands, 4 = low pass). For drawing it from the values being set, without waiting for the audio thread. */
+#define SC_EQ_STAGE_COUNT 5
+void sc_eq_curve(const float *params, double sampleRate, int32_t stage, const float *hz, float *db, int32_t count);
+/* The signal into and out of the track's EQ (before level and pan, mono), the last `count` (<= SC_SCOPE_SAMPLES)
+ * samples of each, oldest first, sample for sample. Returns the number written to each. */
+int32_t sc_eq_scope(const SCEngine *engine, int32_t track, float *pre, float *post, int32_t count);
 
 #ifdef __cplusplus
 }

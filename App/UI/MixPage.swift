@@ -1,20 +1,22 @@
 import SamplerCore
 import SwiftUI
 
-/// MIX page: a strip per track plus the output strip (MIXER), the shared reverb and delay, each
-/// with its settings and a row of per-track send knobs (REVERB / DELAY).
+/// MIX page: a strip per track plus the output strip, or a track's EQ opened from its strip (MIXER), the shared reverb and delay, each
+/// with its settings and a row of per-track send knobs (REVERB / DELAY), or the tempo clock and metronome (CLOCK).
 struct MixPage: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
         switch model.mixTab {
         case .mixer:
-            Mixer()
+            if model.eqOpen { EQPanel() } else { Mixer() }
         case .buses:
             VStack(alignment: .leading, spacing: 20) {
                 bus("REVERB", MixTab.reverbParams, send: SC_P_SEND_REVERB)
                 bus("DELAY", MixTab.delayParams, send: SC_P_SEND_DELAY)
             }
+        case .clock:
+            KnobGrid(params: MixTab.clockParams)
         }
     }
 
@@ -53,13 +55,13 @@ private struct SendRow: View {
     }
 }
 
-/// MIX page tabs: MIXER · REVERB / DELAY.
+/// MIX page tabs: MIXER · REVERB / DELAY, then CLOCK as a small metronome button on the right.
 struct MixTabBar: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
         HStack(spacing: 6) {
-            ForEach(MixTab.allCases) { tab in
+            ForEach([MixTab.mixer, .buses]) { tab in
                 let selected = model.mixTab == tab
                 Button {
                     model.mixTab = tab
@@ -73,6 +75,19 @@ struct MixTabBar: View {
                 .buttonStyle(.plain)
                 .accessibilityAddTraits(selected ? .isSelected : [])
             }
+            let clock = model.mixTab == .clock
+            Button {
+                model.mixTab = .clock
+            } label: {
+                Image(systemName: "metronome")
+                    .font(.system(size: 14, weight: .semibold))
+                    .frame(width: 40, height: 34)
+                    .foregroundStyle(clock ? Theme.text : Theme.dim)
+                    .background(clock ? Theme.selectedControl : Theme.panel, in: RoundedRectangle(cornerRadius: 6))
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Clock")
+            .accessibilityAddTraits(clock ? .isSelected : [])
         }
     }
 }

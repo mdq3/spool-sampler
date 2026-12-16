@@ -35,34 +35,83 @@ final class AppModel {
         set { fxPicked = newValue }
     }
     var mixTab: MixTab = .mixer
-    /// Whether the tray holds the clock settings (opened from the tempo pad) rather than `page`.
-    private(set) var trayShowsClock = false
+    /// Whether the MIX page's mixer shows the selected track's EQ panel instead of the strips.
+    var eqOpen = false
+    /// The EQ node picked on its graph.
+    var eqBand: EQBand = .band2
+    /// While the EQ panel is up: the spectrum into and out of the EQ, at `EQAnalyzer.frequencies`.
+    private(set) var eqSpectrum = EQAnalyzer.Spectrum()
+    @ObservationIgnored private var eqAnalyzer = EQAnalyzer()
+    /// Whether the EQ panel is on screen (so the analysis runs).
+    var eqShown: Bool { trayOpen && page == .master && mixTab == .mixer && eqOpen }
 
-    /// The page shown in the tray, unless it holds the clock settings instead.
-    var trayPage: Page? { trayShowsClock ? nil : page }
+    /// The selected track's EQ curve at `EQAnalyzer.frequencies` (flat while it is off).
+    var eqCurve: [Float] { eqCurves().total }
+
+    /// The selected track's EQ curves at `EQAnalyzer.frequencies`: the whole EQ, and each stage alone (indexed by
+    /// `EQBand.rawValue`), drawn from the values as they are set (a modulated one as it sounds now), so a node being
+    /// dragged and its curve move together. While the EQ is off the whole is flat (that is what is heard), but the
+    /// stages keep their shapes so it can still be set up.
+    func eqCurves() -> (total: [Float], stages: [[Float]]) {
+        let freqs = EQAnalyzer.frequencies
+        let params = eqParams()
+        let stages = EQBand.all.map { core.eqCurve(params: params, stage: $0.rawValue, hz: freqs) }
+        guard value(SC_P_EQ_ON) > 0.5 else { return ([Float](repeating: 0, count: freqs.count), stages) }
+        let total = freqs.indices.map { i in stages.reduce(0) { $0 + $1[i] } }
+        return (total, stages)
+    }
+
+    /// One EQ stage's gain at a frequency (where its node sits on its own curve).
+    func eqStageDB(_ band: EQBand, at hz: Float) -> Float {
+        core.eqCurve(params: eqParams(), stage: band.rawValue, hz: [hz])[0]
+    }
+
+    /// The selected track's values for drawing its EQ: as set, or as they sound now when an LFO moves them.
+    private func eqParams() -> [Float] {
+        var params = trackValues[selectedTrack]
+        for slot in 0..<Int(SC_NUM_MODS) {
+            guard value(sc_mod_param(Int32(slot), SC_MOD_ON)) > 0.5,
+                  value(sc_mod_param(Int32(slot), SC_MOD_DEPTH)) != 0 else { continue }
+            let dest = sc_mod_dest_param(Int32(value(sc_mod_param(Int32(slot), SC_MOD_DEST)).rounded()))
+            if EQBand.containing(dest) != nil, let e = effectiveValue(dest) { params[Int(dest.rawValue)] = e }
+        }
+        return params
+    }
+
+    /// Opens a track's EQ panel from its mixer strip (selecting the track), or closes it.
+    func showEQ(track: Int?) {
+        if let track {
+            selectedTrack = track
+            eqOpen = true
+        } else {
+            eqOpen = false
+        }
+    }
     /// Whether the tray stands tall (up to just under the track pads) rather than half the screen.
-    var trayIsTall: Bool { trayPage?.tallTray ?? false }
+    var trayIsTall: Bool { page.tallTray }
+    /// Whether the clock settings are up: the MIX tray on its CLOCK tab.
+    var clockShown: Bool { trayOpen && page == .master && mixTab == .clock }
 
     /// A page tab was pressed: opens the tray on that page, or folds it if that page is already up.
     func tapPage(_ p: Page) {
         withAnimation(Self.trayAnimation) {
-            if trayOpen && trayPage == p {
+            if trayOpen && page == p {
                 trayOpen = false
             } else {
                 page = p
-                trayShowsClock = false
                 openTray()
             }
         }
     }
 
-    /// The tempo pad was pressed: opens the tray on the clock settings, or folds it if they are already up.
+    /// The tempo pad was pressed: opens the MIX tray on its CLOCK tab, or folds the tray if that is already up.
     func showClock() {
         withAnimation(Self.trayAnimation) {
-            if trayOpen && trayShowsClock {
+            if clockShown {
                 trayOpen = false
             } else {
-                trayShowsClock = true
+                page = .master
+                mixTab = .clock
                 openTray()
             }
         }
@@ -81,7 +130,6 @@ final class AppModel {
         closeTray()
         selectedTrack = 0
         page = .tape
-        trayShowsClock = false
         modSlot = 0
         fxPicked = nil
         mixTab = .mixer
@@ -267,6 +315,7 @@ final class AppModel {
     /// Whether a control is greyed out (but still adjustable) because its effect or LFO is switched off.
     func isSwitchedOff(_ p: SCParamID) -> Bool {
         if Page.isModField(p, SC_MOD_ON) { return false }
+        if EQBand.containing(p) != nil { return value(SC_P_EQ_ON) < 0.5 }
         if let slot = Page.modSlot(of: p) { return !lfoIsOn(slot: slot) }
         if let fx = SCInsert.containing(p), p != fx.onParam { return !fxIsOn(fx) }
         return false
@@ -552,6 +601,7 @@ final class AppModel {
             let s = core.scope(track: t)
             if s != scopes[t] { scopes[t] = s }
         }
+        if eqShown { refreshEQ() }
         if !pastedTracks.isEmpty && !core.pastePending {
             if pastedTracks.contains(selectedTrack) { refreshWaveform(force: true) }
             pastedTracks.removeAll()
@@ -562,6 +612,12 @@ final class AppModel {
     }
 
     func refreshWaveformNow() { refreshWaveform(force: true) }
+
+    /// The EQ panel's curve and spectra, for the selected track.
+    func refreshEQ() {
+        let (pre, post) = core.eqScope(track: selectedTrack)
+        eqSpectrum = eqAnalyzer.analyze(pre: pre, post: post, track: selectedTrack, sampleRate: core.sampleRate)
+    }
 
     private func refreshWaveform(force: Bool) {
         let t = selectedTrack

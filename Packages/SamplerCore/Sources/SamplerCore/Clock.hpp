@@ -28,9 +28,19 @@ public:
     static int accentOf(int beat, int beatsPerBar, bool eighths);
 
     static constexpr int kAccents = 3;
-    /// The click of an accent at level 1 (as added to the output, times the level's amp).
-    const std::vector<float> &clickWave(int accent) const { return wave_[accent]; }
-    static float clickPitch(int accent);
+    static constexpr int kMinSemitones = -12, kMaxSemitones = 12; // SC_G_CLICK_PITCH
+
+    /// Audio thread: transposes the click by `semitones`. Real-time safe (the waves are preallocated); waits while a
+    /// click rings (returns false until it is done). Returns true when it changed the click.
+    bool setPitch(int semitones);
+    int semitones() const { return semitones_; }
+
+    /// The click of an accent at level 1 (as added to the output, times the level's amp): `clickLength()` frames. Each
+    /// is a sine at `clickPitch` under one smooth envelope (`clickEnvelope`, peak 1).
+    const float *clickWave(int accent) const { return wave_[accent].data(); }
+    int clickLength() const { return len_; }
+    float clickPitch(int accent) const;
+    const float *clickEnvelope() const { return env_.data(); }
 
     /// The clicks started by the last process(): frame offset in that block, accent, and level (times clickWave).
     struct Onset {
@@ -64,8 +74,11 @@ private:
     bool running_ = false;
     int64_t beatLen_ = 24000, inBeat_ = 0;
     int beat_ = 0, bar_ = 0;
+    void build();
     // Click voice: plays one of the precomputed pings.
-    std::vector<float> wave_[kAccents];
+    std::vector<float> wave_[kAccents], env_;
+    int len_ = 0;
+    int semitones_ = 0;
     bool ringing_ = false;
     int voice_ = 0, age_ = 0;
     float voiceAmp_ = 0;

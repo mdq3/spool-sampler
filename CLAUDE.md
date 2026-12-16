@@ -58,7 +58,7 @@ the Xcode project must be regenerated (`xcodegen generate`) for new files in `Ap
 
 **Signal flow per track:** tape head (speed/brake, always running) → source (Loop | Chop |
 Grain, all reading the same loop buffer and following the tape speed) →
-insert fx (bitcrush → ringmod → phaser → chorus) → filter (DJ type: LP⇄HP + resonance; comb type: tuned feedback comb, KEY snaps it to a scale on ROOT) → drive → level/pan → dry bus + delay send + reverb send.
+insert fx (bitcrush → ringmod → phaser → chorus) → filter (DJ type: LP⇄HP + resonance; comb type: tuned feedback comb, KEY snaps it to a scale on ROOT) → drive → EQ (`Eq`: high pass, three bands — bell, or shelf on the outer two — and low pass; fixed, not in the reorderable chain; edited on the EQ panel from each mixer strip, with its curves (whole and per stage) from `sc_eq_curve` over a live spectrum of `sc_eq_scope`) → level/pan → dry bus + delay send + reverb send.
 Master: dry + ping-pong tape delay + FDN reverb (with shimmer feedback) + input monitor →
 soft limiter. The "resample" record source is the master mix before the master volume, with
 the default track level made up (so resampling at default levels keeps loudness).
@@ -75,7 +75,9 @@ The metronome click (`Clock`, ducked with the loops) is handled apart by `ClickC
 template per click accent, learnt from the clicks (the engine knows each one's waveform and start frame; the ping is
 made spectrally narrow, and its band and its overtones' are learnt). It subtracts the click's echo before
 `EchoCanceller`, whose reference leaves the click out, learns from what is left after it, and tells it not to learn
-while a click it can't yet cancel well is coming back. Then it suppresses the residue: narrow cuts at the click's pitch
+while a click it can't yet cancel well is coming back; it doesn't learn from a click that something played started on (still there at the end of the click's window, past the echo its template expects). The click's pitch (SC_G_CLICK_PITCH) can change while it runs:
+`ClickCanceller::retune` rebuilds what follows from it on the audio thread and starts the templates over. Keep the click a
+smooth, tonal ping (no noise or sharp attacks): the canceller depends on its narrow band. Then it suppresses the residue: narrow cuts at the click's pitch
 and overtones while its echo comes back, only as deep as the expected residue makes up what is in the band (a note
 played there masks it and is left alone). Tune it against `ClickCancelTests`; `sc_click_cancel_stats` is in the DEBUG
 log too.
