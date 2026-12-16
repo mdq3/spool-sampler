@@ -218,7 +218,10 @@ struct HeaderBar: View {
             }
             .fixedSize()
             // Each alert on its own view: two on one view don't both work.
-            .onChange(of: model.micDenied, initial: true) { _, denied in micAlert = denied }
+            .onChange(of: model.micDenied, initial: true) { _, denied in
+                // Not right after "Don't Allow" on iOS's own prompt: from the next launch on.
+                micAlert = denied && !model.micAskedThisLaunch
+            }
             .alert("No Microphone Access", isPresented: $micAlert) {
                 Button("Open Settings") {
                     if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }

@@ -168,6 +168,8 @@ final class AppModel {
     private(set) var audioStatus: AudioEngine.Status = .idle
     /// The microphone is turned off for the app in Settings: playback and resampling still work.
     private(set) var micDenied = false
+    /// The user answered iOS's own microphone prompt this launch: no need to ask again so soon.
+    var micAskedThisLaunch: Bool { audio.micAskedThisLaunch }
     /// Track whose tape head a finger is holding right now.
     private(set) var scrubTrack: Int?
 

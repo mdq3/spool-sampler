@@ -22,6 +22,8 @@ final class AudioEngine {
     private var micGranted = false
     /// The user turned the microphone off for the app (not just "not asked yet").
     var micDenied: Bool { AVAudioApplication.shared.recordPermission == .denied }
+    /// iOS showed its own microphone prompt this launch (only ever once per install).
+    private(set) var micAskedThisLaunch = false
     /// True while the app is in the background. Playback keeps running there (background audio
     /// mode), but the microphone is only used while the app is in the foreground.
     private var inBackground = false
@@ -33,6 +35,7 @@ final class AudioEngine {
     }
 
     func start() async {
+        micAskedThisLaunch = AVAudioApplication.shared.recordPermission == .undetermined
         micGranted = await AVAudioApplication.requestRecordPermission()
         do {
             try configureSession()
