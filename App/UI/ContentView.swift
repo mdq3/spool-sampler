@@ -206,6 +206,12 @@ struct HeaderBar: View {
     @State private var audioError: String?
     @State private var micAlert = false
     @Environment(\.openURL) private var openURL
+    @Environment(\.scenePhase) private var scenePhase
+
+    private struct ErrorWatch: Equatable {
+        let status: AudioEngine.Status
+        let active: Bool
+    }
 
     var body: some View {
         HStack(spacing: 10) {
@@ -235,9 +241,15 @@ struct HeaderBar: View {
             ProjectButton()
             TempoPad()
         }
-        .onChange(of: model.audioStatus, initial: true) { _, status in
-            // A new failure pops up; a recovery (e.g. back in the foreground) takes it away.
-            if case .failed(let msg) = status { audioError = msg } else { audioError = nil }
+        .task(id: ErrorWatch(status: model.audioStatus, active: scenePhase == .active)) {
+            // A failure pops up only once the app is in the foreground and it has lasted a moment: coming back from
+            // the background, the engine fails until iOS hands the mic back, and recovers a moment later. A recovery
+            // takes it away.
+            guard case .failed(let msg) = model.audioStatus else { audioError = nil; return }
+            guard scenePhase == .active, audioError == nil else { return }
+            try? await Task.sleep(for: .seconds(1.5))
+            guard !Task.isCancelled else { return }
+            audioError = msg
         }
         .alert("Audio Error", isPresented: Binding(
             get: { audioError != nil },
