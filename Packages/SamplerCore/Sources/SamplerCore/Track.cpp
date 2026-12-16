@@ -85,6 +85,8 @@ Eq::Settings Track::eqSettings(const float *p) {
                         p[SC_P_EQ_LP_FREQ],
                         p[SC_P_EQ_HP_Q],
                         p[SC_P_EQ_LP_Q],
+                        p[SC_P_EQ_HP_SLOPE],
+                        p[SC_P_EQ_LP_SLOPE],
                         {p[SC_P_EQ_B1_FREQ], p[SC_P_EQ_B2_FREQ], p[SC_P_EQ_B3_FREQ]},
                         {p[SC_P_EQ_B1_GAIN], p[SC_P_EQ_B2_GAIN], p[SC_P_EQ_B3_GAIN]},
                         {p[SC_P_EQ_B1_Q], p[SC_P_EQ_B2_Q], p[SC_P_EQ_B3_Q]},

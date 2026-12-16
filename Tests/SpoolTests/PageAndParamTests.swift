@@ -38,7 +38,7 @@ import Testing
 
     @Test func eqBandsCoverEveryEQParam() {
         let params = EQBand.all.flatMap(\.params)
-        let eqIDs = (SC_P_EQ_ON.rawValue + 1)...SC_P_EQ_LP_Q.rawValue
+        let eqIDs = (SC_P_EQ_ON.rawValue + 1)...SC_P_EQ_LP_SLOPE.rawValue
         #expect(Set(params.map(\.rawValue)) == Set(eqIDs))
         #expect(EQBand.containing(SC_P_EQ_B3_SHAPE) == .band3)
         #expect(EQBand.highPass.gainParam == nil && EQBand.band2.shapeParam == nil)

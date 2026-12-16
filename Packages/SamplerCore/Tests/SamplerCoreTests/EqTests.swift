@@ -86,6 +86,7 @@ import Testing
         let freqs: [Double] = [60, 250, 1000, 3000, 9000, 12000]
         let setup: (Harness) -> Void = { h in
             h.set(SC_P_EQ_HP_FREQ, 40)
+            h.set(SC_P_EQ_HP_SLOPE, 1) // 24 dB/oct
             h.set(SC_P_EQ_B1_SHAPE, 1)
             h.set(SC_P_EQ_B1_GAIN, 6)
             h.set(SC_P_EQ_B2_FREQ, 900)
@@ -254,5 +255,56 @@ import Testing
         params[Int(SC_P_EQ_LP_Q.rawValue)] = 4
         #expect(abs(db(4, 4000) - 20 * log10(4)) < 0.05)
         #expect(db(4, 16000) < -12)
+    }
+
+    /// 24 dB/oct cuts twice as steeply past the cutoff as 12, and still has its Q as its gain at the cutoff (so the
+    /// node stays where it was); the low pass too.
+    @Test func slopeDoublesTheCut() {
+        var params = [Float](repeating: 0, count: Int(SC_TRACK_PARAM_COUNT.rawValue))
+        for i in params.indices { params[i] = sc_param_info(SCParamID(rawValue: UInt32(i))).defaultValue }
+        func db(_ stage: Int32, _ hz: Float) -> Float {
+            var out: Float = 0
+            sc_eq_curve(params, 48_000, stage, [hz], &out, 1)
+            return out
+        }
+        params[Int(SC_P_EQ_HP_FREQ.rawValue)] = 1000
+        params[Int(SC_P_EQ_LP_FREQ.rawValue)] = 4000
+        let gentle = (hp: db(0, 250), lp: db(4, 16000))
+        #expect(abs(gentle.hp + 24) < 1)  // two octaves below: 12 dB/oct
+        params[Int(SC_P_EQ_HP_SLOPE.rawValue)] = 1
+        params[Int(SC_P_EQ_LP_SLOPE.rawValue)] = 1
+        #expect(abs(db(0, 250) + 48) < 1) // 24 dB/oct
+        #expect(db(4, 16000) < gentle.lp - 18)
+        #expect(abs(db(0, 4000)) < 0.1)   // flat above it (Butterworth)
+        for q: Float in [0.5, 0.7071, 3] {
+            params[Int(SC_P_EQ_HP_Q.rawValue)] = q
+            params[Int(SC_P_EQ_LP_Q.rawValue)] = q
+            #expect(abs(db(0, 1000) - 20 * log10(q)) < 0.05)
+            #expect(abs(db(4, 4000) - 20 * log10(q)) < 0.05)
+        }
+        #expect(sc_param_choice_label(SC_P_EQ_HP_SLOPE, 1).map { String(cString: $0) } == "24 dB")
+        #expect(sc_param_info(SC_P_EQ_LP_SLOPE).isModulatable == 0)
+    }
+
+    /// Changing the slope while it plays glides, with no click.
+    @Test func slopeChangeIsSmooth() {
+        let h = Harness()
+        h.dryOnly()
+        h.command(SC_CMD_RECORD)
+        let sr = h.sampleRate
+        h.run(seconds: 1.0, input: { i in 0.5 * Float(sin(Double(i) * 2 * .pi * 200 / sr)) })
+        h.command(SC_CMD_RECORD)
+        h.set(SC_P_EQ_ON, 1)
+        h.set(SC_P_EQ_HP_FREQ, 400)
+        let steady = h.run(seconds: 0.2).l.suffix(2000)
+        let before = rms(Array(steady))
+        let steadyStep = zip(steady, steady.dropFirst()).map { abs($1 - $0) }.max() ?? 0
+        h.set(SC_P_EQ_HP_SLOPE, 1)
+        let out = h.run(seconds: 0.1).l
+        let maxStep = zip(out, out.dropFirst()).map { abs($1 - $0) }.max() ?? 0
+        #expect(maxStep < 1.3 * steadyStep, "step \(maxStep) vs \(steadyStep)")
+        let after = rms(Array(out.suffix(1000)))
+        #expect(after < 0.4 * before) // an octave below: about 12 dB further down
+        #expect(after > 0.15 * before)
     }
 }

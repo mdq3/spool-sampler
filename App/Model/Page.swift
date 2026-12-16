@@ -381,8 +381,17 @@ enum EQBand: Int, CaseIterable, Identifiable {
         }
     }
 
+    /// 12 or 24 dB/oct (the passes only).
+    var slopeParam: SCParamID? {
+        switch self {
+        case .highPass: SC_P_EQ_HP_SLOPE
+        case .lowPass: SC_P_EQ_LP_SLOPE
+        default: nil
+        }
+    }
+
     /// The node's settings, as shown under the graph.
-    var params: [SCParamID] { [freqParam] + [gainParam, qParam, shapeParam].compactMap { $0 } }
+    var params: [SCParamID] { [freqParam] + [gainParam, qParam, shapeParam, slopeParam].compactMap { $0 } }
 
     /// The band a param belongs to.
     static func containing(_ p: SCParamID) -> EQBand? { all.first { $0.params.contains(p) } }

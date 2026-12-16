@@ -134,8 +134,9 @@ typedef enum {
     /* EQ: after the drive, before level/pan (not part of the reorderable insert chain). A high pass, three bands and
        a low pass; sc_eq_response gives its curve, sc_eq_scope the signal either side of it. */
     SC_P_EQ_ON,         /* 0/1: bypasses the EQ (crossfaded) without touching its settings */
-    SC_P_EQ_HP_FREQ,    /* 12 dB/oct high pass, Hz; its minimum is off */
+    SC_P_EQ_HP_FREQ,    /* high pass, Hz; its minimum is off */
     SC_P_EQ_HP_Q,       /* its resonance: the gain at the cutoff is Q (0.707 = -3 dB, flat; higher peaks there) */
+    SC_P_EQ_HP_SLOPE,   /* 0 = 12 dB/oct, 1 = 24 dB/oct (crossfaded); the gain at the cutoff is still Q */
     SC_P_EQ_B1_FREQ,    /* band 1: centre (bell) or corner (low shelf), Hz */
     SC_P_EQ_B1_GAIN,    /* dB */
     SC_P_EQ_B1_Q,       /* width: higher = narrower (a shelf's Q sets the steepness of its slope) */
@@ -147,8 +148,9 @@ typedef enum {
     SC_P_EQ_B3_GAIN,
     SC_P_EQ_B3_Q,
     SC_P_EQ_B3_SHAPE,   /* 0 bell, 1 high shelf */
-    SC_P_EQ_LP_FREQ,    /* 12 dB/oct low pass, Hz; its maximum is off */
+    SC_P_EQ_LP_FREQ,    /* low pass, Hz; its maximum is off */
     SC_P_EQ_LP_Q,       /* its resonance, as SC_P_EQ_HP_Q */
+    SC_P_EQ_LP_SLOPE,   /* as SC_P_EQ_HP_SLOPE */
     SC_P_LEVEL,
     SC_P_PAN,
     SC_P_MUTE,          /* 0/1: silence the track's output (dry and sends) */

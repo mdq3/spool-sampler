@@ -295,7 +295,12 @@ import Testing
         // Resonant: its gain at the cutoff is its Q, where its node sits.
         m.set(SC_P_EQ_HP_Q, 4)
         #expect(abs(m.eqStageDB(.highPass, at: 1500) - EQGraph.passDB(q: 4)) < 0.1)
-        #expect(EQBand.highPass.params == [SC_P_EQ_HP_FREQ, SC_P_EQ_HP_Q])
+        #expect(EQBand.highPass.params == [SC_P_EQ_HP_FREQ, SC_P_EQ_HP_Q, SC_P_EQ_HP_SLOPE])
+        // 24 dB/oct: steeper, but its node stays put (its gain at the cutoff is still its Q).
+        let gentle = m.eqStageDB(.highPass, at: 375)
+        m.set(SC_P_EQ_HP_SLOPE, 1)
+        #expect(m.eqStageDB(.highPass, at: 375) < gentle - 20)
+        #expect(abs(m.eqStageDB(.highPass, at: 1500) - EQGraph.passDB(q: 4)) < 0.1)
         m.set(SC_P_EQ_B2_FREQ, 2000)
         m.set(SC_P_EQ_B2_GAIN, -9)
         let curves = m.eqCurves()

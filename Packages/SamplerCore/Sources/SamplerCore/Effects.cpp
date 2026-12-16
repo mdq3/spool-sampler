@@ -490,8 +490,24 @@ void Eq::targets(const Settings &s, float sr, Coefs *c) {
     auto kOf = [](float q) { return 1.0f / std::max(0.1f, q); };
     auto gOf = [sr](float hz) { return std::tan(kPi * clampf(hz, 10.0f, sr * 0.49f) / sr); };
     auto amp = [](float db) { return std::pow(10.0f, db / 40.0f); }; // sqrt of the linear gain
-    // Off: the input as it is (the state keeps running, so turning it on glides in).
-    c[0] = s.hp <= kEqHpOff * 1.0001f ? Coefs{gOf(kEqHpOff), kButter, 1, 0, 0} : Coefs{gOf(s.hp), kOf(s.hpQ), 1, -kOf(s.hpQ), -1};
+    // A pass: one stage at 12 dB/oct, resonant by its Q; at 24 dB/oct a 4th-order Butterworth (two stages, Q 0.54 and
+    // 1.31) whose second stage takes the resonance, so the gain at the cutoff is Q either way. `steep` between the two
+    // crossfades the second stage in (its state runs at the cutoff all along, so it comes in smoothly). Off: the input as
+    // it is (the state keeps running, so turning it on glides in).
+    auto pass = [&](bool off, float hz, float q, float steep, bool high, Coefs &first, Coefs &second) {
+        constexpr float kQa = 0.541196f, kQb = 1.306563f, kFlat = 0.707107f;
+        const float g = gOf(hz);
+        const float k1 = kOf(q) + (1.0f / kQa - kOf(q)) * steep, k2 = kOf(kQb * q / kFlat);
+        if (off) {
+            first = {g, kButter, 1, 0, 0};
+            second = {g, k2, 1, 0, 0};
+            return;
+        }
+        first = high ? Coefs{g, k1, 1, -k1, -1} : Coefs{g, k1, 0, 0, 1};
+        const Coefs full = high ? Coefs{g, k2, 1, -k2, -1} : Coefs{g, k2, 0, 0, 1};
+        second = {g, k2, 1 + (full.m0 - 1) * steep, full.m1 * steep, full.m2 * steep};
+    };
+    pass(s.hp <= kEqHpOff * 1.0001f, s.hp, s.hpQ, s.hpSteep, true, c[0], c[kStages - 2]);
     for (int b = 0; b < kBands; ++b) {
         const float A = amp(s.gain[b]);
         const float q = std::max(0.05f, s.q[b]);
@@ -507,7 +523,7 @@ void Eq::targets(const Settings &s, float sr, Coefs *c) {
             c[1 + b] = {g, k, 1, k * (A * A - 1), 0};
         }
     }
-    c[kStages - 1] = s.lp >= kEqLpOff * 0.9999f ? Coefs{gOf(kEqLpOff), kButter, 1, 0, 0} : Coefs{gOf(s.lp), kOf(s.lpQ), 0, 0, 1};
+    pass(s.lp >= kEqLpOff * 0.9999f, s.lp, s.lpQ, s.lpSteep, false, c[1 + kBands], c[kStages - 1]);
 }
 
 void Eq::response(const Settings &s, float sr, const float *hz, float *db, int count, int stage) {
@@ -519,7 +535,9 @@ void Eq::response(const Settings &s, float sr, const float *hz, float *db, int c
         const float t = std::tan(kPi * clampf(hz[i], 1.0f, sr * 0.4999f) / sr);
         float mag2 = 1;
         for (int j = 0; j < kStages; ++j) {
-            if (stage >= 0 && j != stage) continue;
+            // A pass's second stage counts as part of it (public stages: 0 high pass, 1..3 bands, 4 low pass).
+            const int pub = j == kStages - 2 ? 0 : j == kStages - 1 ? 1 + kBands : j;
+            if (stage >= 0 && pub != stage) continue;
             const Coefs &st = c[j];
             const float w = t / st.g;
             const float dr = 1 - w * w, di = st.k * w;             // denominator
@@ -539,8 +557,18 @@ void Eq::process(float *l, float *r, int n, const Settings &s, bool on) {
         if (!fresh_) reset();
         return;
     }
+    // The slopes glide over 5 ms (a block at a time; the coefficients then glide within it).
+    const float want[2] = {s.hpSteep > 0.5f ? 1.0f : 0.0f, s.lpSteep > 0.5f ? 1.0f : 0.0f};
+    const float steepStep = (float)n / (0.005f * sr_);
+    for (int p = 0; p < 2; ++p)
+        steep_[p] = fresh_ ? want[p]
+                           : want[p] > steep_[p] ? std::min(want[p], steep_[p] + steepStep)
+                                                 : std::max(want[p], steep_[p] - steepStep);
+    Settings heard = s;
+    heard.hpSteep = steep_[0];
+    heard.lpSteep = steep_[1];
     Coefs tgt[kStages], step[kStages];
-    targets(s, sr_, tgt);
+    targets(heard, sr_, tgt);
     const float inv = 1.0f / (float)n;
     for (int b = 0; b < kStages; ++b) {
         if (fresh_) cur_[b] = tgt[b];

@@ -92,6 +92,7 @@ struct Table {
         set(SC_P_EQ_ON, "EQ On", "ON", 0, 1, 0, SC_UNIT_CHOICE, false, D);
         set(SC_P_EQ_HP_FREQ, "EQ High Pass", "HIGH PASS", kEqHpOff, 2000, kEqHpOff, SC_UNIT_HZ, M, false, kLogCurve);
         set(SC_P_EQ_HP_Q, "EQ High Pass Q", "Q", 0.5f, 8, 0.7071f, SC_UNIT_PLAIN, M, false, kLogCurve);
+        set(SC_P_EQ_HP_SLOPE, "EQ High Pass Slope", "SLOPE", 0, 1, 0, SC_UNIT_CHOICE, false, D);
         set(SC_P_EQ_B1_FREQ, "EQ Band 1 Freq", "FREQ", 20, 20000, 120, SC_UNIT_HZ, M, false, kLogCurve);
         set(SC_P_EQ_B1_GAIN, "EQ Band 1 Gain", "GAIN", -18, 18, 0, SC_UNIT_DB, M);
         set(SC_P_EQ_B1_Q, "EQ Band 1 Q", "Q", 0.2f, 10, 0.7f, SC_UNIT_PLAIN, M, false, kLogCurve);
@@ -105,6 +106,7 @@ struct Table {
         set(SC_P_EQ_B3_SHAPE, "EQ Band 3 Shape", "SHAPE", 0, 1, 0, SC_UNIT_CHOICE, false, D);
         set(SC_P_EQ_LP_FREQ, "EQ Low Pass", "LOW PASS", 1000, kEqLpOff, kEqLpOff, SC_UNIT_HZ, M, false, kLogCurve);
         set(SC_P_EQ_LP_Q, "EQ Low Pass Q", "Q", 0.5f, 8, 0.7071f, SC_UNIT_PLAIN, M, false, kLogCurve);
+        set(SC_P_EQ_LP_SLOPE, "EQ Low Pass Slope", "SLOPE", 0, 1, 0, SC_UNIT_CHOICE, false, D);
         set(SC_P_LEVEL, "Level", "LEVEL", 0, 1, 0.8f, SC_UNIT_PERCENT, M);
         set(SC_P_PAN, "Pan", "PAN", -1, 1, 0, SC_UNIT_PAN, M);
         set(SC_P_MUTE, "Mute", "MUTE", 0, 1, 0, SC_UNIT_CHOICE, false, D);
@@ -270,6 +272,7 @@ const char *choiceLabel(int id, int index) {
     static const char *directions[] = {"Up", "Down", "Both"};
     static const char *filterTypes[] = {"DJ", "Comb"};
     static const char *eqShapes[] = {"Bell", "Shelf"};
+    static const char *eqSlopes[] = {"12 dB", "24 dB"};
     static const char *scales[] = {"Off", "Chromatic", "Major", "Minor", "Dorian", "Mixolydian", "Major Pent",
                                    "Minor Pent"};
     static const char *meters[] = {"2/4", "3/4", "4/4", "5/4", "6/4", "7/4", "3/8", "5/8", "6/8", "7/8", "9/8", "12/8"};
@@ -287,6 +290,7 @@ const char *choiceLabel(int id, int index) {
     if (id == SC_P_PITCH_DIRECTION) return pick(directions, 3);
     if (id == SC_P_FILTER_TYPE) return pick(filterTypes, 2);
     if (id == SC_P_EQ_B1_SHAPE || id == SC_P_EQ_B3_SHAPE) return pick(eqShapes, 2);
+    if (id == SC_P_EQ_HP_SLOPE || id == SC_P_EQ_LP_SLOPE) return pick(eqSlopes, 2);
     if (id == SC_P_FILTER_KEY) return pick(scales, SC_SCALE_COUNT);
     if (id == SC_P_FILTER_ROOT) return pick(notes, 12);
     if (id == SC_G_METER) return pick(meters, kMeterChoices);
