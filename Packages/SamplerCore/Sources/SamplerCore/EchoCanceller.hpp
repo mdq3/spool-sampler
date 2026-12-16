@@ -7,7 +7,7 @@
 // through whole (held notes keep their sustain); a faint residue of the playback can remain.
 //
 // Algorithm: a partitioned-block frequency-domain adaptive filter (overlap-save, blocks of kB frames, kN-point FFTs),
-// normalized per frequency bin, in the style of the multidelay filter (MDF) used by Speex:
+// normalized per frequency bin (a multidelay filter):
 //  - two filters: a background one that adapts all the time and a foreground one that does the cancelling, replaced
 //    by the background one only once that is clearly doing better (and the background one is reset to the foreground
 //    one if it diverges), so playing over the loop can't throw the cancellation off;

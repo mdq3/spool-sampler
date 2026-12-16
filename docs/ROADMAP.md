@@ -11,7 +11,7 @@ Design pillars
 2. **Everything is a tape.** Every track has a moving tape head; chop slice triggers and synced LFOs
    are locked to it, so speed/brake bend the rhythm too.
 3. **Modulate anything.** Each track has LFOs that can target almost every parameter.
-4. **Few controls, deep pages.** S4-style: select a track, page through its devices, 4×N knobs.
+4. **Few controls, deep pages.** Select a track, page through its devices, 4×N knobs.
 
 ## Phase 1 — first playable iteration (this commit)
 

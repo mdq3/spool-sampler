@@ -1,6 +1,6 @@
 import SamplerCore
 
-/// Device pages, S4-style, in signal-flow order: TAPE (always running) → MODE, the source that
+/// Device pages, in signal-flow order: TAPE (always running) → MODE, the source that
 /// reads it (Loop, Chop or Grain, picked from the mode row on that page) → FX (the track's insert
 /// chain, in the order the track runs it) → mod. MIX holds the master output, a mixer strip (level,
 /// pan, drive) per track, and the shared reverb and delay with each track's send to them.

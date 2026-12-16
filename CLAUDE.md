@@ -3,9 +3,8 @@
 Spool (working name) is an iOS sampler built around **real-time audio capture, tape-style
 looping, granular synthesis and deep modulation**. There is deliberately **no step sequencer**:
 rhythm comes from chopping loops into slices that are triggered as the tape head crosses them, and from
-LFOs (synced to the tape loop) that pulse levels, filters, positions, etc. The workflow is
-inspired by the Torso S4: a few tracks, each a fixed chain of "devices" you page through with a
-grid of knobs, with modulation assignable to almost any parameter.
+LFOs (synced to the tape loop) that pulse levels, filters, positions, etc. The workflow: a few
+tracks, each a fixed chain of "devices" you page through with a grid of knobs, with modulation assignable to almost any parameter.
 
 See `docs/ROADMAP.md` for the plan and what is done.
 
@@ -124,5 +123,4 @@ are never main-actor isolated, and only call C functions with a captured raw han
 - C++20, no exceptions or RTTI needed on the audio path, namespace `sc`.
 - Parameter values are stored in plain units (ms, semitones, 0–1…); knobs work in normalized
   space via `sc_param_to_norm` / `sc_norm_to_param` (which apply each param's curve).
-- Don't copy Torso branding/names; the S4 is a workflow reference only.
 - Commit messages: imperative, short subject.
