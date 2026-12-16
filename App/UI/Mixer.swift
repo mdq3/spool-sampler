@@ -6,10 +6,20 @@ import SwiftUI
 /// level and, under it, the input monitor.
 struct Mixer: View {
     var body: some View {
-        HStack(alignment: .top, spacing: 8) {
-            ForEach(0..<CoreEngine.trackCount, id: \.self) { MixerStrip(track: $0) }
+        HStack(alignment: .top, spacing: 4) {
+            ForEach(0..<CoreEngine.trackCount, id: \.self) { track in
+                MixerStrip(track: track)
+                divider
+            }
             MasterStrip()
         }
+        // The rules take the strips' height rather than the page's.
+        .fixedSize(horizontal: false, vertical: true)
+    }
+
+    /// The rule between two strips, as tall as their contents (inside their vertical padding).
+    private var divider: some View {
+        Rule(axis: .vertical).padding(.vertical, 8)
     }
 }
 

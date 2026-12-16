@@ -45,6 +45,10 @@ struct ProjectsSheet: View {
     @State private var loadTarget: ProjectInfo?
     @State private var deleteTarget: ProjectInfo?
     @State private var errorText: String?
+    /// Whether the open work differs from what was last saved or loaded (checked when the sheet opens and after a save).
+    @State private var unsaved = false
+    /// Shows SAVED on the open project's card for a moment after a save.
+    @State private var justSaved = false
 
     var body: some View {
         NavigationStack {
@@ -82,7 +86,8 @@ struct ProjectsSheet: View {
                     }
                     ForEach(model.projects) { p in
                         ProjectCard(project: p, isCurrent: p.id == model.currentProject?.id,
-                                    save: { run(dismissAfter: true) { try await model.saveProject() } },
+                                    saveState: saveState(for: p),
+                                    save: { run(then: saved) { try await model.saveProject() } },
                                     load: { if model.hasUnsavedChanges { loadTarget = p } else { load(p) } },
                                     delete: { deleteTarget = p })
                     }
@@ -96,6 +101,7 @@ struct ProjectsSheet: View {
             .navigationTitle("Projects")
             .navigationBarTitleDisplayMode(.inline)
         }
+        .onAppear { unsaved = model.hasUnsavedChanges }
         .alert("Start a New Project?", isPresented: $confirmingNew) {
             Button("New Project", role: .destructive) { startNew() }
             Button("Cancel", role: .cancel) {}
@@ -106,11 +112,9 @@ struct ProjectsSheet: View {
             TextField("Name", text: $newName)
             Button("Save") {
                 let name = newName
-                run(dismissAfter: true) { try await model.saveProject(name: name, asNew: true) }
+                run(then: saved) { try await model.saveProject(name: name, asNew: true) }
             }
             Button("Cancel", role: .cancel) {}
-        } message: {
-            Text("Saves all four tracks' samples and every setting.")
         }
         .alert("Load “\(loadTarget?.name ?? "")”?", isPresented: present($loadTarget), presenting: loadTarget) { p in
             Button("Load") { load(p) }
@@ -139,7 +143,7 @@ struct ProjectsSheet: View {
     }
 
     private func load(_ p: ProjectInfo) {
-        run(dismissAfter: true) { try await model.loadProject(p) }
+        run(then: { dismiss() }) { try await model.loadProject(p) }
     }
 
     private func topButton(_ title: String, _ icon: String, action: @escaping () -> Void) -> some View {
@@ -155,11 +159,28 @@ struct ProjectsSheet: View {
         .buttonStyle(.plain)
     }
 
-    private func run(dismissAfter: Bool, _ work: @escaping @MainActor () async throws -> Void) {
+    private func saveState(for p: ProjectInfo) -> ProjectCard.SaveState {
+        guard p.id == model.currentProject?.id else { return .none }
+        if justSaved { return .saved }
+        return unsaved ? .save : .none
+    }
+
+    /// After a save: the sheet stays open and the open project's card shows SAVED for a moment.
+    private func saved() {
+        unsaved = false
+        withAnimation(.easeOut(duration: 0.15)) { justSaved = true }
+        Task {
+            try? await Task.sleep(for: .seconds(1.6))
+            withAnimation(.easeIn(duration: 0.3)) { justSaved = false }
+        }
+    }
+
+    private func run(then done: @escaping @MainActor () -> Void,
+                     _ work: @escaping @MainActor () async throws -> Void) {
         Task {
             do {
                 try await work()
-                if dismissAfter { dismiss() }
+                done()
             } catch {
                 errorText = error.localizedDescription
             }
@@ -173,10 +194,14 @@ struct ProjectsSheet: View {
 }
 
 /// A saved project: its name, date and size over a row of Load and Delete buttons. The open
-/// project's card is filled in sand and also has Save.
+/// project's card is filled in sand and also has Save while there are changes to save.
 struct ProjectCard: View {
+    /// What the first slot of the open project's card shows.
+    enum SaveState { case none, save, saved }
+
     let project: ProjectInfo
     let isCurrent: Bool
+    let saveState: SaveState
     let save: () -> Void
     let load: () -> Void
     let delete: () -> Void
@@ -193,10 +218,20 @@ struct ProjectCard: View {
                 .foregroundStyle(Theme.dim)
                 .padding(.top, -10)
             HStack(spacing: 8) {
-                if isCurrent {
+                switch saveState {
+                case .save:
                     button("SAVE", "square.and.arrow.down", tint: Theme.ui, action: save)
-                } else {
-                    // Keeps Load and Delete the same size and place as on the open project's card.
+                case .saved:
+                    VStack(spacing: 4) {
+                        Image(systemName: "checkmark").font(.system(size: 15, weight: .semibold))
+                        Text("SAVED").font(Theme.mono(10, weight: .semibold))
+                    }
+                    .foregroundStyle(Theme.ui)
+                    .frame(maxWidth: .infinity, minHeight: 52)
+                    .transition(.opacity)
+                    .accessibilityLabel("Saved")
+                case .none:
+                    // Keeps Load and Delete the same size and place on every card.
                     Color.clear.frame(maxWidth: .infinity, minHeight: 52).accessibilityHidden(true)
                 }
                 button("LOAD", "tray.and.arrow.up", tint: Theme.ui, action: load)
