@@ -9,18 +9,10 @@ struct TapOrDoubleTap: UIGestureRecognizerRepresentable {
     /// How soon the second tap must follow the first.
     static let window: TimeInterval = 0.3
 
-    /// Runs at once on every tap; what it returns, if anything, runs once the window has passed with no second tap
-    /// (a single tap, told apart from the first of a double tap).
-    let tap: () -> (@MainActor @Sendable () -> Void)?
+    let tap: () -> Void
     let doubleTap: () -> Void
 
     init(tap: @escaping () -> Void, doubleTap: @escaping () -> Void) {
-        self.tap = { tap(); return nil }
-        self.doubleTap = doubleTap
-    }
-
-    /// `tap` runs at once and may return a single-tap action, held back until no second tap can follow.
-    init(tap: @escaping () -> (@MainActor @Sendable () -> Void)?, doubleTap: @escaping () -> Void) {
         self.tap = tap
         self.doubleTap = doubleTap
     }
@@ -37,28 +29,18 @@ struct TapOrDoubleTap: UIGestureRecognizerRepresentable {
         guard recognizer.state == .ended else { return }
         let now = ProcessInfo.processInfo.systemUptime
         let c = context.coordinator
-        let single = tap()
-        c.pending?.cancel()
-        c.pending = nil
+        tap()
         if let last = c.lastTap, now - last < Self.window {
             c.lastTap = nil // a third tap starts over
             c.haptic.impactOccurred()
             doubleTap()
         } else {
             c.lastTap = now
-            if let single {
-                c.pending = Task { @MainActor in
-                    try? await Task.sleep(for: .seconds(Self.window))
-                    guard !Task.isCancelled else { return }
-                    single()
-                }
-            }
         }
     }
 
     @MainActor final class Coordinator {
         var lastTap: TimeInterval?
-        var pending: Task<Void, Never>?
         let haptic = UIImpactFeedbackGenerator(style: .medium)
     }
 }

@@ -1,7 +1,7 @@
 import SamplerCore
 import SwiftUI
 
-/// Four track pads: tap to select (tap the selected one to play / pause it), double tap to mute / unmute. Shows status, mode and level.
+/// Four track pads: tap to select, tap the selected one to play / pause it; long press for mute, solo and the sample menu. Shows status, mode and level.
 struct TrackPads: View {
     @Environment(AppModel.self) private var model
 
@@ -12,13 +12,14 @@ struct TrackPads: View {
                          muted: model.value(SC_P_MUTE, track: t) > 0.5,
                          soloed: model.value(SC_P_SOLO, track: t) > 0.5,
                          audible: model.isAudible(track: t))
-                    .gesture(TapOrDoubleTap { () -> (@MainActor @Sendable () -> Void)? in
-                        let wasSelected = model.selectedTrack == t
-                        model.selectedTrack = t
-                        return wasSelected ? { @MainActor in model.playPauseTrack(t) } : nil
-                    } doubleTap: { model.toggleMute(track: t) })
+                    .onTapGesture {
+                        if model.selectedTrack == t { model.playPauseTrack(t) } else { model.selectedTrack = t }
+                    }
                     .accessibilityAction(named: model.value(SC_P_MUTE, track: t) > 0.5 ? "Unmute" : "Mute") {
                         model.toggleMute(track: t)
+                    }
+                    .accessibilityAction(named: model.value(SC_P_SOLO, track: t) > 0.5 ? "Unsolo" : "Solo") {
+                        model.toggleSolo(track: t)
                     }
                     .modifier(SampleMenu(track: t, menu: SampleMenuState(model, track: t)))
             }
@@ -26,7 +27,7 @@ struct TrackPads: View {
     }
 }
 
-/// Long press on a pad: copy, paste, edit (trim, reverse, normalize) or delete its sample. Deleting, or pasting over a sample, asks first.
+/// Long press on a pad: mute, solo, and copy, paste, edit (trim, reverse, normalize) or delete its sample. Deleting, or pasting over a sample, asks first.
 /// The last edit or paste can be undone from the top of the menu.
 ///
 /// The menu reads only `menu`, a snapshot that changes when an item's state does, never `model`'s
@@ -44,6 +45,11 @@ private struct SampleMenu: ViewModifier {
         content
             .contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: 8))
             .contextMenu {
+                Button(menu.muted ? "Unmute" : "Mute",
+                       systemImage: menu.muted ? "speaker.wave.2" : "speaker.slash") { model.toggleMute(track: track) }
+                Button(menu.soloed ? "Unsolo" : "Solo",
+                       systemImage: "headphones") { model.toggleSolo(track: track) }
+                Divider()
                 if let edit = menu.undoableEdit {
                     Button("Undo \(edit)", systemImage: "arrow.uturn.backward") { model.undoSampleEdit(track) }
                         .disabled(!menu.canEdit)
@@ -83,6 +89,8 @@ private struct SampleMenu: ViewModifier {
 
 /// What a pad's sample menu shows enabled, read from the model by the pad row.
 private struct SampleMenuState: Equatable {
+    let muted: Bool
+    let soloed: Bool
     let empty: Bool
     let undoableEdit: String?
     let canEdit: Bool
@@ -90,6 +98,8 @@ private struct SampleMenuState: Equatable {
     let canPaste: Bool
 
     @MainActor init(_ model: AppModel, track: Int) {
+        muted = model.value(SC_P_MUTE, track: track) > 0.5
+        soloed = model.value(SC_P_SOLO, track: track) > 0.5
         empty = model.states[track].isEmpty
         undoableEdit = model.undoableEdit(track)
         canEdit = model.canEditSample(track)
