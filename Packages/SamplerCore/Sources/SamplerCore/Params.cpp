@@ -48,10 +48,11 @@ struct Table {
         set(SC_P_CHANCE, "Chance", "CHANCE", 0, 1, 1, SC_UNIT_PERCENT, M);
         set(SC_P_ATTACK, "Attack", "ATTACK", 0, 1, 0, SC_UNIT_PERCENT, M, false, 2.0f);
 
-        set(SC_P_GRAIN_POS, "Position", "POS", 0, 1, 0, SC_UNIT_PERCENT, M);
+        // Default: half the default SPRAY, so the spray band starts at the loop start instead of wrapping to its end.
+        set(SC_P_GRAIN_POS, "Position", "POS", 0, 1, 0.1f, SC_UNIT_PERCENT, M);
         set(SC_P_GRAIN_SIZE, "Grain Size", "SIZE", 10, 1000, 120, SC_UNIT_MS, M, false, 2.5f);
         set(SC_P_GRAIN_DENSITY, "Density", "DENSITY", 1, 120, 20, SC_UNIT_PER_SECOND, M, false, 2.0f);
-        set(SC_P_GRAIN_SPRAY, "Spray", "SPRAY", 0, 1, 0.05f, SC_UNIT_PERCENT, M);
+        set(SC_P_GRAIN_SPRAY, "Spray", "SPRAY", 0, 1, 0.2f, SC_UNIT_PERCENT, M);
         set(SC_P_GRAIN_PITCH, "Pitch", "PITCH", -24, 24, 0, SC_UNIT_SEMITONES, M);
         set(SC_P_GRAIN_SPREAD, "Spread", "SPREAD", 0, 1, 0.5f, SC_UNIT_PERCENT, M);
         set(SC_P_GRAIN_SCAN, "Scan", "SCAN", -2, 2, 0, SC_UNIT_SPEED, M);
