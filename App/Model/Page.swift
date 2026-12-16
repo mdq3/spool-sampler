@@ -30,10 +30,11 @@ enum Page: String, CaseIterable, Identifiable {
         case .tape:
             // START/END are set with the waveform calipers (still modulatable); SCRUB with the
             // waveform's SCRUB button. DUB FEEDBACK is left off for now and stays at its default.
-            // ECHO CANCEL, DUCK and DUCK AMOUNT are global (how recording from the mic deals with the speaker's
-            // playback, for every track), shown together on the row under REC SOURCE.
-            [ParamSection("PLAYBACK", [SC_P_SPEED, SC_P_BRAKE]),
-             ParamSection("RECORDING", [SC_P_REC_SOURCE, SC_G_REC_ECHO_CANCEL, SC_G_REC_DUCK_ON, SC_G_REC_DUCK])]
+            // SYNC (when PLAY / retrigger land) and BARS (how long a new take is) are the track's own; the untitled
+            // last section is global (how recording from the mic deals with the speaker's playback, for every track).
+            [ParamSection("PLAYBACK", [SC_P_SPEED, SC_P_BRAKE, SC_P_LAUNCH]),
+             ParamSection("RECORDING", [SC_P_REC_SOURCE, SC_P_REC_BARS]),
+             ParamSection([SC_G_REC_ECHO_CANCEL, SC_G_REC_DUCK_ON, SC_G_REC_DUCK])]
         case .source:
             switch mode {
             case SC_MODE_CHOP:
@@ -80,16 +81,10 @@ extension Page {
     /// are two dials wide, SLICE PLAYBACK a full row. Off/On switches take one, like a dial.
     static func columnSpan(_ id: SCParamID) -> Int {
         if id == SC_P_ORDER { return 4 }
-        if id == SC_P_REC_SOURCE || id == SC_G_CLICK || id == SC_G_LAUNCH || id == SC_P_PITCH_DIRECTION || id == SC_P_FILTER_TYPE || isModField(id, SC_MOD_SYNC) {
+        if id == SC_P_REC_SOURCE || id == SC_G_CLICK || id == SC_P_LAUNCH || id == SC_P_PITCH_DIRECTION || id == SC_P_FILTER_TYPE || isModField(id, SC_MOD_SYNC) {
             return 2
         }
         return 1
-    }
-
-    /// Whether the control on a plain knob page is the last on its row (what follows starts the next): REC
-    /// SOURCE, so the mic's speaker settings (ECHO CANCEL, DUCK, DUCK AMOUNT) share the row under it.
-    static func endsRow(_ id: SCParamID) -> Bool {
-        id == SC_P_REC_SOURCE
     }
 
     /// Each track's mixer strip on the MIX page, top to bottom.
@@ -110,10 +105,9 @@ enum MixTab: String, CaseIterable, Identifiable {
         }
     }
 
-    /// CLOCK tab: tempo, click level, time signature and loop bars first, then CLICK (off, while recording, always;
-    /// on, recording is counted in a bar) with the click's pitch, and SYNC (PLAY / retrigger on the beat or bar).
-    static let clockParams: [SCParamID] = [SC_G_TEMPO, SC_G_CLICK_LEVEL, SC_G_METER, SC_G_REC_BARS,
-                                           SC_G_CLICK, SC_G_CLICK_PITCH, SC_G_LAUNCH]
+    /// CLOCK tab: tempo, time signature, the click's level and pitch, then CLICK (off, while recording, always;
+    /// on, recording is counted in a bar). Each track's SYNC and BARS are on its TAPE page.
+    static let clockParams: [SCParamID] = [SC_G_TEMPO, SC_G_METER, SC_G_CLICK_LEVEL, SC_G_CLICK_PITCH, SC_G_CLICK]
 
     static let reverbParams: [SCParamID] = [SC_G_REVERB_DECAY, SC_G_REVERB_DAMP, SC_G_SHIMMER, SC_G_REVERB_LEVEL]
     static let delayParams: [SCParamID] = [SC_G_DELAY_TIME, SC_G_DELAY_FEEDBACK, SC_G_DELAY_TONE, SC_G_DELAY_LEVEL,

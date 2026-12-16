@@ -2,7 +2,7 @@ import Foundation
 import SamplerCore
 import Testing
 
-/// SC_G_LAUNCH: PLAY and RETRIGGER wait for the next beat or bar, so a loop brought back is in step.
+/// SC_P_LAUNCH: PLAY and RETRIGGER wait for the next beat or bar, so a loop brought back is in step.
 @Suite struct LaunchTests {
     let bar = 96_000 // 4/4 at 120 BPM, 48 kHz
     let beat = 24_000
@@ -18,12 +18,14 @@ import Testing
     /// Track 0 and 1: 1-bar loops, both playing in step (track 1 from 4 s), at `seconds` 4.5.
     private func twoLoops(launch: Float) -> Harness {
         let h = Harness()
-        h.set(SC_G_REC_BARS, 2) // 1 bar
+        h.set(SC_P_REC_BARS, 2) // 1 bar
+        h.set(SC_P_REC_BARS, 2, track: 1)
         h.command(SC_CMD_RECORD, track: 0)
         h.run(seconds: 2.5)
         h.command(SC_CMD_RECORD, track: 1) // from the downbeat at 4 s
         h.run(seconds: 4)
-        h.set(SC_G_LAUNCH, launch)
+        h.set(SC_P_LAUNCH, launch)
+        h.set(SC_P_LAUNCH, launch, track: 1)
         return h
     }
 
@@ -98,14 +100,28 @@ import Testing
         #expect(sc_track_state(h.engine, 1).status == SC_TRACK_PLAYING)
 
         let alone = Harness()
-        alone.set(SC_G_REC_BARS, 2)
+        alone.set(SC_P_REC_BARS, 2)
         alone.command(SC_CMD_RECORD)
         alone.run(seconds: 2.5)
         alone.command(SC_CMD_STOP)
         alone.run(seconds: 1) // nothing runs: the clock stops
-        alone.set(SC_G_LAUNCH, barLaunch)
+        alone.set(SC_P_LAUNCH, barLaunch)
         alone.command(SC_CMD_PLAY)
         alone.run(seconds: 0.05)
         #expect(sc_track_state(alone.engine, 0).status == SC_TRACK_PLAYING)
+    }
+
+    /// SYNC is each track's own: a track left Off plays at once while another waits for the bar.
+    @Test func eachTrackHasItsOwnSync() {
+        let h = twoLoops(launch: barLaunch)
+        h.set(SC_P_LAUNCH, 0) // track 0: off
+        h.command(SC_CMD_STOP, track: 0) // track 1 plays on, keeping the clock going
+        h.run(seconds: 1.3) // 7.8 s
+        h.command(SC_CMD_PLAY, track: 0)
+        h.command(SC_CMD_RETRIGGER, track: 1)
+        h.run(seconds: 0.1) // 7.9 s
+        #expect(sc_track_state(h.engine, 0).status == SC_TRACK_PLAYING)
+        #expect(sc_track_state(h.engine, 0).cued == 0)
+        #expect(sc_track_state(h.engine, 1).cued == 1) // waits for the bar at 8 s
     }
 }

@@ -369,7 +369,9 @@ extension AppModel {
             }
             for i in 0..<CoreEngine.trackParamCount where Self.isPlainTrackParam(i) {
                 let s = specs[i]
+                // A param that was once global (BARS, SYNC) takes its old global value on every track.
                 let saved = track?.params[s.name] ?? Self.formerNames[i].flatMap { track?.params[$0] }
+                    ?? (track == nil ? nil : data.globals[s.name])
                 set(s.id, saved ?? s.defaultValue, track: t)
             }
             for slot in 0..<Int(SC_NUM_MODS) {

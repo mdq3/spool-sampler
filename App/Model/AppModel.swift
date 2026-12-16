@@ -359,10 +359,10 @@ final class AppModel {
     private(set) var clock = SCClockState()
     /// When the recent TAP presses were (seconds).
 
-    /// While a track records in whole bars (SC_G_REC_BARS not Free): "BAR 2/4" with a fixed length, else "BAR 2".
+    /// While a track records in whole bars (its SC_P_REC_BARS not Free): "BAR 2/4" with a fixed length, else "BAR 2".
     /// Nil in Free.
     func recordingBars(_ st: SCTrackState) -> String? {
-        let setting = Int32(value(SC_G_REC_BARS).rounded())
+        let setting = Int32(value(SC_P_REC_BARS).rounded())
         guard setting > 0, st.status == SC_TRACK_RECORDING else { return nil }
         let barSeconds = beatSeconds * Double(beatsPerBar)
         let current = Int(Double(st.lengthSeconds) / barSeconds) + 1

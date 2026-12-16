@@ -34,7 +34,7 @@ float clampParam(int id, float value);
 float toNorm(int id, float value);
 float fromNorm(int id, float norm);
 const char *choiceLabel(int id, int index);
-// SC_G_REC_BARS: its choices, and the fixed length (bars) of each (0: Free, Auto).
+// SC_P_REC_BARS: its choices, and the fixed length (bars) of each (0: Free, Auto).
 constexpr int kMeterChoices = 12;
 constexpr int kMeterBeats[kMeterChoices] = {2, 3, 4, 5, 6, 7, 3, 5, 6, 7, 9, 12};
 constexpr int kMeterUnits[kMeterChoices] = {4, 4, 4, 4, 4, 4, 8, 8, 8, 8, 8, 8};

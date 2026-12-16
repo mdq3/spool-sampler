@@ -158,6 +158,14 @@ typedef enum {
     SC_P_SEND_DELAY,
     SC_P_SEND_REVERB,
     SC_P_REC_SOURCE,
+    SC_P_REC_BARS,      /* loop length of a new recording: 0 Free (as long as it is recorded), 1 Auto (whole bars:
+                           stopping rounds it to the nearest, at least 1), 2.. that many bars (sc_rec_bars_count: it
+                           stops by itself then; stopping earlier rounds as Auto). Any but Free starts it on a downbeat
+                           (after the count-in, else the next one) and ends it on one, frame-exact. */
+    SC_P_LAUNCH,        /* launch quantize: 0 off, 1 beat, 2 bar. While the clock runs, PLAY on a stopped track and
+                           RETRIGGER wait for the next beat or bar (see SCTrackState.cued) and start on its frame, at full
+                           speed: from the loop start, or a paused loop from where it paused snapped back to the beat or
+                           bar it was in. PLAY again while cued cancels it; STOP, RECORD or CLEAR too. */
     /* modulators: SC_MOD_FIELDS params per slot, see sc_mod_param() */
     SC_P_MOD1_SHAPE, SC_P_MOD1_RATE, SC_P_MOD1_DEPTH, SC_P_MOD1_SYNC, SC_P_MOD1_DEST, SC_P_MOD1_ON,
     SC_P_MOD2_SHAPE, SC_P_MOD2_RATE, SC_P_MOD2_DEPTH, SC_P_MOD2_SYNC, SC_P_MOD2_DEST, SC_P_MOD2_ON,
@@ -194,18 +202,10 @@ typedef enum {
     SC_G_CLICK_PITCH,   /* semitones the click is transposed by (-12..+12, whole). A change takes effect once the
                            click ringing finishes, and the click canceller learns it over again (a
                            click of each accent) */
-    SC_G_REC_BARS,      /* loop length of a new recording: 0 Free (as long as it is recorded), 1 Auto (whole bars:
-                           stopping rounds it to the nearest, at least 1), 2.. that many bars (sc_rec_bars_count: it
-                           stops by itself then; stopping earlier rounds as Auto). Any but Free starts it on a downbeat
-                           (after the count-in, else the next one) and ends it on one, frame-exact. */
-    SC_G_LAUNCH,        /* launch quantize: 0 off, 1 beat, 2 bar. While the clock runs, PLAY on a stopped track and
-                           RETRIGGER wait for the next beat or bar (see SCTrackState.cued) and start on its frame, at full
-                           speed: from the loop start, or a paused loop from where it paused snapped back to the beat or
-                           bar it was in. PLAY again while cued cancels it; STOP, RECORD or CLEAR too. */
     SC_PARAM_COUNT
 } SCParamID;
 
-/* SC_G_REC_BARS's fixed lengths in bars, by value (0 for Free and Auto). */
+/* SC_P_REC_BARS's fixed lengths in bars, by value (0 for Free and Auto). */
 int32_t sc_rec_bars_count(int32_t value);
 /* SC_G_METER value -> beats per bar (the top number) and the beat's note (4 or 8, the bottom number). */
 int32_t sc_meter_beats(int32_t value);
@@ -267,8 +267,8 @@ typedef struct {
     float modValues[SC_NUM_MODS]; /* -1..1 */
     float head2Playhead;  /* loop mode with HEAD 2 on: the second head, 0..1 of recorded length; -1 otherwise */
     int32_t countIn;      /* armed (counted in, see SC_G_CLICK): beats left before it starts recording (counting down to 1); else 0 */
-    int32_t finishing;    /* 1 while a recording told to stop records on to its bar line (SC_G_REC_BARS) */
-    int32_t cued;         /* 1 while PLAY or RETRIGGER waits for its beat or bar (SC_G_LAUNCH) */
+    int32_t finishing;    /* 1 while a recording told to stop records on to its bar line (SC_P_REC_BARS) */
+    int32_t cued;         /* 1 while PLAY or RETRIGGER waits for its beat or bar (SC_P_LAUNCH) */
     int32_t paused;       /* 1 while SC_TRACK_STOPPED by PLAY (paused where the head was); 0 once STOP sends it back */
 } SCTrackState;
 

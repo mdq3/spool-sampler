@@ -20,11 +20,11 @@ import Testing
     @Test func recordingInBarsShowsTheBar() {
         let m = AppModel()
         #expect(m.recordingBars(m.selectedState) == nil)
-        m.set(SC_G_REC_BARS, 5) // 4 bars
+        m.set(SC_P_REC_BARS, 5) // 4 bars
         m.command(SC_CMD_RECORD)
         m.render(seconds: 2.5) // into bar 2 at 120 BPM
         #expect(m.recordingBars(m.selectedState) == "BAR 2/4")
-        #expect(m.display(SC_G_REC_BARS, 1) == "Auto")
+        #expect(m.display(SC_P_REC_BARS, 1) == "Auto")
     }
 
     @Test func clockTelemetryFollowsTheCore() {

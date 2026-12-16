@@ -93,6 +93,7 @@ private:
     void prepare(bool resetParams);
     void processBlock(const float *inL, const float *inR, float *outL, float *outR, int n);
     float global(int id) const { return globals_[id - SC_TRACK_PARAM_COUNT].load(std::memory_order_relaxed); }
+    float trackParam(int t, int id) const { return tracks_[t].params[id].load(std::memory_order_relaxed); }
 
     double sr_, maxSeconds_;
     InputRing input_;

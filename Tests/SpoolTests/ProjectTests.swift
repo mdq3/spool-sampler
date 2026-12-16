@@ -350,6 +350,27 @@ import Testing
         #expect(m.value(SC_P_ORDER, track: 0) == 2)
     }
 
+    /// BARS and SYNC were global: a project saved then gives every track the old setting.
+    @Test func formerGlobalsLoadOnEveryTrack() async throws {
+        let store = tempStore()
+        let m = AppModel(projectStore: store)
+        var data = m.snapshot(name: "Old")
+        let bars = m.spec(SC_P_REC_BARS).name, sync = m.spec(SC_P_LAUNCH).name
+        for t in data.tracks.indices {
+            data.tracks[t].params.removeValue(forKey: bars)
+            data.tracks[t].params.removeValue(forKey: sync)
+        }
+        data.globals[bars] = 5
+        data.globals[sync] = 2
+        let id = UUID()
+        try store.save(data, samples: [nil, nil, nil, nil], sampleRate: m.core.sampleRate, id: id)
+        try await m.loadProject(ProjectInfo(id: id, name: "Old", modified: data.modified))
+        for t in 0..<CoreEngine.trackCount {
+            #expect(m.value(SC_P_REC_BARS, track: t) == 5)
+            #expect(m.value(SC_P_LAUNCH, track: t) == 2)
+        }
+    }
+
     @Test func unsavedChangesFollowEditsSavesLoadsAndNew() async throws {
         let store = tempStore()
         let m = AppModel(projectStore: store)

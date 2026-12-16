@@ -69,7 +69,7 @@ public:
     /// Frames the input reaches the track after it was played along with the output (the round trip: output, air,
     /// input; set each block by the engine for a live source, 0 otherwise). Recordings and overdubs are shifted back
     /// by it, so what is played in time with the loops and the click lands in time with them.
-    /// Launch quantize (SC_G_LAUNCH): PLAY (a stopped track) or RETRIGGER, landing on a beat or bar `offset` frames
+    /// Launch quantize (SC_P_LAUNCH): PLAY (a stopped track) or RETRIGGER, landing on a beat or bar `offset` frames
     /// into the next process(), at full speed. `grid`: frames of that beat or bar; a paused loop resumes from where it
     /// paused snapped back to it, so it stays in step.
     void launch(int cmd, int offset, double grid);

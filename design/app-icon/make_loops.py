@@ -99,6 +99,18 @@ def loop_reels(svg):
     return svg
 
 
+def loop_reels_two(svg, spread=120, r=42, y=-290):
+    """Two reels with the tape loop pulled down round a pair of capstans below them."""
+    A, B = ((-205, 110), 165), ((205, 110), 165)
+    C1, C2 = ((-spread, y), r), ((spread, y), r)
+    tape(svg, [C1, C2, B, A], nodes=False)
+    for c, rr in (A, B):
+        reel(svg, c, rr)
+    for c in (C1, C2):
+        roller(svg, *c)
+    return svg
+
+
 def loop_track(svg):
     """Racetrack: the loop round two capstans, with a playhead node on the bottom run."""
     A, B = ((-260, 0), 150), ((260, 0), 150)
@@ -164,6 +176,9 @@ def loop_eight(svg):
 
 CONCEPTS = {
     "loop-reels": loop_reels,
+    "loop-reels-two": loop_reels_two,
+    "loop-reels-two-wide": lambda svg: loop_reels_two(svg, spread=205, r=42, y=-250),
+    "loop-reels-two-close": lambda svg: loop_reels_two(svg, spread=72, r=38, y=-300),
     "loop-track": loop_track,
     "loop-triangle": loop_triangle,
     "loop-pendant": loop_pendant,

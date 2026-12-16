@@ -377,7 +377,6 @@ struct KnobGrid: View {
             ForEach(params, id: \.rawValue) { p in
                 ParamControl(param: p)
                     .layoutValue(key: ColumnSpan.self, value: Page.columnSpan(p))
-                    .layoutValue(key: EndsRow.self, value: Page.endsRow(p))
             }
         }
     }
@@ -388,13 +387,8 @@ struct ColumnSpan: LayoutValueKey {
     static let defaultValue = 1
 }
 
-/// Whether a view in a `ColumnsLayout` is the last on its row, whatever room is left.
-struct EndsRow: LayoutValueKey {
-    static let defaultValue = false
-}
-
 /// Equal-width columns filling the offered width, packed row by row; a view that doesn't fit in what's left of a
-/// row, or follows one marked `EndsRow`, starts the next. Column widths come from the width alone (unlike `Grid`, whose columns can grow past the
+/// row starts the next. Column widths come from the width alone (unlike `Grid`, whose columns can grow past the
 /// screen when a spanning cell sits above a part-filled row), so the layout never gets wider than offered.
 struct ColumnsLayout: Layout {
     var columns: Int
@@ -415,7 +409,6 @@ struct ColumnsLayout: Layout {
             if used + span > columns { rows.append([]); used = 0 }
             rows[rows.count - 1].append(Cell(index: i, column: used, span: span))
             used += span
-            if view[EndsRow.self] { used = columns }
         }
         return rows.filter { !$0.isEmpty }
     }

@@ -174,7 +174,7 @@ int64_t Engine::barFrames() const {
 
 void Engine::stopRecording(int t, int cmd) {
     Track &tr = tracks_[t];
-    if ((int)global(SC_G_REC_BARS) == 0) { // Free: as long as it was recorded
+    if ((int)trackParam(t, SC_P_REC_BARS) == 0) { // Free: as long as it was recorded
         tr.handleCommand((SCCommand)cmd);
         return;
     }
@@ -199,7 +199,7 @@ void Engine::trackCommand(int t, int cmd) {
         cuedOut_[t].store(false, std::memory_order_relaxed);
         if (cmd == SC_CMD_PLAY || cmd == SC_CMD_RETRIGGER) return;
     }
-    if ((int)global(SC_G_LAUNCH) > 0 && clock_.running() && tracks_[t].status() != SC_TRACK_EMPTY &&
+    if ((int)trackParam(t, SC_P_LAUNCH) > 0 && clock_.running() && tracks_[t].status() != SC_TRACK_EMPTY &&
         ((cmd == SC_CMD_PLAY && tracks_[t].status() == SC_TRACK_STOPPED) ||
          (cmd == SC_CMD_RETRIGGER &&
           (tracks_[t].status() == SC_TRACK_PLAYING || tracks_[t].status() == SC_TRACK_OVERDUBBING)))) {
@@ -219,7 +219,7 @@ void Engine::trackCommand(int t, int cmd) {
         const int bars = (int)global(SC_G_CLICK) > 0 ? 1 : 0; // with the click on, a bar of count-in
         // In whole bars, a new recording starts on a downbeat: after the count-in, or else on the next one (with the
         // clock stopped, it starts on this block, on its first frame).
-        if (bars == 0 && s == SC_TRACK_EMPTY && (int)global(SC_G_REC_BARS) > 0) {
+        if (bars == 0 && s == SC_TRACK_EMPTY && (int)trackParam(t, SC_P_REC_BARS) > 0) {
             arm = 1;
             return;
         }
@@ -288,13 +288,14 @@ void Engine::processBlock(const float *inL, const float *inR, float *outL, float
     clock_.process(click, n, anyRunning || anyArmed || clickMode == 2,
                    clickMode == 2 || (clickMode == 1 && (anyWriting || anyArmed)), global(SC_G_TEMPO), beatsPerBar,
                    meterEighths(global(SC_G_METER)), global(SC_G_CLICK_LEVEL), muteTarget);
-    // Cued launches: on the beat or bar.
+    // Cued launches: on the beat or bar, each track's own (SC_P_LAUNCH).
     {
-        const int launch = (int)global(SC_G_LAUNCH);
-        const int boundary = launch == 2 ? clock_.downbeat() : clock_.beatStart();
         const double beat = (double)Clock::beatFrames(sr_, global(SC_G_TEMPO), meterEighths(global(SC_G_METER)));
         for (int k = 0; k < SC_NUM_TRACKS; ++k) {
-            if (cued_[k] < 0 || boundary < 0) continue;
+            if (cued_[k] < 0) continue;
+            const int launch = (int)trackParam(k, SC_P_LAUNCH);
+            const int boundary = launch == 2 ? clock_.downbeat() : clock_.beatStart();
+            if (boundary < 0) continue;
             tracks_[k].launch(cued_[k], boundary, launch == 2 ? beat * beatsPerBar : beat);
             cued_[k] = -1;
             cuedOut_[k].store(false, std::memory_order_relaxed);
@@ -309,7 +310,7 @@ void Engine::processBlock(const float *inL, const float *inR, float *outL, float
             // A new recording starts on the downbeat's frame; an overdub on this block (under a millisecond early).
             if (tracks_[k].status() == SC_TRACK_EMPTY) {
                 // A fixed length stops by itself, on the downbeat that many bars on.
-                const int fixed = recBarsCount((int)global(SC_G_REC_BARS));
+                const int fixed = recBarsCount((int)trackParam(k, SC_P_REC_BARS));
                 const int64_t bar = barFrames();
                 const int64_t fits = std::max<int64_t>(1, (int64_t)tracks_[k].capacity() / bar);
                 tracks_[k].startRecording(downbeat, fixed > 0 ? (size_t)(std::min<int64_t>(fixed, fits) * bar) : 0);

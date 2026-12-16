@@ -61,11 +61,19 @@ import Testing
             let ids = page.sections(mode: mode, modSlot: 1).flatMap(\.params).map { Int($0.rawValue) }
             #expect(!ids.isEmpty)
             #expect(Set(ids).count == ids.count, "\(page) repeats a param")
-            // The only globals on a knob page: TAPE's recording settings beside REC SOURCE.
+            // The only globals on a knob page: TAPE's mic settings.
             let duck = [SC_G_REC_DUCK_ON, SC_G_REC_DUCK, SC_G_REC_ECHO_CANCEL].map { Int($0.rawValue) }
             #expect(ids.allSatisfy { $0 < CoreEngine.trackParamCount || duck.contains($0) },
                     "\(page) holds a global")
         }
+    }
+
+    @Test func tapeHasTheTracksSyncAndBarsThenTheMicSettings() {
+        let sections = Page.tape.sections(mode: SC_MODE_LOOP, modSlot: 0)
+        #expect(sections.map(\.title) == ["PLAYBACK", "RECORDING", nil])
+        #expect(sections[0].params.contains(SC_P_LAUNCH))
+        #expect(sections[1].params.contains(SC_P_REC_BARS))
+        #expect(sections[2].params == [SC_G_REC_ECHO_CANCEL, SC_G_REC_DUCK_ON, SC_G_REC_DUCK])
     }
 
     @Test(arguments: 0..<Int(SC_NUM_MODS))
