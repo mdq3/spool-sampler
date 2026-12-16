@@ -45,6 +45,18 @@ import Testing
         #expect(m.states.map(\.status) == [SC_TRACK_STOPPED, SC_TRACK_EMPTY, SC_TRACK_RECORDING, SC_TRACK_STOPPED])
     }
 
+    /// Tapping the selected pad: play / pause that track only; an empty one does nothing.
+    @Test func playPauseTrackTogglesOneTrack() {
+        let m = mixedTracks()
+        m.playPauseTrack(3)
+        m.render(seconds: 0.5)
+        #expect(m.states[3].status == SC_TRACK_STOPPED && m.states[3].isPaused)
+        m.playPauseTrack(0)
+        m.playPauseTrack(1)
+        m.settle()
+        #expect(m.states.map(\.status) == [SC_TRACK_PLAYING, SC_TRACK_EMPTY, SC_TRACK_RECORDING, SC_TRACK_STOPPED])
+    }
+
     @Test func stopAllStopsEverythingThatHasTape() {
         let m = mixedTracks()
         m.stopAll()

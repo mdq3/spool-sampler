@@ -524,6 +524,12 @@ final class AppModel {
         }
     }
 
+    /// Tapping the selected track's pad: play or pause it (a recording take closes into playback, as PLAY does).
+    func playPauseTrack(_ t: Int) {
+        guard states.indices.contains(t), !states[t].isEmpty, !states[t].isCountingIn, !states[t].isFinishing else { return }
+        command(SC_CMD_PLAY, track: t)
+    }
+
     /// PAUSE: pause every running track where its tape head is.
     func pauseAll() {
         for t in states.indices where states[t].isRunning { command(SC_CMD_PLAY, track: t) }
