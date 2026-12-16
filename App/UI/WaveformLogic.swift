@@ -138,3 +138,31 @@ enum CaliperGesture {
         return scrubMode ? duration < scrubTapTime : !heldTape
     }
 }
+
+/// Bar and beat lines behind the peaks, at the clock's tempo and meter, counted from the start of the
+/// recording (whole-bar takes start on a downbeat). Positions are fractions of the recording. Beats
+/// closer together than `minSpacing` points are left out; bars too, keeping every 2nd, 4th… bar.
+struct BeatGrid: Equatable {
+    var bars: [Float] = []
+    var beats: [Float] = []
+
+    init(lengthSeconds: Float, beatSeconds: Double, beatsPerBar: Int, width: CGFloat, minSpacing: CGFloat = 6) {
+        guard lengthSeconds > 0, beatSeconds > 0, beatsPerBar > 0, width > 0 else { return }
+        let length = Double(lengthSeconds)
+        let beatPoints = CGFloat(beatSeconds / length) * width
+        let barPoints = beatPoints * CGFloat(beatsPerBar)
+        var barStep = 1
+        while barPoints * CGFloat(barStep) < minSpacing { barStep *= 2 }
+        let showBeats = beatPoints >= minSpacing
+        let total = Int((length / beatSeconds).rounded(.up))
+        for i in 1..<max(1, total) {
+            let f = Float(Double(i) * beatSeconds / length)
+            guard f < 0.999 else { break }
+            if i % beatsPerBar == 0 {
+                if (i / beatsPerBar) % barStep == 0 { bars.append(f) }
+            } else if showBeats {
+                beats.append(f)
+            }
+        }
+    }
+}

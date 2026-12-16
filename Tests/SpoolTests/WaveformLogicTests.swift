@@ -206,3 +206,26 @@ private func overlay(_ st: SCTrackState, scrubMode: Bool = false, scrubbing: Boo
         #expect(!tap(heldTape: true))
     }
 }
+
+@Suite struct BeatGridTests {
+    @Test func twoBarsOfFourFour() {
+        // 120 BPM, 4/4: 0.5 s beats, 2 bars = 4 s.
+        let g = BeatGrid(lengthSeconds: 4, beatSeconds: 0.5, beatsPerBar: 4, width: 400)
+        #expect(g.bars == [0.5])
+        #expect(g.beats == [0.125, 0.25, 0.375, 0.625, 0.75, 0.875])
+    }
+
+    @Test func denseGridDropsBeatsThenThinsBars() {
+        // 64 bars in 400 pt: beats 1.6 pt apart (hidden), bars 6.25 pt (all kept).
+        let g = BeatGrid(lengthSeconds: 128, beatSeconds: 0.5, beatsPerBar: 4, width: 400)
+        #expect(g.beats.isEmpty)
+        #expect(g.bars.count == 63)
+        // 256 bars: bars 1.56 pt apart, every 4th kept.
+        let d = BeatGrid(lengthSeconds: 512, beatSeconds: 0.5, beatsPerBar: 4, width: 400)
+        #expect(d.bars.count == 63)
+    }
+
+    @Test func emptyOrStopped() {
+        #expect(BeatGrid(lengthSeconds: 0, beatSeconds: 0.5, beatsPerBar: 4, width: 400) == BeatGrid(lengthSeconds: 0, beatSeconds: 0, beatsPerBar: 0, width: 0))
+    }
+}

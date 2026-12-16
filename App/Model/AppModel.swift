@@ -342,13 +342,20 @@ final class AppModel {
     func recordingBars(_ st: SCTrackState) -> String? {
         let setting = Int32(value(SC_G_REC_BARS).rounded())
         guard setting > 0, st.status == SC_TRACK_RECORDING else { return nil }
-        let meter = Int32(value(SC_G_METER).rounded())
-        let beat = 60 / Double(max(1, value(SC_G_TEMPO))) * (sc_meter_unit(meter) == 8 ? 0.5 : 1)
-        let barSeconds = beat * Double(sc_meter_beats(meter))
+        let barSeconds = beatSeconds * Double(beatsPerBar)
         let current = Int(Double(st.lengthSeconds) / barSeconds) + 1
         let fixed = Int(sc_rec_bars_count(setting))
         return fixed > 0 ? "BAR \(min(current, fixed))/\(fixed)" : "BAR \(current)"
     }
+
+    /// One beat (click) at the current tempo and meter, in seconds: x/8 meters count eighths.
+    var beatSeconds: Double {
+        let meter = Int32(value(SC_G_METER).rounded())
+        return 60 / Double(max(1, value(SC_G_TEMPO))) * (sc_meter_unit(meter) == 8 ? 0.5 : 1)
+    }
+
+    /// Beats in a bar (the meter's top number).
+    var beatsPerBar: Int { Int(sc_meter_beats(Int32(value(SC_G_METER).rounded()))) }
 
     /// The time signature as written: "4/4", "6/8".
     var meterText: String {

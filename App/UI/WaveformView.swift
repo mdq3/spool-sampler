@@ -28,6 +28,8 @@ struct WaveformView: View {
         let calEnd = model.value(SC_P_END)
         let scrubMode = model.isScrubMode
         let scrubbing = model.scrubTrack == model.selectedTrack
+        let beatSeconds = model.beatSeconds
+        let beatsPerBar = model.beatsPerBar
 
         GeometryReader { geo in
             Canvas { ctx, size in
@@ -63,6 +65,12 @@ struct WaveformView: View {
 
                 if let win = o.window { ctx.fill(band(win), with: .color(accent.opacity(0.12))) }
 
+                // Bar and beat lines behind the peaks.
+                let grid = BeatGrid(lengthSeconds: st.lengthSeconds, beatSeconds: beatSeconds,
+                                    beatsPerBar: beatsPerBar, width: w)
+                for f in grid.beats { ctx.stroke(line(at: f), with: .color(Theme.dim.opacity(0.22)), lineWidth: 1) }
+                for f in grid.bars { ctx.stroke(line(at: f), with: .color(Theme.dim.opacity(0.55)), lineWidth: 1.5) }
+
                 // Peaks
                 if !peaks.isEmpty {
                     let binW = w / CGFloat(peaks.count)
@@ -77,7 +85,7 @@ struct WaveformView: View {
 
                 // Chop slices. Active slice: a faint fill, so the moving playhead is the only white line.
                 if let a = o.activeSlice { ctx.fill(band(a), with: .color(Theme.text.opacity(0.1))) }
-                for f in o.sliceLines { ctx.stroke(line(at: f), with: .color(Theme.line), lineWidth: 1) }
+                for f in o.sliceLines { ctx.stroke(line(at: f), with: .color(accent.opacity(0.7)), lineWidth: 0.75) }
 
                 // Grains
                 for (i, g) in grains.enumerated() {
