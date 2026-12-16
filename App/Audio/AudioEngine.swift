@@ -20,6 +20,8 @@ final class AudioEngine {
     private var sourceNode: AVAudioSourceNode?
     private var sinkNode: AVAudioSinkNode?
     private var micGranted = false
+    /// The user turned the microphone off for the app (not just "not asked yet").
+    var micDenied: Bool { AVAudioApplication.shared.recordPermission == .denied }
     /// True while the app is in the background. Playback keeps running there (background audio
     /// mode), but the microphone is only used while the app is in the foreground.
     private var inBackground = false
@@ -123,6 +125,8 @@ final class AudioEngine {
     /// interruption whose "ended" notification never arrived (iOS doesn't guarantee one).
     private func resumeIfNeeded() {
         inBackground = false
+        // The user may have turned the mic on in Settings meanwhile.
+        micGranted = AVAudioApplication.shared.recordPermission == .granted
         let failed = if case .failed = status { true } else { false }
         let inputMissing = micGranted && AVAudioSession.sharedInstance().category != .playAndRecord
         guard failed || inputMissing || !engine.isRunning else { return }

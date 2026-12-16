@@ -166,6 +166,8 @@ final class AppModel {
     /// Live output of each track, for the track pads.
     private(set) var scopes = [[Float]](repeating: [], count: CoreEngine.trackCount)
     private(set) var audioStatus: AudioEngine.Status = .idle
+    /// The microphone is turned off for the app in Settings: playback and resampling still work.
+    private(set) var micDenied = false
     /// Track whose tape head a finger is holding right now.
     private(set) var scrubTrack: Int?
 
@@ -208,9 +210,14 @@ final class AppModel {
     }
 
     func start() async {
-        audio.onStatusChange = { [weak self] status in self?.audioStatus = status }
+        audio.onStatusChange = { [weak self] status in
+            guard let self else { return }
+            audioStatus = status
+            micDenied = audio.micDenied
+        }
         await audio.start()
         audioStatus = audio.status
+        micDenied = audio.micDenied
         startPolling()
         // After the audio is up, so samples are converted to the running sample rate.
         await reopenLastProject()

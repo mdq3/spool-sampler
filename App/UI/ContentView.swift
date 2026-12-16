@@ -202,6 +202,10 @@ struct PageTray: View {
 
 struct HeaderBar: View {
     @Environment(AppModel.self) private var model
+    /// The audio error being shown in an alert; nothing about audio is shown in the header itself.
+    @State private var audioError: String?
+    @State private var micAlert = false
+    @Environment(\.openURL) private var openURL
 
     var body: some View {
         HStack(spacing: 10) {
@@ -212,24 +216,32 @@ struct HeaderBar: View {
                     .font(Theme.mono(18, weight: .bold))
                     .tracking(4)
             }
-            if let statusText {
-                Text(statusText)
-                    .font(Theme.mono(10))
-                    .foregroundStyle(Theme.dim)
-                    .lineLimit(1)
+            .fixedSize()
+            // Each alert on its own view: two on one view don't both work.
+            .onChange(of: model.micDenied, initial: true) { _, denied in micAlert = denied }
+            .alert("No Microphone Access", isPresented: $micAlert) {
+                Button("Open Settings") {
+                    if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
+                }
+                Button("Not Now", role: .cancel) {}
+            } message: {
+                Text("Spool doesn't have permission to use the microphone. To enable recording with the microphone, allow microphone for Spool in Settings.")
             }
             Spacer()
             ProjectButton()
             TempoPad()
         }
-    }
-
-    /// Only shown when something needs attention; the iPhone's own indicator covers "mic on".
-    private var statusText: String? {
-        switch model.audioStatus {
-        case .idle: "starting audio…"
-        case .running(let input): input ? nil : "no mic"
-        case .failed(let msg): "audio error: \(msg)"
+        .onChange(of: model.audioStatus, initial: true) { _, status in
+            // A new failure pops up; a recovery (e.g. back in the foreground) takes it away.
+            if case .failed(let msg) = status { audioError = msg } else { audioError = nil }
+        }
+        .alert("Audio Error", isPresented: Binding(
+            get: { audioError != nil },
+            set: { if !$0 { audioError = nil } }
+        )) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(audioError ?? "")
         }
     }
 }
