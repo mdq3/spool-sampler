@@ -74,7 +74,7 @@ extension SCTrackState {
         case SC_TRACK_RECORDING: "REC"
         case SC_TRACK_PLAYING: "PLAY"
         case SC_TRACK_OVERDUBBING: "DUB"
-        case SC_TRACK_STOPPED: "STOP"
+        case SC_TRACK_STOPPED: paused != 0 ? "PAUSE" : "STOP"
         default: "EMPTY"
         }
     }
@@ -87,6 +87,8 @@ extension SCTrackState {
     /// PLAY or retrigger waiting for its beat or bar (launch quantize).
     var isCued: Bool { cued != 0 }
     var isEmpty: Bool { status == SC_TRACK_EMPTY }
+    /// Stopped by PLAY where its head was (STOP sends it back to the loop start instead).
+    var isPaused: Bool { status == SC_TRACK_STOPPED && paused != 0 }
     var isRunning: Bool { status == SC_TRACK_PLAYING || status == SC_TRACK_OVERDUBBING }
 }
 

@@ -169,6 +169,7 @@ SCTrackState sc_track_state(const SCEngine *e, int32_t track) {
     s.countIn = e->engine.countIn(track);
     s.finishing = t.finishingOut.load(r) ? 1 : 0;
     s.cued = e->engine.cued(track) ? 1 : 0;
+    s.paused = t.pausedOut.load(r) ? 1 : 0;
     for (int m = 0; m < SC_NUM_MODS; ++m) s.modValues[m] = t.modOut[m].load(r);
     return s;
 }

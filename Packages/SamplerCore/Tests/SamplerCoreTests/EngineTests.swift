@@ -309,13 +309,16 @@ func destIndex(of p: SCParamID) -> Float {
         h.run(seconds: 0.5)
         let paused = h.state().playhead
         #expect(h.state().status == SC_TRACK_STOPPED)
+        #expect(h.state().paused == 1)
         #expect(paused > 0.3)
         h.command(SC_CMD_PLAY)
         h.run(seconds: 0.4)
         #expect(h.state().status == SC_TRACK_PLAYING)
+        #expect(h.state().paused == 0)
         h.command(SC_CMD_STOP) // stop: brakes, then returns to the loop start
         h.run(seconds: 0.02)
         #expect(h.state().status == SC_TRACK_STOPPED)
+        #expect(h.state().paused == 0)
         #expect(h.state().playhead > 0.5) // still braking
         h.run(seconds: 0.5)
         #expect(h.state().playhead < 1e-3)
@@ -328,6 +331,21 @@ func destIndex(of p: SCParamID) -> Float {
         #expect(ph > 0.005 && ph < 0.1)
     }
 
+    @Test func stopWhilePausedClearsPause() {
+        let h = Harness()
+        h.dryOnly()
+        h.recordSine(seconds: 1.0)
+        h.run(seconds: 0.4)
+        h.command(SC_CMD_PLAY)
+        h.run(seconds: 0.5)
+        #expect(h.state().paused == 1)
+        h.command(SC_CMD_STOP)
+        h.run(seconds: 0.05)
+        #expect(h.state().status == SC_TRACK_STOPPED)
+        #expect(h.state().paused == 0)
+        #expect(h.state().playhead < 1e-3)
+    }
+
     @Test func stopWhileRecordingLeavesLoopStopped() {
         let h = Harness()
         h.dryOnly()
@@ -336,6 +354,7 @@ func destIndex(of p: SCParamID) -> Float {
         h.command(SC_CMD_STOP)
         let out = h.run(seconds: 0.1)
         #expect(h.state().status == SC_TRACK_STOPPED)
+        #expect(h.state().paused == 0)
         #expect(h.state().playhead < 1e-3)
         #expect(rms(out.l) < 1e-4)
     }

@@ -269,6 +269,7 @@ typedef struct {
     int32_t countIn;      /* armed (counted in, see SC_G_CLICK): beats left before it starts recording (counting down to 1); else 0 */
     int32_t finishing;    /* 1 while a recording told to stop records on to its bar line (SC_G_REC_BARS) */
     int32_t cued;         /* 1 while PLAY or RETRIGGER waits for its beat or bar (SC_G_LAUNCH) */
+    int32_t paused;       /* 1 while SC_TRACK_STOPPED by PLAY (paused where the head was); 0 once STOP sends it back */
 } SCTrackState;
 
 /* The shared tempo clock (SC_G_TEMPO, SC_G_METER). It runs while any track plays, records or overdubs, or while

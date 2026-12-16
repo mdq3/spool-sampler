@@ -157,6 +157,8 @@ void Track::clear() {
     status_ = SC_TRACK_EMPTY;
     playing_ = false;
     rewindPending_ = false;
+    paused_ = false;
+    pausedOut.store(false, std::memory_order_relaxed);
     len_ = recIdx_ = 0;
     recLat_ = 0;
     recTarget_ = 0;
@@ -266,6 +268,7 @@ void Track::swapIn(std::vector<float> &l, std::vector<float> &r, size_t len) {
     // park the head at the loop start once it has (rewind runs at the end of that render).
     snapWindow_ = true;
     rewindPending_ = true;
+    paused_ = false;
     status_ = SC_TRACK_STOPPED;
     playing_ = false;
     transport_ = 0;
@@ -276,6 +279,7 @@ void Track::swapIn(std::vector<float> &l, std::vector<float> &r, size_t len) {
 /// Jump the tape head to the loop start (the end when running in reverse), crossfaded.
 void Track::rewind() {
     rewindPending_ = false;
+    paused_ = false;
     if (len_ == 0) return;
     // At a standstill lastSpd_ is 0: take the direction from the speed knob.
     const float spd = lastSpd_ != 0.0f ? lastSpd_ : base_[SC_P_SPEED];
@@ -344,6 +348,7 @@ void Track::finishTake(size_t length, bool stop) {
 void Track::startRecording(int offset, size_t target) {
     if (status_ != SC_TRACK_EMPTY) return;
     status_ = SC_TRACK_RECORDING;
+    paused_ = false;
     recIdx_ = len_ = 0;
     recLat_ = inLatency_;
     recTarget_ = std::min(target, cap_);
@@ -380,6 +385,7 @@ void Track::handleCommand(SCCommand cmd) {
         case SC_TRACK_OVERDUBBING:
             status_ = SC_TRACK_STOPPED;
             playing_ = false;
+            paused_ = true;
             break;
         case SC_TRACK_STOPPED:
             status_ = SC_TRACK_PLAYING;
@@ -405,11 +411,13 @@ void Track::handleCommand(SCCommand cmd) {
         if (status_ == SC_TRACK_EMPTY) break;
         status_ = SC_TRACK_STOPPED;
         playing_ = false;
+        paused_ = false;
         if (transport_ <= 0.0f) rewind();
         else rewindPending_ = true; // let the brake run out first
         break;
     }
     statusOut.store(status_);
+    pausedOut.store(paused_ && status_ == SC_TRACK_STOPPED, std::memory_order_relaxed);
 }
 
 // ---------------------------------------------------------------- control rate
@@ -1365,6 +1373,7 @@ void Track::process(const float *inL, const float *inR, const float *rsL, const 
     peakHold_ = std::max(blockPeak, peakHold_ * std::exp(-(float)n / (0.3f * sr_)));
     peakOut.store(peakHold_, std::memory_order_relaxed);
     statusOut.store(status_, std::memory_order_relaxed);
+    pausedOut.store(paused_ && status_ == SC_TRACK_STOPPED, std::memory_order_relaxed);
     modeOut.store(mode, std::memory_order_relaxed);
     numSlicesOut.store(std::max(1, (int)eff_[SC_P_SLICES]), std::memory_order_relaxed);
     if (len_ > 0) {

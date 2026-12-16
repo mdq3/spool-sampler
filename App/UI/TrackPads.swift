@@ -173,6 +173,8 @@ private struct TrackPad: View {
             Circle().fill(Theme.record).frame(width: 8, height: 8)
         case SC_TRACK_PLAYING:
             Image(systemName: "play.fill").font(.system(size: 9)).foregroundStyle(Theme.ui)
+        case SC_TRACK_STOPPED where state.isPaused:
+            Image(systemName: "pause.fill").font(.system(size: 9)).foregroundStyle(Theme.ui)
         case SC_TRACK_STOPPED:
             Image(systemName: "stop.fill").font(.system(size: 8)).foregroundStyle(Theme.ui)
         default:

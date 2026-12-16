@@ -81,6 +81,7 @@ public:
     std::atomic<float> effectiveOut[SC_TRACK_PARAM_COUNT];
     std::atomic<int> statusOut{SC_TRACK_EMPTY};
     std::atomic<bool> finishingOut{false}; // told to stop, recording on to the bar line (recordUntil)
+    std::atomic<bool> pausedOut{false};    // stopped by PLAY where the head was (not sent back to the loop start)
     std::atomic<int> modeOut{SC_MODE_LOOP};
     std::atomic<size_t> lengthOut{0};
     std::atomic<float> playheadOut{0}, chopPlayheadOut{-1}, grainCenterOut{0}, loopStartOut{0}, loopLengthOut{1}, peakOut{0};
@@ -171,6 +172,7 @@ private:
     bool recStopAfter_ = false; // ...and stop then
     bool playing_ = false;
     bool rewindPending_ = false; // STOP: rewind once the tape has braked to a halt
+    bool paused_ = false;        // last stopped by PLAY (pause); cleared by STOP, a rewind, a new take or clear
     size_t len_ = 0, recIdx_ = 0;
 
     // tape head
