@@ -44,6 +44,12 @@ final class AppModel {
     @ObservationIgnored private var eqAnalyzer = EQAnalyzer()
     /// Whether the EQ panel is on screen (so the analysis runs).
     var eqShown: Bool { trayOpen && page == .master && mixTab == .mixer && eqOpen }
+    /// While the mixer's strips are up: each track's spectrum out of its EQ, at `EQAnalyzer.frequencies`, for the
+    /// previews on their EQ buttons.
+    private(set) var mixSpectra = [[Float]](repeating: [], count: CoreEngine.trackCount)
+    @ObservationIgnored private var mixAnalyzers = (0..<CoreEngine.trackCount).map { _ in EQAnalyzer() }
+    /// Whether the mixer's strips are on screen (so their EQ previews' analysis runs).
+    var mixerShown: Bool { trayOpen && page == .master && mixTab == .mixer && !eqOpen }
 
     /// The selected track's EQ curve at `EQAnalyzer.frequencies` (flat while it is off).
     var eqCurve: [Float] { eqCurves().total }
@@ -61,19 +67,26 @@ final class AppModel {
         return (total, stages)
     }
 
+    /// A track's whole EQ curve at `hz`, drawn as `eqCurves` draws it, except that while the EQ is off it is the curve
+    /// the EQ would have (for the mixer's previews, which grey it out).
+    func eqPreview(track: Int, hz: [Float]) -> [Float] {
+        core.eqCurve(params: eqParams(track: track), stage: -1, hz: hz)
+    }
+
     /// One EQ stage's gain at a frequency (where its node sits on its own curve).
     func eqStageDB(_ band: EQBand, at hz: Float) -> Float {
         core.eqCurve(params: eqParams(), stage: band.rawValue, hz: [hz])[0]
     }
 
     /// The selected track's values for drawing its EQ: as set, or as they sound now when an LFO moves them.
-    private func eqParams() -> [Float] {
-        var params = trackValues[selectedTrack]
+    private func eqParams(track: Int? = nil) -> [Float] {
+        let t = track ?? selectedTrack
+        var params = trackValues[t]
         for slot in 0..<Int(SC_NUM_MODS) {
-            guard value(sc_mod_param(Int32(slot), SC_MOD_ON)) > 0.5,
-                  value(sc_mod_param(Int32(slot), SC_MOD_DEPTH)) != 0 else { continue }
-            let dest = sc_mod_dest_param(Int32(value(sc_mod_param(Int32(slot), SC_MOD_DEST)).rounded()))
-            if EQBand.containing(dest) != nil, let e = effectiveValue(dest) { params[Int(dest.rawValue)] = e }
+            guard value(sc_mod_param(Int32(slot), SC_MOD_ON), track: t) > 0.5,
+                  value(sc_mod_param(Int32(slot), SC_MOD_DEPTH), track: t) != 0 else { continue }
+            let dest = sc_mod_dest_param(Int32(value(sc_mod_param(Int32(slot), SC_MOD_DEST), track: t).rounded()))
+            if EQBand.containing(dest) != nil, let e = effectiveValue(dest, track: t) { params[Int(dest.rawValue)] = e }
         }
         return params
     }
@@ -615,6 +628,7 @@ final class AppModel {
             if s != scopes[t] { scopes[t] = s }
         }
         if eqShown { refreshEQ() }
+        if mixerShown { refreshMixSpectra() }
         if !pastedTracks.isEmpty && !core.pastePending {
             if pastedTracks.contains(selectedTrack) { refreshWaveform(force: true) }
             pastedTracks.removeAll()
@@ -630,6 +644,15 @@ final class AppModel {
     func refreshEQ() {
         let (pre, post) = core.eqScope(track: selectedTrack)
         eqSpectrum = eqAnalyzer.analyze(pre: pre, post: post, track: selectedTrack, sampleRate: core.sampleRate)
+    }
+
+    /// The mixer's EQ previews' spectra, for every track.
+    func refreshMixSpectra() {
+        for t in mixSpectra.indices {
+            let (pre, post) = core.eqScope(track: t)
+            let levels = mixAnalyzers[t].analyze(pre: pre, post: post, track: t, sampleRate: core.sampleRate).post
+            if levels != mixSpectra[t] { mixSpectra[t] = levels }
+        }
     }
 
     private func refreshWaveform(force: Bool) {

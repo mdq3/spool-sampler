@@ -352,4 +352,33 @@ import Testing
         #expect(abs(m.eqStageDB(.band2, at: 2000) - 12) < 0.05)
         #expect(abs(m.eqCurves().stages[EQBand.band2.rawValue].max()! - 12) < 0.2)
     }
+
+    /// The mixer's EQ buttons preview each track's own EQ, whichever track is selected, and keep its shape while off.
+    @Test func mixerPreviewsEachTracksEQ() {
+        let m = AppModel()
+        m.selectedTrack = 0
+        m.set(SC_P_EQ_B2_FREQ, 2000, track: 2)
+        m.set(SC_P_EQ_B2_GAIN, 12, track: 2)
+        let hz: [Float] = [100, 2000, 15000]
+        let preview = m.eqPreview(track: 2, hz: hz)
+        #expect(abs(preview[1] - 12) < 0.2)
+        #expect(abs(preview[0]) < 1)
+        #expect(m.eqPreview(track: 1, hz: hz).allSatisfy { abs($0) < 0.5 })
+    }
+
+    /// While the mixer's strips are up, each track's EQ button gets the spectrum out of its EQ.
+    @Test func mixerShowsEachTracksSpectrum() {
+        let m = AppModel()
+        m.tapPage(.master)
+        m.recordSine(track: 1)
+        #expect(m.mixerShown)
+        m.render(seconds: 0.2)
+        let freqs = EQAnalyzer.frequencies
+        let levels = m.mixSpectra[1]
+        #expect(levels.count == freqs.count)
+        #expect(abs(log2(freqs[levels.indices.max { levels[$0] < levels[$1] }!] / 440)) < 0.15)
+        #expect(m.mixSpectra[0].allSatisfy { $0 < -60 })
+        m.showEQ(track: 1) // the EQ panel in its place: the strips' analysis stops
+        #expect(!m.mixerShown)
+    }
 }

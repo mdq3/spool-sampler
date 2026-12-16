@@ -54,7 +54,7 @@ private struct MasterStrip: View {
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
             // Lines the monitor knob up with pan (under mute / solo and EQ).
-            Color.clear.frame(height: 2 * MuteSoloButtons.height + 14)
+            Color.clear.frame(height: MuteSoloButtons.height + EQButton.height + 14)
             knob(SC_G_MONITOR, color: color)
         }
         .padding(.horizontal, 2)
@@ -165,24 +165,73 @@ private struct MuteSoloButtons: View {
     }
 }
 
-/// Opens the track's EQ panel; lit in the track colour while its EQ is on.
+/// Opens the track's EQ panel, and previews it: the EQ's curve (white while it is on, grey while it is off) over a
+/// live spectrum of what comes out of it, with the EQ label lit in the track colour while it is on.
 private struct EQButton: View {
     @Environment(AppModel.self) private var model
     let track: Int
 
+    static let height: CGFloat = 52
+    /// The curve's points, log spaced over 20 Hz – 20 kHz as on the EQ panel's graph.
+    private static let frequencies: [Float] = (0..<48).map {
+        EQAnalyzer.minHz * pow(EQAnalyzer.maxHz / EQAnalyzer.minHz, Float($0) / 47)
+    }
+    /// ±this many dB fill the preview's height.
+    private static let rangeDB: Float = 18
+
     var body: some View {
         let on = model.value(SC_P_EQ_ON, track: track) > 0.5
+        let color = Theme.tracks[track]
+        let curve = model.eqPreview(track: track, hz: Self.frequencies)
+        let spectrum = model.mixSpectra[track]
         Button {
             model.showEQ(track: track)
         } label: {
-            Text("EQ")
-                .font(Theme.mono(11, weight: .bold))
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .foregroundStyle(on ? Theme.onAccent : Theme.dim)
-                .background(on ? Theme.tracks[track] : Theme.panel, in: RoundedRectangle(cornerRadius: 5))
+            ZStack(alignment: .topLeading) {
+                Canvas { ctx, size in
+                    let mid = size.height / 2, span = size.height / 2 - 4
+                    // What comes out of the EQ, under its curve (scaled as on the EQ panel's graph).
+                    let freqs = EQAnalyzer.frequencies
+                    if spectrum.count == freqs.count {
+                        let r = EQGraph.spectrumRange, octaves = log2(EQAnalyzer.maxHz / EQAnalyzer.minHz)
+                        var area = Path()
+                        area.move(to: CGPoint(x: 0, y: size.height))
+                        for (f, db) in zip(freqs, spectrum) {
+                            let n = (max(r.lowerBound, min(r.upperBound, db)) - r.lowerBound) / (r.upperBound - r.lowerBound)
+                            area.addLine(to: CGPoint(x: CGFloat(log2(f / EQAnalyzer.minHz) / octaves) * size.width,
+                                                     y: size.height * (1 - CGFloat(n))))
+                        }
+                        area.addLine(to: CGPoint(x: size.width, y: size.height))
+                        area.closeSubpath()
+                        ctx.fill(area, with: .color(color.opacity(on ? 0.4 : 0.2)))
+                    }
+                    var zero = Path()
+                    zero.move(to: CGPoint(x: 0, y: mid))
+                    zero.addLine(to: CGPoint(x: size.width, y: mid))
+                    ctx.stroke(zero, with: .color(Theme.line), lineWidth: 0.5)
+                    var line = Path()
+                    for (i, db) in curve.enumerated() {
+                        let clamped = max(-Self.rangeDB, min(Self.rangeDB, db))
+                        let p = CGPoint(x: CGFloat(i) / CGFloat(curve.count - 1) * size.width,
+                                        y: mid - CGFloat(clamped / Self.rangeDB) * span)
+                        if i == 0 { line.move(to: p) } else { line.addLine(to: p) }
+                    }
+                    ctx.stroke(line, with: .color(on ? Theme.text : Theme.dim.opacity(0.6)),
+                               style: StrokeStyle(lineWidth: on ? 1.5 : 1, lineCap: .round, lineJoin: .round))
+                }
+                Text("EQ")
+                    .font(Theme.mono(8, weight: .bold))
+                    .foregroundStyle(on ? Theme.onAccent : Theme.dim)
+                    .padding(.horizontal, 3)
+                    .background(on ? color : .clear, in: RoundedRectangle(cornerRadius: 3))
+                    .padding(3)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(Theme.panel, in: RoundedRectangle(cornerRadius: 5))
+            .clipShape(RoundedRectangle(cornerRadius: 5))
         }
         .buttonStyle(.plain)
-        .frame(height: MuteSoloButtons.height)
+        .frame(height: Self.height)
         .accessibilityLabel("Track \(track + 1) EQ")
         .accessibilityValue(on ? "On" : "Off")
     }
