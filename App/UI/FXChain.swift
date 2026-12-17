@@ -263,7 +263,7 @@ private struct FXDevice: View {
     @Environment(AppModel.self) private var model
     let insert: SCInsert
 
-    private static let knobSize: CGFloat = 84
+    private static let knobSize: CGFloat = 72
 
     var body: some View {
         let params = insert.params
