@@ -93,7 +93,8 @@ Design pillars
   - [x] Comb filter
   - [x] Time stretch: KEEP PITCH on the TAPE page (Loop: Signalsmith Stretch read ahead of the head; Grain: grains
         keep PITCH), "Stretch to …x" on the pad menu when off the clock
-    - [ ] Chop mode
+    - [x] Chop mode: slice-based (slices at their own pitch, cut short or stopping at their end)
+    - [ ] Chop with Signalsmith (smooth on sustained sounds; needs slice choices made a lookahead early)
     - [ ] Overdubs on a stretched track (pitch the input to the tape before writing it)
   - [ ] Grain delay
   - [ ] Resonator

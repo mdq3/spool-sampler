@@ -66,13 +66,14 @@ soft limiter. The "resample" record source is the master mix before the master v
 the default track level made up (so resampling at default levels keeps loudness).
 
 **Keep pitch.** `SC_P_KEEP_PITCH` makes SPEED change the timing only. In Grain mode the grains just leave SPEED out of
-their read rate. In Loop mode `TapeStretch` (two Signalsmith Stretch instances, vendored header-only in
+their read rate. In Chop mode each slice still fires as the head crosses it but plays at its own pitch: cut short by
+the next slice when faster, fading out to stop at its own slice's end (a gap) when slower (`renderChop`). In Loop mode `TapeStretch` (two Signalsmith Stretch instances, vendored header-only in
 `ThirdParty/`, see its README) pitch-corrects a second read of the tape, the ghost: `lookahead()` frames (100 ms)
 ahead along the head's planned path (window wraps, BOUNCE, BRAKE's ramp), so the corrected sound comes out in step
 with the head; the head itself (overdubs, LFOs, playhead) is untouched. Jumps of the path (retrigger, launch, PLAY /
 STOP, a SPEED set at once…) restart the stretcher from a pre-rolled read (`outputSeek`, a burst of FFTs; at most
 `Engine::kStretchRestarts` a render, the rest wait a render). BRAKE, scrubbing and wow/flutter still bend the pitch.
-Not in Chop mode yet; overdubs at SPEED ≠ 1 are still written at tape pitch. Tune against `KeepPitchTests`.
+Overdubs at SPEED ≠ 1 are still written at tape pitch. Tune against `KeepPitchTests`.
 Third-party licences are shown in iOS Settings (`App/Resources/Settings.bundle/Acknowledgements.plist`); no in-app
 screen.
 

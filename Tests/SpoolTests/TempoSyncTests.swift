@@ -95,8 +95,6 @@ import Testing
         m.stretchTrackToClock(0)
         #expect(m.value(SC_P_KEEP_PITCH, track: 0) == 1)
         #expect(m.trackSync(0) == .locked)
-        m.setMode(SC_MODE_CHOP) // Chop doesn't keep pitch yet
-        #expect(m.stretchToFitClock(0) == nil)
     }
 
     @Test func editsKeepTheGridOnlyWhileItIsWholeBeats() {

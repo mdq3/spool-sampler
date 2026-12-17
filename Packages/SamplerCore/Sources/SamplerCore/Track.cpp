@@ -978,9 +978,18 @@ void Track::triggerSlice(int N, float spd) {
 
     // Start at the head's offset within the chosen slice; the sample sounding this frame is
     // one step behind the head.
-    const double start = winStart_ + s * sliceLen + offset - (double)spd;
+    double start = winStart_ + s * sliceLen + offset - (double)spd;
     const double aspd = std::max(0.05, std::fabs((double)spd));
     const double sliceFrames = sliceLen / aspd;
+    // KEEP PITCH: the slice plays at its own pitch (renderChop), as far into it as the head has been in its slice
+    // for, and stops at its end: cut short by the next slice when faster, a gap before it when slower.
+    double left = 0;
+    if (base_[SC_P_KEEP_PITCH] > 0.5f) {
+        const bool fwd = spd >= 0.0f;
+        const double into = std::min(sliceLen, (fwd ? offset : sliceLen - offset) / aspd); // tape frames, at 1x
+        start = winStart_ + s * sliceLen + (fwd ? into : sliceLen - into);
+        left = sliceLen - into;
+    }
     // Full gate holds the slice until the next trigger, so contiguous slices (Fwd order at
     // defaults) play back exactly like loop mode.
     const float gate = eff_[SC_P_GATE];
@@ -1025,13 +1034,29 @@ void Track::triggerSlice(int N, float spd) {
     v.pos = wrapd(start, (double)len_);
     v.remaining = gateFrames;
     v.releaseInc = 1.0f / (kChopRelease * sr_);
+    v.left = left;
     sliceOut.store(s, std::memory_order_relaxed);
 }
 
-void Track::renderChop(float &l, float &r, float spd) {
+// `rate`: tape frames a frame the voices read at (the tape speed, or with KEEP PITCH just its direction and BRAKE's
+// transport, so slices keep their pitch and stop at their slice's end, fading out to be silent there).
+void Track::renderChop(float &l, float &r, float rate, bool keepPitch) {
     const double len = (double)len_;
+    const float releaseFrames = kChopRelease * sr_;
     for (auto &v : voices_) {
         if (!v.active) continue;
+        if (keepPitch) {
+            if (v.left <= 0.0) {
+                v.active = false;
+                continue;
+            }
+            const double framesLeft = v.left / std::max(1e-3, std::fabs((double)rate));
+            if (!v.releasing && framesLeft <= releaseFrames) {
+                v.releasing = true;
+                v.releaseInc = v.env / (float)std::max(1.0, framesLeft);
+            }
+            v.left -= std::fabs((double)rate);
+        }
         if (!v.releasing) {
             v.env = std::min(1.0f, v.env + v.attackInc);
             if (--v.remaining <= 0) v.releasing = true;
@@ -1044,7 +1069,7 @@ void Track::renderChop(float &l, float &r, float spd) {
         }
         l += readHermite(bufL_.data(), len_, v.pos) * v.env;
         r += readHermite(bufR_.data(), len_, v.pos) * v.env;
-        v.pos += spd;
+        v.pos += rate;
         if (v.pos >= len) v.pos -= len;
         else if (v.pos < 0) v.pos += len;
     }
@@ -1424,6 +1449,8 @@ void Track::process(const float *inL, const float *inR, const float *rsL, const 
         }
         const bool stretching = stretchOn_ && mode == SC_MODE_LOOP;
         const double travelFrom = ghostTravel_;
+        // KEEP PITCH in Chop: slices at their own pitch (renderChop); not while scrubbing, which plays the tape.
+        const bool chopKeepPitch = mode == SC_MODE_CHOP && base_[SC_P_KEEP_PITCH] > 0.5f && !scrubbing_;
         float dryL[kBlock], dryR[kBlock], aheadL[kBlock], aheadR[kBlock], gainAt[kBlock];
 
         for (int i = 0; i < n; ++i) {
@@ -1472,7 +1499,8 @@ void Track::process(const float *inL, const float *inR, const float *rsL, const 
 
             if (mode == SC_MODE_CHOP) {
                 if (!scrubbing_) checkSliceTrigger(spd);
-                renderChop(l, r, spd);
+                if (chopKeepPitch) renderChop(l, r, (eff_[SC_P_SPEED] < 0.0f ? -1.0f : 1.0f) * transport_, true);
+                else renderChop(l, r, spd, false);
             } else if (mode == SC_MODE_GRAIN) {
                 if (grainSync && clockRunning_) {
                     // On the grid: a grain as the clock crosses each note (while the tape moves, or is scrubbed).

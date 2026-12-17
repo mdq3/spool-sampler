@@ -148,11 +148,10 @@ extension AppModel {
     }
 
     /// The SPEED "Stretch to Clock" would set with KEEP PITCH on: the take's tempo onto the clock's, at whichever
-    /// octave lies nearest 1x (the least stretch sounds best), in SPEED's direction. Nil without a grid, in Chop mode
-    /// (which doesn't keep pitch yet), or if none fits the range KEEP PITCH works in.
+    /// octave lies nearest 1x (the least stretch sounds best), in SPEED's direction. Nil without a grid, or if none
+    /// fits the range KEEP PITCH works in.
     func stretchToFitClock(_ track: Int) -> Float? {
-        guard let g = takeGrid(track),
-              SCPlayMode(rawValue: UInt32(value(SC_P_MODE, track: track))) != SC_MODE_CHOP else { return nil }
+        guard let g = takeGrid(track) else { return nil }
         let s = spec(SC_P_SPEED)
         let sign: Float = value(SC_P_SPEED, track: track) < 0 ? -1 : 1
         let base = Double(value(SC_G_TEMPO)) / Double(g.bpm)

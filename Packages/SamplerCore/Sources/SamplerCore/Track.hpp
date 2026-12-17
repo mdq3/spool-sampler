@@ -142,6 +142,7 @@ private:
         float env = 0;        // attack ramp / release (linear, so crossfades sum to unity)
         float attackInc = 0;
         float releaseInc = 0;
+        double left = 0;      // KEEP PITCH: tape frames left before it runs past the end of its slice
     };
     /// A reader fading out after a jump (crossfaded against whatever now plays).
     struct Tail {
@@ -178,7 +179,7 @@ private:
     void writeOverdub(float inL, float inR, float feedback);
     void checkSliceTrigger(float spd);
     void triggerSlice(int slices, float spd);
-    void renderChop(float &l, float &r, float spd);
+    void renderChop(float &l, float &r, float rate, bool keepPitch);
     void spawnGrain(bool atHead);
     void renderGrains(float &l, float &r, float norm, float spd);
     void runInserts(float *sigL, float *sigR, int n);

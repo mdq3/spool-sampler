@@ -4,7 +4,7 @@ import Testing
 
 /// SC_P_KEEP_PITCH: SPEED changes the tape's timing, not its pitch. In Loop mode the tape is time-stretched (read ahead
 /// of the head by the stretcher's latency, so it still plays in step with the head); in Grain mode the grains keep
-/// their PITCH.
+/// their PITCH; in Chop mode slices play at their own pitch, cut short by the next or stopping at their own end.
 @Suite struct KeepPitchTests {
     let sr = 48_000.0
 
@@ -153,6 +153,55 @@ import Testing
         let out = Array(h.run(seconds: 1.5).l[Int(0.2 * sr)...])
         #expect(bandPower(out, 440, sr) > 30 * bandPower(out, 616, sr))
         #expect(worstStep(out) < 0.06, "worst step \(worstStep(out))")
+    }
+
+    @Test(arguments: [1.5, 0.75, -1.25] as [Float])
+    func chopSlicesKeepTheirPitch(speed: Float) {
+        let h = Harness()
+        tape(h, seconds: 2, sine(440))
+        h.setMode(SC_MODE_CHOP)
+        h.set(SC_P_SPEED, speed)
+        h.set(SC_P_KEEP_PITCH, 1)
+        h.command(SC_CMD_PLAY)
+        let out = Array(h.run(seconds: 1.2).l[9600...])
+        #expect(bandPower(out, 440, sr) > 50 * bandPower(out, 440 * Double(abs(speed)), sr), "speed \(speed)")
+    }
+
+    /// Four slices of a 1 s tape, each a tone that runs to its slice's end; the second slice is at 880 Hz.
+    private func sliceTape(_ h: Harness) {
+        tape(h, seconds: 1) { [sr] i in
+            let t = Double(i) / sr
+            return 0.5 * Float(sin(2 * .pi * (t >= 0.25 && t < 0.5 ? 880 : 440) * t))
+        }
+        h.setMode(SC_MODE_CHOP)
+        h.set(SC_P_SLICES, 4)
+        h.set(SC_P_KEEP_PITCH, 1)
+    }
+
+    @Test func slowerSlicesStopAtTheirEndLeavingAGap() {
+        let h = Harness()
+        sliceTape(h)
+        h.set(SC_P_SPEED, 0.5) // a slice every 0.5 s; each plays its 0.25 s at its own pitch
+        h.command(SC_CMD_PLAY)
+        let out = h.run(seconds: 1).l
+        let env = envelope(out) // 5 ms windows
+        #expect(env[10..<48].allSatisfy { $0 > 0.1 }) // the first slice sounds…
+        #expect(env[52..<98].allSatisfy { $0 < 0.005 }) // …stops at its end (no 880 Hz from the next slice leaking in)
+        #expect(env[102..<148].allSatisfy { $0 > 0.1 }) // the second slice on its trigger, at 0.5 s
+        let second = Array(out[Int(0.52 * sr)..<Int(0.74 * sr)])
+        #expect(bandPower(second, 880, sr) > 50 * bandPower(second, 440, sr))
+    }
+
+    @Test func fasterSlicesAreCutByTheNext() {
+        let h = Harness()
+        sliceTape(h)
+        h.set(SC_P_SPEED, 2) // a slice every 0.125 s: each plays only its first half
+        h.command(SC_CMD_PLAY)
+        let out = h.run(seconds: 0.5).l
+        #expect(envelope(out)[2..<98].allSatisfy { $0 > 0.1 }) // no gaps
+        let second = Array(out[Int(0.13 * sr)..<Int(0.245 * sr)]) // the second slice: 880 Hz at its own pitch
+        #expect(bandPower(second, 880, sr) > 50 * bandPower(second, 1760, sr))
+        #expect(bandPower(second, 880, sr) > 50 * bandPower(second, 440, sr))
     }
 
     @Test func grainsKeepTheirPitch() {
