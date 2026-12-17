@@ -737,6 +737,42 @@ func destIndex(of p: SCParamID) -> Float {
         #expect(rms(energy) > 0.03)
     }
 
+    /// Starting from a stop, the tape spins up through BRAKE: the first slice must still play once it gets going.
+    @Test func chopPlaysFirstSliceAfterSpinUp() {
+        let h = Harness()
+        h.dryOnly()
+        h.set(SC_P_MODE, Float(SC_MODE_CHOP.rawValue))
+        h.recordSine(seconds: 1.0)
+        h.command(SC_CMD_STOP)
+        h.run(seconds: 1.0)
+        #expect(h.state().playhead < 1e-3)
+        h.set(SC_P_BRAKE, 0.2)
+        h.command(SC_CMD_PLAY)
+        let first = h.run(seconds: 0.1).l // still in slice 1 of 8 (the tape is spinning up)
+        #expect(h.state().playhead < 0.125)
+        let chop = h.state().chopPlayhead // the sounding slice is the first, not whatever sounded before the stop
+        #expect(chop >= 0 && chop < 0.125)
+        #expect(rms(first.suffix(2400)) > 0.05)
+    }
+
+    /// A freshly loaded tape (as when opening a project): PLAY through BRAKE starts with the first slice.
+    @Test func chopPlaysFirstSliceOfLoadedTape() {
+        let h = Harness()
+        h.dryOnly()
+        h.set(SC_P_MODE, Float(SC_MODE_CHOP.rawValue))
+        h.set(SC_P_BRAKE, 0.2)
+        let n = 48_000
+        let tone = (0..<n).map { 0.5 * Float(sin(2 * Double.pi * 440 * Double($0) / 48_000)) }
+        tone.withUnsafeBufferPointer { _ = sc_paste_sample(h.engine, 0, $0.baseAddress, $0.baseAddress, Int32(n)) }
+        h.run(seconds: 0.01)
+        h.command(SC_CMD_PLAY)
+        let first = h.run(seconds: 0.1).l
+        #expect(h.state().playhead < 0.125)
+        let chop = h.state().chopPlayhead
+        #expect(chop >= 0 && chop < 0.125)
+        #expect(rms(first.suffix(2400)) > 0.05)
+    }
+
     /// RMS of each of the 8 slices of the second loop pass (1 s loop at 1x, default 8 slices).
     private func chopSliceEnvelope(attack: Float = 0) -> [[Float]] {
         let h = Harness()

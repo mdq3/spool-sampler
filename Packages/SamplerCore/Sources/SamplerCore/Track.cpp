@@ -815,10 +815,13 @@ static constexpr double kChopAttackMaxSlices = 1.5; // fade-in length at full AT
 // the tape speed and the slice count.
 void Track::checkSliceTrigger(float spd) {
     const int N = std::max(1, (int)eff_[SC_P_SLICES]);
+    // Nearly stopped (spinning up or braking through BRAKE): leave the slice untriggered, so it
+    // fires, from the head's offset in it, once the tape gets going.
+    if (transport_ <= 0.05f) return;
     const int64_t idx = loopCount_ * N + (int64_t)std::floor(tapePhase_ * N);
     if (idx != lastTrigger_) {
         lastTrigger_ = idx;
-        if (transport_ > 0.05f && rng_.uniform() < eff_[SC_P_CHANCE]) triggerSlice(N, spd);
+        if (rng_.uniform() < eff_[SC_P_CHANCE]) triggerSlice(N, spd);
     }
 }
 
