@@ -14,6 +14,8 @@ namespace sc {
 /// repeats alternate reversed / forward like a classic reverse delay.
 class PingPongDelay {
 public:
+    /// The longest delay time (SC_G_DELAY_NOTE at slow tempos reaches it; SC_G_DELAY_TIME stops at 2 s).
+    static constexpr float kMaxTimeMs = 4000.0f;
     void prepare(float sr);
     void process(const float *inL, const float *inR, float *outL, float *outR, int n, float timeMs, float feedback,
                  float tone, bool reverse, float width);

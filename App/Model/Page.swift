@@ -40,8 +40,10 @@ enum Page: String, CaseIterable, Identifiable {
             case SC_MODE_CHOP:
                 [ParamSection([SC_P_SLICES, SC_P_ATTACK, SC_P_GATE, SC_P_CHANCE, SC_P_ORDER])]
             case SC_MODE_GRAIN:
-                [ParamSection([SC_P_GRAIN_POS, SC_P_GRAIN_SIZE, SC_P_GRAIN_DENSITY, SC_P_GRAIN_SPRAY,
-                               SC_P_GRAIN_PITCH, SC_P_GRAIN_SPREAD])]
+                // Rows: where grains read and how they sound, then their timing: SIZE, DENSITY and its SYNC (Free:
+                // grains a second; Tempo: DENSITY picks a note value, `AppModel.shownParam`).
+                [ParamSection([SC_P_GRAIN_POS, SC_P_GRAIN_SPRAY, SC_P_GRAIN_PITCH, SC_P_GRAIN_SPREAD,
+                               SC_P_GRAIN_SIZE, SC_P_GRAIN_DENSITY, SC_P_GRAIN_SYNC])]
             default:
                 // Rows: the tape's character and BOUNCE / the second read head (switch, offset, level).
                 [ParamSection([SC_P_WOW, SC_P_FLUTTER, SC_P_HISS, SC_P_BOUNCE,
@@ -78,10 +80,11 @@ extension Page {
 
     /// Grid columns (of 4) a control takes on a plain knob page. Wide choice params become split
     /// buttons, so every option is big enough to hit while performing: REC SOURCE and LFO SYNC
-    /// are two dials wide, SLICE PLAYBACK a full row. Off/On switches take one, like a dial.
+    /// are two dials wide (so are the Free / Tempo SYNCs of DENSITY and delay TIME), SLICE PLAYBACK a full row. Off/On switches take one, like a dial.
     static func columnSpan(_ id: SCParamID) -> Int {
         if id == SC_P_ORDER { return 4 }
-        if id == SC_P_REC_SOURCE || id == SC_G_CLICK || id == SC_P_LAUNCH || id == SC_P_PITCH_DIRECTION || id == SC_P_FILTER_TYPE || isModField(id, SC_MOD_SYNC) {
+        if id == SC_P_REC_SOURCE || id == SC_G_CLICK || id == SC_P_LAUNCH || id == SC_P_PITCH_DIRECTION || id == SC_P_FILTER_TYPE || isModField(id, SC_MOD_SYNC)
+            || id == SC_P_GRAIN_SYNC || id == SC_G_DELAY_SYNC {
             return 2
         }
         return 1
@@ -112,8 +115,9 @@ enum MixTab: String, CaseIterable, Identifiable {
     static let clockParams: [SCParamID] = [SC_G_TEMPO, SC_G_METER, SC_G_CLICK_LEVEL, SC_G_CLICK_PITCH, SC_G_CLICK]
 
     static let reverbParams: [SCParamID] = [SC_G_REVERB_DECAY, SC_G_REVERB_DAMP, SC_G_SHIMMER, SC_G_REVERB_LEVEL]
-    static let delayParams: [SCParamID] = [SC_G_DELAY_TIME, SC_G_DELAY_FEEDBACK, SC_G_DELAY_TONE, SC_G_DELAY_LEVEL,
-                                                SC_G_DELAY_WIDTH, SC_G_DELAY_REVERSE]
+    /// TIME with its SYNC (Free: ms; Tempo: TIME picks a note value, `AppModel.shownParam`) beside it.
+    static let delayParams: [SCParamID] = [SC_G_DELAY_TIME, SC_G_DELAY_SYNC, SC_G_DELAY_FEEDBACK, SC_G_DELAY_TONE,
+                                                SC_G_DELAY_LEVEL, SC_G_DELAY_WIDTH, SC_G_DELAY_REVERSE]
 }
 
 /// The insert effects of a track's chain (FX page).

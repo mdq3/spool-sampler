@@ -73,6 +73,15 @@ public:
     /// into the next process(), at full speed. `grid`: frames of that beat or bar; a paused loop resumes from where it
     /// paused snapped back to it, so it stays in step.
     void launch(int cmd, int offset, double grid);
+    /// Tempo-synced grains (SC_P_GRAIN_SYNC) land on the clock's grid: where the next process() begins in quarter notes
+    /// (Clock::blockQuarters) and quarter notes a frame, or `running` false (they keep the tempo then, from `bpm`).
+    void setClock(bool running, double quarters, double quartersPerFrame, float bpm) {
+        if (running && !clockRunning_) grainPrevQ_ = -1.0; // the clock (re)started at 0: a grain on its first frame
+        clockRunning_ = running;
+        clockQ_ = quarters;
+        clockQpf_ = quartersPerFrame;
+        bpm_ = bpm;
+    }
     void setInputLatency(int frames) { inLatency_ = std::clamp(frames, 0, kMaxLatency); }
     static constexpr int kMaxLatency = 8192;
 
@@ -240,6 +249,10 @@ private:
     // grain
     Grain grains_[SC_MAX_GRAINS];
     double grainAccum_ = 0;
+    // The clock, for tempo-synced grains (setClock); grainPrevQ_: the clock's position at the last frame, in quarters.
+    bool clockRunning_ = false;
+    double clockQ_ = 0, clockQpf_ = 0, grainPrevQ_ = -1.0;
+    float bpm_ = 120;
 
     LFO lfos_[SC_NUM_MODS];
     // Each LFO's last output x its effective depth (normalized offset), applied to other LFOs'

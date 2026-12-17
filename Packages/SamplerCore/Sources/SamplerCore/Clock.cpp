@@ -79,6 +79,7 @@ void Clock::process(float *click, int n, bool run, bool audible, float bpm, int 
         inBeat_ = 0;
         beat_ = bar_ = 0;
         beatLen_ = len;
+        quarters_ = 0;
     } else if (!run) {
         running_ = false;
     }
@@ -89,6 +90,11 @@ void Clock::process(float *click, int n, bool run, bool audible, float bpm, int 
         }
         if (beat_ >= beatsPerBar) beat_ %= beatsPerBar; // the bar got shorter
     }
+
+    // Whole-frame beats: a quarter is exactly one (or two eighths') beatLen_ frames.
+    quartersPerFrame_ = running_ ? (eighths ? 0.5 : 1.0) / (double)beatLen_ : 0.0;
+    blockQuarters_ = quarters_;
+    quarters_ += quartersPerFrame_ * n;
 
     const float amp = 0.8f * level * level * gain;
     onsetCount_ = 0;

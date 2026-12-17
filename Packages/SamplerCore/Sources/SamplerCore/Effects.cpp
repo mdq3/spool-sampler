@@ -11,8 +11,8 @@ namespace sc {
 
 void PingPongDelay::prepare(float sr) {
     sr_ = sr;
-    // Reverse heads read up to twice the delay time back (max time 2 s).
-    size_ = nextPow2((size_t)(4.2f * sr));
+    // Reverse heads read up to twice the delay time back.
+    size_ = nextPow2((size_t)((2.0f * kMaxTimeMs * 0.001f + 0.2f) * sr));
     mask_ = size_ - 1;
     l_.assign(size_, 0.0f);
     r_.assign(size_, 0.0f);

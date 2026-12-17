@@ -54,6 +54,10 @@ public:
     /// Where the last process() crossed the start of a beat (any, the downbeat too); -1 if it didn't.
     int beatStart() const { return beatStart_; }
     bool running() const { return running_; }
+    /// While it runs: where the last process() began, in quarter notes since the clock started (the grid tempo-synced
+    /// things land on: whole bars from there, as long as the meter stays the same), and quarter notes a frame.
+    double blockQuarters() const { return blockQuarters_; }
+    double quartersPerFrame() const { return quartersPerFrame_; }
     int beat() const { return beat_; }
     const Onset &onset(int i) const { return onsets_[i]; }
 
@@ -73,6 +77,7 @@ private:
     float sr_ = 48000;
     bool running_ = false;
     int64_t beatLen_ = 24000, inBeat_ = 0;
+    double quarters_ = 0, blockQuarters_ = 0, quartersPerFrame_ = 0;
     int beat_ = 0, bar_ = 0;
     void build();
     // Click voice: plays one of the precomputed pings.

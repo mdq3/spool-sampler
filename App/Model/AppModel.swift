@@ -257,6 +257,18 @@ final class AppModel {
 
     /// Whether a control is greyed out and ignores input because another setting makes it do nothing: DUCK AMOUNT
     /// while DUCK is off; the comb's KEY while the filter is the DJ type, and its ROOT unless KEY is a scale.
+    /// The param a page's slot shows: grain DENSITY and delay TIME become their note value while their SYNC is on
+    /// Tempo (each keeps its own value, so switching back finds the free one as it was).
+    func shownParam(_ p: SCParamID, track: Int? = nil) -> SCParamID {
+        if p == SC_P_GRAIN_DENSITY && value(SC_P_GRAIN_SYNC, track: track) > 0.5 { return SC_P_GRAIN_NOTE }
+        if p == SC_G_DELAY_TIME && value(SC_G_DELAY_SYNC) > 0.5 { return SC_G_DELAY_NOTE }
+        return p
+    }
+
+    /// Whether a knob draws its modulated value: a modulatable param, or the grain note value (moved by an LFO on
+    /// DENSITY).
+    func showsModulation(_ p: SCParamID) -> Bool { spec(p).isModulatable || p == SC_P_GRAIN_NOTE }
+
     func isDisabled(_ p: SCParamID) -> Bool {
         if p == SC_G_REC_DUCK { return value(SC_G_REC_DUCK_ON) < 0.5 }
         if p == SC_P_FILTER_KEY { return value(SC_P_FILTER_TYPE) < 0.5 }

@@ -87,7 +87,7 @@ struct ParamSpec: Identifiable, Sendable {
             return String(format: "%.0f/s", v)
         case SC_UNIT_INTEGER:
             return "\(Int(v.rounded()))"
-        case SC_UNIT_CHOICE:
+        case SC_UNIT_CHOICE, SC_UNIT_NOTE:
             return choiceLabel(Int(v.rounded())) ?? "\(Int(v))"
         case SC_UNIT_MOD_RATE:
             var buf = [CChar](repeating: 0, count: 32)

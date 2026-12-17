@@ -195,6 +195,14 @@ void Engine::renderFrames(float *outL, float *outR, int frames) {
     }
 }
 
+float Engine::delayTimeMs() const {
+    if (global(SC_G_DELAY_SYNC) < 0.5f) return global(SC_G_DELAY_TIME);
+    // A note value at the tempo; halved (still on the beat) until the delay holds it.
+    float ms = noteQuarters(SC_G_DELAY_NOTE, global(SC_G_DELAY_NOTE)) * 60000.0f / std::max(1.0f, global(SC_G_TEMPO));
+    while (ms > PingPongDelay::kMaxTimeMs) ms *= 0.5f;
+    return ms;
+}
+
 int64_t Engine::barFrames() const {
     return Clock::beatFrames(sr_, global(SC_G_TEMPO), meterEighths(global(SC_G_METER))) *
            meterBeats(global(SC_G_METER));
@@ -357,6 +365,8 @@ void Engine::processBlock(const float *inL, const float *inR, float *outL, float
     }
     std::memcpy(clickOut_, click, sizeof(float) * (size_t)n);
 
+    for (auto &t : tracks_)
+        t.setClock(clock_.running(), clock_.blockQuarters(), clock_.quartersPerFrame(), global(SC_G_TEMPO));
     for (int t = 0; t < SC_NUM_TRACKS; ++t) {
         // What this track resamples: the mix one block ago, without its own dry output.
         float rsL[kBlock], rsR[kBlock];
@@ -381,7 +391,7 @@ void Engine::processBlock(const float *inL, const float *inR, float *outL, float
     }
 
     float dOutL[kBlock], dOutR[kBlock];
-    delay_.process(dlyL, dlyR, dOutL, dOutR, n, global(SC_G_DELAY_TIME), global(SC_G_DELAY_FEEDBACK),
+    delay_.process(dlyL, dlyR, dOutL, dOutR, n, delayTimeMs(), global(SC_G_DELAY_FEEDBACK),
                    global(SC_G_DELAY_TONE), global(SC_G_DELAY_REVERSE) > 0.5f, global(SC_G_DELAY_WIDTH));
 
     float rOutL[kBlock], rOutR[kBlock];

@@ -96,6 +96,9 @@ and it starts writing on a downbeat; each track's SC_P_REC_BARS makes new loops 
 (`Track::finishTake` / `recordUntil`), so they stay on the clock. Its SC_P_LAUNCH cues PLAY / RETRIGGER
 (`Engine::cued_`) to the next beat or bar (`Track::launch`). Live-input takes and overdubs are shifted back by the
 round trip (`sc_set_io_latency`, set by `AudioEngine` from the route, plus the echo canceller's block).
+Grain DENSITY and delay TIME each have a SYNC (Free / Tempo): on Tempo a second param, a note value (`SC_UNIT_NOTE`,
+`sc_note_quarters`), takes the knob's place (`AppModel.shownParam`). Synced grains spawn as the clock crosses each note
+(`Clock::blockQuarters`, handed to tracks by `Track::setClock`); an LFO on DENSITY moves the note value then.
 
 **Modulation.** 4 LFOs per track (`SC_P_MODn_*`). Destination is an index into the list of
 modulatable params (`sc_mod_dest_param`). Modulation is applied in *normalized* space at control

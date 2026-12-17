@@ -52,6 +52,9 @@ struct Table {
         set(SC_P_GRAIN_POS, "Position", "POS", 0, 1, 0.1f, SC_UNIT_PERCENT, M);
         set(SC_P_GRAIN_SIZE, "Grain Size", "SIZE", 10, 1000, 120, SC_UNIT_MS, M, false, 2.5f);
         set(SC_P_GRAIN_DENSITY, "Density", "DENSITY", 1, 120, 20, SC_UNIT_PER_SECOND, M, false, 2.0f);
+        set(SC_P_GRAIN_SYNC, "Density Sync", "SYNC", 0, 1, 0, SC_UNIT_CHOICE, false, D);
+        // Not an LFO destination of its own: an LFO on DENSITY moves it while synced (Track::updateParams).
+        set(SC_P_GRAIN_NOTE, "Density Note", "DENSITY", 0, kNoteCount - 1, kNoteCount - 1 - 4, SC_UNIT_NOTE, false, D); // 1/16
         set(SC_P_GRAIN_SPRAY, "Spray", "SPRAY", 0, 1, 0.2f, SC_UNIT_PERCENT, M);
         set(SC_P_GRAIN_PITCH, "Pitch", "PITCH", -24, 24, 0, SC_UNIT_SEMITONES, M);
         set(SC_P_GRAIN_SPREAD, "L/R Spread", "L/R SPREAD", 0, 1, 0.5f, SC_UNIT_PERCENT, M);
@@ -137,7 +140,9 @@ struct Table {
         }
 
         set(SC_G_DELAY_TIME, "Delay Time", "TIME", 10, 2000, 375, SC_UNIT_MS, false, false, 2.0f);
-        set(SC_G_DELAY_FEEDBACK, "Delay Feedback", "FDBK", 0, 1, 0.45f, SC_UNIT_PERCENT);
+        set(SC_G_DELAY_SYNC, "Delay Sync", "SYNC", 0, 1, 0, SC_UNIT_CHOICE, false, D);
+        set(SC_G_DELAY_NOTE, "Delay Note", "TIME", 0, kNoteCount - 1, 9, SC_UNIT_NOTE, false, D); // 1/8D: 375 ms at 120
+        set(SC_G_DELAY_FEEDBACK, "Delay Feedback", "FEEDBACK", 0, 1, 0.45f, SC_UNIT_PERCENT);
         set(SC_G_DELAY_TONE, "Delay Tone", "TONE", 0, 1, 0.6f, SC_UNIT_PERCENT);
         set(SC_G_DELAY_LEVEL, "Delay Return", "RETURN", 0, 1, 0.8f, SC_UNIT_PERCENT);
         set(SC_G_DELAY_REVERSE, "Delay Reverse", "REVERSE", 0, 1, 0, SC_UNIT_CHOICE, false, D);
@@ -279,12 +284,18 @@ const char *choiceLabel(int id, int index) {
     static const char *clicks[] = {"Off", "Rec", "On"};
     static const char *launches[] = {"Off", "Beat", "Bar"};
     static const char *recBars[] = {"Free", "Auto", "1", "2", "3", "4", "6", "8", "12", "16"};
+    static const char *noteValues[kNoteCount] = {"1/64", "1/32T", "1/32", "1/16T", "1/16", "1/8T", "1/16D", "1/8",
+                                                 "1/4T", "1/8D", "1/4", "1/2T", "1/4D", "1/2", "1/2D", "1/1"};
+    static const char *tempoSyncs[] = {"Free", "Tempo"};
     static const char *notes[] = {"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"};
 
     auto pick = [index](const char *const *arr, int count) -> const char * {
         return (index >= 0 && index < count) ? arr[index] : nullptr;
     };
     if (id == SC_P_MODE) return pick(modes, 3);
+    if (id == SC_P_GRAIN_SYNC || id == SC_G_DELAY_SYNC) return pick(tempoSyncs, 2);
+    if (id == SC_P_GRAIN_NOTE || id == SC_G_DELAY_NOTE)
+        return index >= 0 && index < kNoteCount ? noteValues[noteIndex(id, (float)index)] : nullptr;
     if (id == SC_P_ORDER) return pick(orders, 4);
     if (id == SC_P_REC_SOURCE) return pick(sources, 2);
     if (id == SC_P_PITCH_DIRECTION) return pick(directions, 3);

@@ -89,7 +89,10 @@ typedef enum {
     /* grain */
     SC_P_GRAIN_POS,
     SC_P_GRAIN_SIZE,
-    SC_P_GRAIN_DENSITY,
+    SC_P_GRAIN_DENSITY, /* grains a second, while SC_P_GRAIN_SYNC is Free */
+    SC_P_GRAIN_SYNC,    /* 0 Free (DENSITY sets grains a second), 1 Tempo (a grain every SC_P_GRAIN_NOTE, on the clock's
+                           grid while it runs). An LFO on DENSITY moves the note value then. */
+    SC_P_GRAIN_NOTE,    /* Tempo: a note value, 0 = 1/1 (sparsest) … SC_NOTE_COUNT-1 = 1/64 (sc_note_quarters) */
     SC_P_GRAIN_SPRAY,
     SC_P_GRAIN_PITCH,
     SC_P_GRAIN_SPREAD,
@@ -174,7 +177,10 @@ typedef enum {
     SC_TRACK_PARAM_COUNT,
 
     /* ---- global parameters (track argument ignored) ---- */
-    SC_G_DELAY_TIME = SC_TRACK_PARAM_COUNT,
+    SC_G_DELAY_TIME = SC_TRACK_PARAM_COUNT, /* ms, while SC_G_DELAY_SYNC is Free */
+    SC_G_DELAY_SYNC,    /* 0 Free (TIME in ms), 1 Tempo (SC_G_DELAY_NOTE at SC_G_TEMPO) */
+    SC_G_DELAY_NOTE,    /* Tempo: a note value, 0 = 1/64 (shortest) … SC_NOTE_COUNT-1 = 1/1. One longer than the delay
+                           holds (4 s, at slow tempos) is halved until it fits, so it stays on the beat. */
     SC_G_DELAY_FEEDBACK,
     SC_G_DELAY_TONE,
     SC_G_DELAY_LEVEL,
@@ -211,6 +217,12 @@ int32_t sc_rec_bars_count(int32_t value);
 int32_t sc_meter_beats(int32_t value);
 int32_t sc_meter_unit(int32_t value);
 
+/* Note values (SC_UNIT_NOTE: SC_P_GRAIN_NOTE, SC_G_DELAY_NOTE): straight, dotted (D) and triplet (T) from 1/64 to
+   1/1, in order of length. */
+#define SC_NOTE_COUNT 16
+/* A note value param's value -> its length in quarter notes (SC_G_TEMPO's beat), e.g. 1/8D = 0.75; 0 if not one. */
+float sc_note_quarters(SCParamID param, int32_t value);
+
 typedef enum {
     SC_MOD_SHAPE = 0,
     SC_MOD_RATE,
@@ -237,7 +249,8 @@ typedef enum {
     SC_UNIT_HZ,
     SC_UNIT_BITS,       /* bit depth; the max value means off */
     SC_UNIT_DB,         /* decibels */
-    SC_UNIT_BPM         /* beats per minute */
+    SC_UNIT_BPM,        /* beats per minute */
+    SC_UNIT_NOTE        /* a note value (1/16, 1/8D, 1/4T…), index into sc_note_quarters; text via sc_param_choice_label */
 } SCUnit;
 
 typedef struct {

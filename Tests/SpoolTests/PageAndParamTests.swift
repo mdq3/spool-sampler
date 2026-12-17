@@ -259,3 +259,32 @@ import Testing
         #expect(m.display(SC_P_FILTER_ROOT, 9) == "A")
     }
 }
+
+/// SYNC on grain DENSITY and delay TIME: the slot shows a note value on Tempo, and each keeps its own value.
+@MainActor
+@Suite struct TempoSyncSlotTests {
+    @Test func syncSwapsTheKnobForItsNoteValue() {
+        let m = AppModel()
+        m.set(SC_P_GRAIN_DENSITY, 60)
+        #expect(m.shownParam(SC_P_GRAIN_DENSITY) == SC_P_GRAIN_DENSITY)
+        m.set(SC_P_GRAIN_SYNC, 1)
+        #expect(m.shownParam(SC_P_GRAIN_DENSITY) == SC_P_GRAIN_NOTE)
+        #expect(m.display(SC_P_GRAIN_NOTE, m.value(SC_P_GRAIN_NOTE)) == "1/16")
+        #expect(m.showsModulation(SC_P_GRAIN_NOTE))
+        m.set(SC_P_GRAIN_SYNC, 0)
+        #expect(m.value(SC_P_GRAIN_DENSITY) == 60) // the free value is still there
+
+        #expect(m.shownParam(SC_G_DELAY_TIME) == SC_G_DELAY_TIME)
+        m.set(SC_G_DELAY_SYNC, 1)
+        #expect(m.shownParam(SC_G_DELAY_TIME) == SC_G_DELAY_NOTE)
+        #expect(m.display(SC_G_DELAY_NOTE, m.value(SC_G_DELAY_NOTE)) == "1/8D")
+        #expect(m.display(SC_G_DELAY_SYNC, 1) == "Tempo")
+    }
+
+    @Test func syncsAreTwoWideBesideTheirKnob() {
+        #expect(Page.columnSpan(SC_P_GRAIN_SYNC) == 2 && Page.columnSpan(SC_G_DELAY_SYNC) == 2)
+        let grain = Page.source.sections(mode: SC_MODE_GRAIN, modSlot: 0).flatMap(\.params)
+        #expect(grain.firstIndex(of: SC_P_GRAIN_SYNC) == grain.firstIndex(of: SC_P_GRAIN_DENSITY).map { $0 + 1 })
+        #expect(Array(MixTab.delayParams.prefix(2)) == [SC_G_DELAY_TIME, SC_G_DELAY_SYNC])
+    }
+}

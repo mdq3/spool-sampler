@@ -265,6 +265,8 @@ SCClockState sc_clock_state(const SCEngine *e) {
 
 int32_t sc_rec_bars_count(int32_t value) { return sc::recBarsCount(value); }
 int32_t sc_meter_beats(int32_t value) { return sc::meterBeats((float)value); }
+float sc_note_quarters(SCParamID param, int32_t value) { return sc::noteQuarters((int)param, (float)value); }
+
 int32_t sc_meter_unit(int32_t value) { return sc::meterEighths((float)value) ? 8 : 4; }
 
 void sc_set_io_latency(SCEngine *e, int32_t frames) {

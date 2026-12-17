@@ -492,6 +492,9 @@ void Track::updateParams(int n) {
         nominalLoopPos_ += (double)base_[SC_P_SPEED] * transport_ * n / baseWin;
     }
     auto applyMod = [&](int p, float amount) {
+        // DENSITY's LFO moves the note value too (whichever is in use: SC_P_GRAIN_SYNC), a note at a time.
+        if (p == SC_P_GRAIN_DENSITY)
+            eff_[SC_P_GRAIN_NOTE] = fromNorm(SC_P_GRAIN_NOTE, toNorm(SC_P_GRAIN_NOTE, eff_[SC_P_GRAIN_NOTE]) + amount);
         float lo, hi;
         modRange(p, base_, lo, hi);
         if (lo == 0 && hi == 1) {
@@ -1240,7 +1243,11 @@ void Track::process(const float *inL, const float *inR, const float *rsL, const 
         const float dubStep = 1.0f / (0.01f * sr_);
         const float feedback = base_[SC_P_DUB_FEEDBACK];
 
-        const float density = eff_[SC_P_GRAIN_DENSITY];
+        // Tempo sync: a grain every note value (grains a second as that comes to, for the grain level).
+        const bool grainSync = base_[SC_P_GRAIN_SYNC] > 0.5f;
+        const double noteQ = (double)noteQuarters(SC_P_GRAIN_NOTE, eff_[SC_P_GRAIN_NOTE]);
+        const double noteSec = noteQ * 60.0 / std::max(1.0f, bpm_);
+        const float density = grainSync ? (float)(1.0 / noteSec) : eff_[SC_P_GRAIN_DENSITY];
         const float grainNorm = 1.0f / std::sqrt(std::max(1.0f, density * eff_[SC_P_GRAIN_SIZE] * 0.001f));
         updateLoopBlock(mode, spd, n);
         // Head 2 reads while switched on (even at level 0, so the waveform can show it) and while fading out.
@@ -1286,10 +1293,18 @@ void Track::process(const float *inL, const float *inR, const float *rsL, const 
                 if (!scrubbing_) checkSliceTrigger(spd);
                 renderChop(l, r, spd);
             } else if (mode == SC_MODE_GRAIN) {
-                grainAccum_ += (double)density * grainRun / sr_;
-                while (grainAccum_ >= 1.0) {
-                    grainAccum_ -= 1.0;
-                    spawnGrain(scrubbing_);
+                if (grainSync && clockRunning_) {
+                    // On the grid: a grain as the clock crosses each note (while the tape moves, or is scrubbed).
+                    const double q = clockQ_ + clockQpf_ * i;
+                    if (std::floor(q / noteQ) != std::floor(grainPrevQ_ / noteQ) && grainRun > 0.05f)
+                        spawnGrain(scrubbing_);
+                    grainPrevQ_ = q;
+                } else {
+                    grainAccum_ += (double)density * grainRun / sr_;
+                    while (grainAccum_ >= 1.0) {
+                        grainAccum_ -= 1.0;
+                        spawnGrain(scrubbing_);
+                    }
                 }
                 renderGrains(l, r, grainNorm, grainSpd);
             }
@@ -1298,6 +1313,7 @@ void Track::process(const float *inL, const float *inR, const float *rsL, const 
             sigL[i] = l * outGate_;
             sigR[i] = r * outGate_;
         }
+        if (clockRunning_) grainPrevQ_ = clockQ_ + clockQpf_ * (n - 1); // (in any mode: switching to sync lands on the grid)
         if (scrubbing_) lastSpd_ = (float)scrubVel_;
         if (!playing_ && transport_ <= 0.0f && status_ != SC_TRACK_STOPPED) status_ = SC_TRACK_STOPPED;
         if (scrubbing_) rewindPending_ = false; // the hand has the tape now

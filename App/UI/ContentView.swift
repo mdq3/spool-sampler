@@ -541,7 +541,7 @@ struct ParamControl: View {
     }
 
     @ViewBuilder private var control: some View {
-        let p = param
+        let p = model.shownParam(param)
         let spec = model.spec(p)
         let value = model.value(p)
         let accent = spec.isGlobal ? Theme.global : Theme.tracks[model.selectedTrack]
@@ -562,7 +562,7 @@ struct ParamControl: View {
                 disabled: model.isDisabled(p)
             ) { model.set(p, $0) }
         } else {
-            let eff = spec.isModulatable ? model.effectiveValue(p) : nil
+            let eff = model.showsModulation(p) ? model.effectiveValue(p) : nil
             let disabled = model.isDisabled(p)
             // FILTER stepping through notes: a longer travel, about 6 points a note of the scale, with a tick on each.
             let notes = p == SC_P_FILTER && model.filterSnapsToNotes()
@@ -578,7 +578,7 @@ struct ParamControl: View {
                 disabled: disabled,
                 travel: notes ? 1_000 * notesPerOctave / 12 : 220
             ) { model.set(p, $0) }
-            .sensoryFeedback(.selection, trigger: value) { _, _ in notes }
+            .sensoryFeedback(.selection, trigger: value) { _, _ in notes || spec.unit == SC_UNIT_NOTE }
         }
     }
 }

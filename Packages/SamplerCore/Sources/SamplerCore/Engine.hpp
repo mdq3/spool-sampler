@@ -128,6 +128,7 @@ private:
     std::atomic<bool> muteOnMicDub_{false}, outputMuted_{false};
     std::atomic<int> ioLatency_{0};
     int64_t barFrames() const; // a bar at the current tempo and meter
+    float delayTimeMs() const; // SC_G_DELAY_TIME, or SC_G_DELAY_NOTE at the tempo (SC_G_DELAY_SYNC)
     void stopRecording(int track, int cmd); // RECORD / PLAY / STOP on a recording track
     float dubMute_ = 1; // output gain, 0 = muted
     // Tempo clock and metronome (see SCClockState).
