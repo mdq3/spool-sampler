@@ -265,6 +265,16 @@ typedef struct {
     int32_t isDiscrete;
 } SCParamInfo;
 
+/* A take's place on the tempo grid: the tempo (SC_G_TEMPO, quarter notes) and meter (an SC_G_METER value) it was
+   recorded at, and how many beats (clicks of that meter) the whole tape holds. A take recorded in whole bars
+   (SC_P_REC_BARS not Free) gets one; bpm 0 means none (a Free-length take, pasted audio without one, an empty track).
+   Played at SC_P_SPEED s, the tape's tempo is bpm x |s|: the calipers don't change it, only which beats loop. */
+typedef struct {
+    float bpm;
+    int32_t meter;
+    int32_t beats;
+} SCTake;
+
 typedef struct {
     SCTrackStatus status;
     SCPlayMode mode;
@@ -283,6 +293,7 @@ typedef struct {
     int32_t finishing;    /* 1 while a recording told to stop records on to its bar line (SC_P_REC_BARS) */
     int32_t cued;         /* 1 while PLAY or RETRIGGER waits for its beat or bar (SC_P_LAUNCH) */
     int32_t paused;       /* 1 while SC_TRACK_STOPPED by PLAY (paused where the head was); 0 once STOP sends it back */
+    SCTake take;          /* the tape's grid (bpm 0: none), set once a take finishes; kept by overdubs, cleared by CLEAR */
 } SCTrackState;
 
 /* The shared tempo clock (SC_G_TEMPO, SC_G_METER). It runs while any track plays, records or overdubs, or while
@@ -328,11 +339,15 @@ void sc_scrub(SCEngine *engine, int32_t track, int32_t active, float position, f
  * sc_copy_sample: copies up to maxFrames of the tape into left/right (right nullable); returns frames copied.
  * sc_paste_sample: replaces the track's tape with `frames` of left/right (right nullable = mono; clipped to
  *   the track's capacity, sc_sample_capacity). The track ends up stopped at the loop start, its params kept.
- *   Applied at the next render; returns 0 while an earlier paste is still pending (sc_paste_pending). */
+ *   Applied at the next render; returns 0 while an earlier paste is still pending (sc_paste_pending). The tape
+ *   has no grid then (SCTrackState.take); sc_paste_take gives it `take` (nullable: none), e.g. a take's own after
+ *   an edit that keeps its beats, or a saved project's. */
 int32_t sc_sample_frames(const SCEngine *engine, int32_t track);
 int32_t sc_sample_capacity(const SCEngine *engine);
 int32_t sc_copy_sample(const SCEngine *engine, int32_t track, float *left, float *right, int32_t maxFrames);
 int32_t sc_paste_sample(SCEngine *engine, int32_t track, const float *left, const float *right, int32_t frames);
+int32_t sc_paste_take(SCEngine *engine, int32_t track, const float *left, const float *right, int32_t frames,
+                      const SCTake *take);
 int32_t sc_paste_pending(const SCEngine *engine);
 /* While SC_G_REC_DUCK_ON is on, duck the whole output by SC_G_REC_DUCK while any track records or overdubs from
  * the mic input (not resample). Turn this on when the output is a loudspeaker the mic can hear: otherwise the

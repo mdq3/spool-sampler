@@ -41,7 +41,7 @@ public:
 
     /// Audio thread. Takes `len` frames of `l`/`r` (each holding the track's capacity) as the new
     /// tape by swapping buffers: the old tape is left in `l`/`r`. The track is stopped at the loop start.
-    void swapIn(std::vector<float> &l, std::vector<float> &r, size_t len);
+    void swapIn(std::vector<float> &l, std::vector<float> &r, size_t len, const SCTake &take = {});
 
     /// UI thread: the tape as last published by the audio thread (see swapIn).
     const float *dataL() const { return pubL_.load(std::memory_order_acquire); }
@@ -53,7 +53,15 @@ public:
     int status() const { return status_; }
     /// Starts a new recording `offset` frames into the next process() (an empty track only). With `target` > 0 it
     /// finishes by itself after that many frames, on the exact frame (see finishTake).
-    void startRecording(int offset, size_t target = 0);
+    /// `bpm` > 0 puts the take on the grid (SCTake): recorded at that tempo and meter, `beatFrames` a beat.
+    void startRecording(int offset, size_t target = 0, float bpm = 0, int meter = 0, int64_t beatFrames = 0);
+    /// UI thread: the tape's grid as last published (bpm 0: none).
+    SCTake take() const {
+        return SCTake{takeBpmOut.load(std::memory_order_relaxed), takeMeterOut.load(std::memory_order_relaxed),
+                      takeBeatsOut.load(std::memory_order_relaxed)};
+    }
+    /// Audio thread: a bar of the take being recorded on the grid, in frames (0: not on the grid).
+    int64_t takeBarFrames() const;
     /// Frames recorded so far (the take's length if it finished now).
     size_t recorded() const { return recIdx_; }
     /// Ends the recording as a loop of `length` (<= recorded()) frames, playing on as if it had started looping at
@@ -90,7 +98,9 @@ public:
     std::atomic<float> effectiveOut[SC_TRACK_PARAM_COUNT];
     std::atomic<int> statusOut{SC_TRACK_EMPTY};
     std::atomic<bool> finishingOut{false}; // told to stop, recording on to the bar line (recordUntil)
-    std::atomic<bool> pausedOut{false};    // stopped by PLAY where the head was (not sent back to the loop start)
+    std::atomic<bool> pausedOut{false};
+    std::atomic<float> takeBpmOut{0}; // the take's grid (take())
+    std::atomic<int> takeMeterOut{0}, takeBeatsOut{0};    // stopped by PLAY where the head was (not sent back to the loop start)
     std::atomic<int> modeOut{SC_MODE_LOOP};
     std::atomic<size_t> lengthOut{0};
     std::atomic<float> playheadOut{0}, chopPlayheadOut{-1}, grainCenterOut{0}, loopStartOut{0}, loopLengthOut{1}, peakOut{0};
@@ -185,6 +195,10 @@ private:
     bool rewindPending_ = false; // STOP: rewind once the tape has braked to a halt
     bool paused_ = false;        // last stopped by PLAY (pause); cleared by STOP, a rewind, a new take or clear
     size_t len_ = 0, recIdx_ = 0;
+    // The take's grid (SCTake): set as a recording starts on it, its beats counted as it finishes (publishTake).
+    SCTake take_{};
+    int64_t takeBeatFrames_ = 0; // a beat of it while it records (0: not on the grid)
+    void publishTake();
 
     // tape head
     double pos_ = 0, prevRel_ = 0, tapePhase_ = 0;

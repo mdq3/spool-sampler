@@ -83,13 +83,14 @@ void Engine::prepare(bool resetParams) {
     resWrite_ = 0;
 }
 
-bool Engine::pasteSample(int track, const float *l, const float *r, size_t frames) {
+bool Engine::pasteSample(int track, const float *l, const float *r, size_t frames, const SCTake *take) {
     if (track < 0 || track >= SC_NUM_TRACKS || !l) return false;
     if (pasteBusy_.load(std::memory_order_acquire)) return false;
     const size_t n = std::min(frames, stageL_.size());
     std::memcpy(stageL_.data(), l, sizeof(float) * n);
     std::memcpy(stageR_.data(), r ? r : l, sizeof(float) * n);
     stageLen_ = n;
+    stageTake_ = take ? *take : SCTake{};
     pasteBusy_.store(true, std::memory_order_release);
     if (!commands_.push(Command{track, kCmdPaste})) {
         pasteBusy_.store(false, std::memory_order_release);
@@ -156,7 +157,7 @@ void Engine::renderFrames(float *outL, float *outR, int frames) {
     while (commands_.pop(c)) {
         if (c.track < 0 || c.track >= SC_NUM_TRACKS) continue;
         if (c.cmd == kCmdPaste) {
-            tracks_[c.track].swapIn(stageL_, stageR_, stageLen_);
+            tracks_[c.track].swapIn(stageL_, stageR_, stageLen_, stageTake_);
             pasteBusy_.store(false, std::memory_order_release);
         } else {
             trackCommand(c.track, c.cmd);
@@ -215,8 +216,9 @@ void Engine::stopRecording(int t, int cmd) {
         return;
     }
     // Whole bars, the nearest (at least one, and what the tape holds): trimmed back to that bar line, or recorded on
-    // to it. It began on a downbeat, so either way it loops in step with the clock.
-    const int64_t bar = barFrames();
+    // to it. It began on a downbeat, so either way it loops in step with the clock. Bars as long as when it began (the
+    // take's grid), even if the tempo or meter moved since.
+    const int64_t bar = tr.takeBarFrames() > 0 ? tr.takeBarFrames() : barFrames();
     const int64_t taken = (int64_t)tr.recorded();
     const int64_t fits = std::max<int64_t>(1, (int64_t)tr.capacity() / bar);
     const int64_t bars = std::clamp<int64_t>((taken + bar / 2) / bar, 1, fits);
@@ -349,7 +351,12 @@ void Engine::processBlock(const float *inL, const float *inR, float *outL, float
                 const int fixed = recBarsCount((int)trackParam(k, SC_P_REC_BARS));
                 const int64_t bar = barFrames();
                 const int64_t fits = std::max<int64_t>(1, (int64_t)tracks_[k].capacity() / bar);
-                tracks_[k].startRecording(downbeat, fixed > 0 ? (size_t)(std::min<int64_t>(fixed, fits) * bar) : 0);
+                const float meter = global(SC_G_METER);
+                // In whole bars (else it is Free, recorded after a count-in): the take is on the grid.
+                const bool grid = (int)trackParam(k, SC_P_REC_BARS) > 0;
+                tracks_[k].startRecording(downbeat, fixed > 0 ? (size_t)(std::min<int64_t>(fixed, fits) * bar) : 0,
+                                          grid ? global(SC_G_TEMPO) : 0.0f, (int)meter,
+                                          grid ? bar / meterBeats(meter) : 0);
             }
             else tracks_[k].handleCommand(SC_CMD_RECORD);
             countInOut_[k].store(0, std::memory_order_relaxed);

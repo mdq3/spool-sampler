@@ -159,6 +159,9 @@ void Track::clear() {
     paused_ = false;
     pausedOut.store(false, std::memory_order_relaxed);
     len_ = recIdx_ = 0;
+    take_ = SCTake{};
+    takeBeatFrames_ = 0;
+    publishTake();
     recLat_ = 0;
     recTarget_ = 0;
     finishingOut.store(false, std::memory_order_relaxed);
@@ -223,6 +226,11 @@ void Track::finishRecording() {
         clear();
         return;
     }
+    // On the grid: whole bars long, so whole beats.
+    take_.beats = takeBeatFrames_ > 0 ? (int32_t)std::llround((double)len_ / (double)takeBeatFrames_) : 0;
+    if (take_.beats <= 0) take_ = SCTake{};
+    takeBeatFrames_ = 0;
+    publishTake();
     // Short fades at the seam to avoid a click at the loop point.
     const size_t fade = std::min(len_ / 4, (size_t)(0.003f * sr_));
     for (size_t i = 0; i < fade; ++i) {
@@ -248,7 +256,17 @@ void Track::finishRecording() {
     lengthOut.store(len_);
 }
 
-void Track::swapIn(std::vector<float> &l, std::vector<float> &r, size_t len) {
+void Track::publishTake() {
+    takeBpmOut.store(take_.bpm, std::memory_order_relaxed);
+    takeMeterOut.store(take_.meter, std::memory_order_relaxed);
+    takeBeatsOut.store(take_.beats, std::memory_order_relaxed);
+}
+
+int64_t Track::takeBarFrames() const {
+    return status_ == SC_TRACK_RECORDING && takeBeatFrames_ > 0 ? takeBeatFrames_ * meterBeats((float)take_.meter) : 0;
+}
+
+void Track::swapIn(std::vector<float> &l, std::vector<float> &r, size_t len, const SCTake &take) {
     if (l.size() != cap_ || r.size() != cap_) return;
     clear();
     bufL_.swap(l);
@@ -259,6 +277,10 @@ void Track::swapIn(std::vector<float> &l, std::vector<float> &r, size_t len) {
     if (len_ < 64) { // too short to loop
         clear();
         return;
+    }
+    if (take.bpm > 0 && take.beats > 0) {
+        take_ = take;
+        publishTake();
     }
     // finishRecording's setup (no seam fades: the tape is taken as it is), then park the head.
     updateWindow(1);
@@ -344,9 +366,11 @@ void Track::finishTake(size_t length, bool stop) {
     statusOut.store(status_);
 }
 
-void Track::startRecording(int offset, size_t target) {
+void Track::startRecording(int offset, size_t target, float bpm, int meter, int64_t beatFrames) {
     if (status_ != SC_TRACK_EMPTY) return;
     status_ = SC_TRACK_RECORDING;
+    take_ = bpm > 0 && beatFrames > 0 ? SCTake{bpm, meter, 0} : SCTake{};
+    takeBeatFrames_ = bpm > 0 ? beatFrames : 0;
     paused_ = false;
     recIdx_ = len_ = 0;
     recLat_ = inLatency_;

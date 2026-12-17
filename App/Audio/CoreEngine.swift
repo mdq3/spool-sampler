@@ -10,6 +10,8 @@ struct RealtimeHandle: @unchecked Sendable {
 struct SampleClip: Sendable, Equatable {
     let left: [Float]
     let right: [Float]
+    /// The take's place on the tempo grid, if it has one (it goes back with the tape on a paste).
+    var grid: TakeGrid? = nil
 }
 
 /// Main-thread wrapper around the C API of the DSP core.
@@ -94,12 +96,15 @@ final class CoreEngine {
         var l = [Float](repeating: 0, count: n), r = l
         let got = Int(sc_copy_sample(handle, Int32(track), &l, &r, Int32(n)))
         guard got > 0 else { return nil }
-        return SampleClip(left: Array(l.prefix(got)), right: Array(r.prefix(got)))
+        return SampleClip(left: Array(l.prefix(got)), right: Array(r.prefix(got)),
+                          grid: TakeGrid(state(track: track).take))
     }
 
-    /// Replaces the track's tape (applied at the next render). False if a paste is still pending.
+    /// Replaces the track's tape, and its grid with the clip's (applied at the next render). False if a paste is
+    /// still pending.
     func pasteSample(_ clip: SampleClip, track: Int) -> Bool {
-        sc_paste_sample(handle, Int32(track), clip.left, clip.right, Int32(clip.left.count)) != 0
+        var take = clip.grid?.core ?? SCTake()
+        return sc_paste_take(handle, Int32(track), clip.left, clip.right, Int32(clip.left.count), &take) != 0
     }
 
     var pastePending: Bool { sc_paste_pending(handle) != 0 }

@@ -11,7 +11,8 @@ struct TrackPads: View {
                 TrackPad(index: t, state: model.states[t], scope: model.scopes[t], selected: model.selectedTrack == t,
                          muted: model.value(SC_P_MUTE, track: t) > 0.5,
                          soloed: model.value(SC_P_SOLO, track: t) > 0.5,
-                         audible: model.isAudible(track: t))
+                         audible: model.isAudible(track: t),
+                         tempo: model.trackTempoText(t), sync: model.trackSync(t))
                     .onTapGesture {
                         if model.selectedTrack == t { model.playPauseTrack(t) } else { model.selectedTrack = t }
                     }
@@ -50,6 +51,23 @@ private struct SampleMenu: ViewModifier {
                 Button(menu.soloed ? "Unsolo" : "Solo",
                        systemImage: "headphones") { model.toggleSolo(track: track) }
                 Divider()
+                if let sync = menu.sync, sync != .locked, let tempo = menu.tempo {
+                    // Off the clock: put the clock on the track, or the track on the clock.
+                    Section(sync == .offTempo ? "Track at \(tempo) BPM, clock at \(menu.clockTempo)"
+                                               : "Track's bars are \(menu.takeMeter ?? ""), clock's \(menu.clockMeter)") {
+                        if let (bpm, meter) = menu.clockFromTrack {
+                            Button("Clock to \(Int(bpm)) · \(meter)", systemImage: "metronome") {
+                                model.setClockFromTrack(track)
+                            }
+                        }
+                        if sync == .offTempo, let speed = menu.fitSpeed {
+                            Button("Speed to \(String(format: "%.3g", speed))x", systemImage: "gauge.with.needle") {
+                                model.fitTrackToClock(track)
+                            }
+                        }
+                    }
+                    Divider()
+                }
                 if let edit = menu.undoableEdit {
                     Button("Undo \(edit)", systemImage: "arrow.uturn.backward") { model.undoSampleEdit(track) }
                         .disabled(!menu.canEdit)
@@ -96,6 +114,21 @@ private struct SampleMenuState: Equatable {
     let canEdit: Bool
     let canTrim: Bool
     let canPaste: Bool
+    let sync: TrackSync?
+    let tempo: String?
+    let takeMeter: String?
+    let clockTempo: String
+    let clockMeter: String
+    let clockFromTrack: (bpm: Float, meter: String)?
+    let fitSpeed: Float?
+
+    static func == (a: Self, b: Self) -> Bool {
+        a.muted == b.muted && a.soloed == b.soloed && a.empty == b.empty && a.undoableEdit == b.undoableEdit
+            && a.canEdit == b.canEdit && a.canTrim == b.canTrim && a.canPaste == b.canPaste && a.sync == b.sync
+            && a.tempo == b.tempo && a.takeMeter == b.takeMeter && a.clockTempo == b.clockTempo
+            && a.clockMeter == b.clockMeter && a.clockFromTrack?.bpm == b.clockFromTrack?.bpm
+            && a.clockFromTrack?.meter == b.clockFromTrack?.meter && a.fitSpeed == b.fitSpeed
+    }
 
     @MainActor init(_ model: AppModel, track: Int) {
         muted = model.value(SC_P_MUTE, track: track) > 0.5
@@ -105,6 +138,15 @@ private struct SampleMenuState: Equatable {
         canEdit = model.canEditSample(track)
         canTrim = model.canTrimSample(track)
         canPaste = model.clipboard != nil
+        sync = model.trackSync(track)
+        tempo = model.trackTempoText(track)
+        takeMeter = model.takeMeterText(track)
+        clockTempo = AppModel.tempoText(Double(model.value(SC_G_TEMPO)))
+        clockMeter = model.meterText
+        clockFromTrack = model.clockFromTrack(track).map {
+            ($0.bpm, "\(sc_meter_beats(Int32($0.meter)))/\(sc_meter_unit(Int32($0.meter)))")
+        }
+        fitSpeed = model.speedToFitClock(track)
     }
 }
 
@@ -118,6 +160,9 @@ private struct TrackPad: View {
     /// False while its own mute or another track's solo silences it: the pad fades like a disabled control
     /// (it can still be selected for editing).
     let audible: Bool
+    /// The tempo its tape plays at (nil without a grid) and how that sits against the clock.
+    let tempo: String?
+    let sync: TrackSync?
 
     var body: some View {
         let color = !audible ? Theme.dim : selected ? Theme.trackOnSelectedPad(index) : Theme.tracks[index]
@@ -137,6 +182,7 @@ private struct TrackPad: View {
                     .foregroundStyle(Theme.dim)
                     .opacity(audible ? 1 : 0.4)
                 Spacer(minLength: 0)
+                if let tempo, let sync { tempoBadge(tempo, sync: sync) }
                 if soloed { badge("S", fill: Theme.tracks[index], text: Theme.onAccent) }
                 if muted { badge("M", fill: Theme.transportLit, text: Theme.onTransportLit) }
             }
@@ -155,11 +201,35 @@ private struct TrackPad: View {
         .background(selected ? Theme.padSelected : Theme.panel, in: RoundedRectangle(cornerRadius: 8))
         .foregroundStyle(Theme.text)
         .accessibilityElement()
-        .accessibilityLabel("Track \(index + 1), \(state.statusLabel)\(soloed ? ", soloed" : "")\(muted ? ", muted" : "")\(audible ? "" : ", silent")")
+        .accessibilityLabel("Track \(index + 1), \(state.statusLabel)\(tempoLabel)\(soloed ? ", soloed" : "")\(muted ? ", muted" : "")\(audible ? "" : ", silent")")
         .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
     }
 
     private var modeLabel: String { state.mode.title }
+
+    private var tempoLabel: String {
+        guard let tempo, let sync else { return "" }
+        return switch sync {
+        case .locked: ", \(tempo) BPM"
+        case .offTempo: ", \(tempo) BPM, off the clock's tempo"
+        case .offMeter: ", \(tempo) BPM, off the clock's bars"
+        }
+    }
+
+    /// The tempo its tape plays at: quiet while it is with the clock, a filled ochre block when it isn't (the pad's
+    /// long-press menu then offers to put them back together).
+    @ViewBuilder private func tempoBadge(_ tempo: String, sync: TrackSync) -> some View {
+        let off = sync != .locked
+        Text(tempo)
+            .font(Theme.mono(9, weight: off ? .bold : .regular))
+            .lineLimit(1)
+            .fixedSize()
+            .foregroundStyle(off ? Theme.onSyncWarn : Theme.dim)
+            .padding(.horizontal, off ? 3 : 0)
+            .frame(height: 12)
+            .background(off ? Theme.syncWarn : .clear, in: RoundedRectangle(cornerRadius: 3))
+            .opacity(audible ? 1 : 0.4)
+    }
 
     /// MUTE / SOLO marker under the status icon, lit like the mixer's M / S buttons.
     private func badge(_ title: String, fill: Color, text: Color) -> some View {

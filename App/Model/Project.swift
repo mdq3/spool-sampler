@@ -27,6 +27,8 @@ struct ProjectData: Codable, Sendable, Equatable {
         var fxOrder: [Int]
         /// Whether a sample file was saved for this track.
         var hasSample: Bool
+        /// The sample's tempo grid, if it has one (missing in older projects).
+        var take: TakeGrid?
     }
 
     var version = Self.currentVersion
@@ -218,7 +220,7 @@ extension SampleClip {
                 return x[j] + (x[k] - x[j]) * f
             }
         }
-        return SampleClip(left: convert(left), right: convert(right.count == left.count ? right : left))
+        return SampleClip(left: convert(left), right: convert(right.count == left.count ? right : left), grid: grid)
     }
 }
 
@@ -256,10 +258,12 @@ extension AppModel {
         let trimmed = name?.trimmingCharacters(in: .whitespacesAndNewlines)
         let title = (trimmed?.isEmpty == false ? trimmed : nil) ?? existing?.name ?? "Untitled"
         let id = existing?.id ?? UUID()
-        let data = snapshot(name: title)
+        var snap = snapshot(name: title)
         let samples = (0..<CoreEngine.trackCount).map { t in
-            data.tracks[t].hasSample ? core.copySample(track: t) : nil
+            snap.tracks[t].hasSample ? core.copySample(track: t) : nil
         }
+        for t in snap.tracks.indices { snap.tracks[t].take = samples[t]?.grid }
+        let data = snap
         let rate = core.sampleRate
         let store = projectStore
         projectBusy = true
@@ -276,7 +280,13 @@ extension AppModel {
         projectBusy = true
         defer { projectBusy = false }
         let (data, samples) = try await Task.detached { try store.load(info.id) }.value
-        let clips = samples.map { $0.map { $0.clip.resampled(from: $0.sampleRate, to: core.sampleRate) } }
+        let clips = samples.enumerated().map { t, sample in
+            sample.map { s -> SampleClip in
+                var clip = s.clip.resampled(from: s.sampleRate, to: core.sampleRate)
+                clip.grid = t < data.tracks.count ? data.tracks[t].take : nil
+                return clip
+            }
+        }
         apply(data, samples: clips)
         currentProject = ProjectInfo(id: info.id, name: data.name, modified: data.modified)
         markSaved(samples: clips)
@@ -451,7 +461,8 @@ struct SavedState: Equatable {
 
     init(_ data: ProjectData, samples: [SampleClip?]) {
         // Whether a tape is there is in `samples` (and a load's tapes may not have reached the core yet).
-        tracks = data.tracks.map { var t = $0; t.hasSample = false; return t }
+        // (and its grid, in `samples` too).
+        tracks = data.tracks.map { var t = $0; t.hasSample = false; t.take = nil; return t }
         globals = data.globals
         self.samples = samples.map { $0.flatMap { $0.left.isEmpty ? nil : $0 } }
     }

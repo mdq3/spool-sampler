@@ -85,7 +85,13 @@ int32_t sc_copy_sample(const SCEngine *e, int32_t track, float *left, float *rig
 
 int32_t sc_paste_sample(SCEngine *e, int32_t track, const float *left, const float *right, int32_t frames) {
     if (!e || frames < 0) return 0;
-    return e->engine.pasteSample(track, left, right, (size_t)frames) ? 1 : 0;
+    return e->engine.pasteSample(track, left, right, (size_t)frames, nullptr) ? 1 : 0;
+}
+
+int32_t sc_paste_take(SCEngine *e, int32_t track, const float *left, const float *right, int32_t frames,
+                      const SCTake *take) {
+    if (!e || frames < 0) return 0;
+    return e->engine.pasteSample(track, left, right, (size_t)frames, take) ? 1 : 0;
 }
 
 int32_t sc_paste_pending(const SCEngine *e) { return e && e->engine.pastePending() ? 1 : 0; }
@@ -171,6 +177,7 @@ SCTrackState sc_track_state(const SCEngine *e, int32_t track) {
     s.cued = e->engine.cued(track) ? 1 : 0;
     s.paused = t.pausedOut.load(r) ? 1 : 0;
     for (int m = 0; m < SC_NUM_MODS; ++m) s.modValues[m] = t.modOut[m].load(r);
+    s.take = t.take();
     return s;
 }
 

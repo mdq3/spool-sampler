@@ -40,6 +40,9 @@ enum Theme {
     /// CPU meter nearing its limit (ochre), and at it (rust).
     static let cpuWarn = dyn(light: 0xB8862B, dark: 0xD9A441)
     static let cpuHot = dyn(light: 0xB5532E, dark: 0xD9693F)
+    /// A track's tempo badge when it is off the clock (tempo or bars): earthy ochre, dark text.
+    static let syncWarn = dyn(light: 0xD9B36A, dark: 0xC9A05A)
+    static let onSyncWarn = dyn(light: 0x1C1A18, dark: 0x24160C)
     /// Fader caps.
     static let thumb = dyn(light: 0xFFFFFF, dark: 0xAFC0BF)
 

@@ -497,7 +497,8 @@ final class AppModel {
             l[i] *= g; r[i] *= g
             l[l.count - 1 - i] *= g; r[r.count - 1 - i] *= g
         }
-        replaceSample(track, with: SampleClip(left: l, right: r), start: defaultStart, end: defaultEnd,
+        let grid = clip.grid.flatMap { $0.trimmed(to: Double(to - from) / Double(n)) }
+        replaceSample(track, with: SampleClip(left: l, right: r, grid: grid), start: defaultStart, end: defaultEnd,
                       resume: states[track].isRunning, edit: "Trim", before: clip)
     }
 
@@ -505,7 +506,7 @@ final class AppModel {
     func reverseSample(_ track: Int) {
         guard canEditSample(track), let clip = core.copySample(track: track) else { return }
         let (a, b) = caliperRange(track)
-        replaceSample(track, with: SampleClip(left: clip.left.reversed(), right: clip.right.reversed()),
+        replaceSample(track, with: SampleClip(left: clip.left.reversed(), right: clip.right.reversed(), grid: clip.grid),
                       start: 1 - b, end: 1 - a, resume: states[track].isRunning, edit: "Reverse", before: clip)
     }
 
@@ -520,7 +521,8 @@ final class AppModel {
         guard peak > 1e-4 else { return }
         let g = Self.normalizePeak / peak
         let (a, b) = caliperRange(track)
-        replaceSample(track, with: SampleClip(left: clip.left.map { $0 * g }, right: clip.right.map { $0 * g }),
+        replaceSample(track, with: SampleClip(left: clip.left.map { $0 * g }, right: clip.right.map { $0 * g },
+                                              grid: clip.grid),
                       start: a, end: b, resume: states[track].isRunning, edit: "Normalize", before: clip)
     }
 
