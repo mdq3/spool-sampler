@@ -146,4 +146,30 @@ extension AppModel {
         guard let speed = speedToFitClock(track) else { return }
         set(SC_P_SPEED, speed, track: track)
     }
+
+    /// The SPEED "Stretch to Clock" would set with KEEP PITCH on: the take's tempo onto the clock's, at whichever
+    /// octave lies nearest 1x (the least stretch sounds best), in SPEED's direction. Nil without a grid, in Chop mode
+    /// (which doesn't keep pitch yet), or if none fits the range KEEP PITCH works in.
+    func stretchToFitClock(_ track: Int) -> Float? {
+        guard let g = takeGrid(track),
+              SCPlayMode(rawValue: UInt32(value(SC_P_MODE, track: track))) != SC_MODE_CHOP else { return nil }
+        let s = spec(SC_P_SPEED)
+        let sign: Float = value(SC_P_SPEED, track: track) < 0 ? -1 : 1
+        let base = Double(value(SC_G_TEMPO)) / Double(g.bpm)
+        let candidates = (-3...3).map { base * pow(2, Double($0)) }
+            .filter { $0 <= Double(s.maxValue) && $0 >= Self.keepPitchMinSpeed }
+        guard let best = candidates.min(by: { abs(log2($0)) < abs(log2($1)) }) else { return nil }
+        return sign * Float(best)
+    }
+
+    /// Turns KEEP PITCH on and sets SPEED so the tape plays at the clock's tempo in its own key (see
+    /// `stretchToFitClock`).
+    func stretchTrackToClock(_ track: Int) {
+        guard let speed = stretchToFitClock(track) else { return }
+        set(SC_P_KEEP_PITCH, 1, track: track)
+        set(SC_P_SPEED, speed, track: track)
+    }
+
+    /// Below this |SPEED| the core plays the tape as it is, KEEP PITCH or not (`kKeepPitchMinSpeed` in Track.cpp).
+    static let keepPitchMinSpeed = 0.125
 }

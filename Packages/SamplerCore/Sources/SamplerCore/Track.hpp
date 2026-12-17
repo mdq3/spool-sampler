@@ -2,6 +2,7 @@
 
 #include "DSP.hpp"
 #include "Effects.hpp"
+#include "TapeStretch.hpp"
 #include "sampler_core.h"
 
 #include <atomic>
@@ -91,6 +92,11 @@ public:
         bpm_ = bpm;
     }
     void setInputLatency(int frames) { inLatency_ = std::clamp(frames, 0, kMaxLatency); }
+    /// KEEP PITCH (Loop mode): frames the tape is read ahead of the head for the time stretch (TapeStretch).
+    int keepPitchLookahead() const { return stretch_.lookahead(); }
+    /// Restarts of the stretcher left in this render (shared by the engine's tracks; each costs a burst of FFTs). A
+    /// track over it restarts in a later render, its jump heard that much later. Null: no limit.
+    void setStretchBudget(int *budget) { stretchBudget_ = budget; }
     static constexpr int kMaxLatency = 8192;
 
     // ---- shared with UI thread ----
@@ -160,6 +166,10 @@ private:
     void advanceHead(float spd);
     void scrubHead();
     void startTail(double fromPos, float spd);
+    // KEEP PITCH (Loop mode)
+    double plannedTravel(int frames, float speed, float *transportThen = nullptr) const;
+    void readGhost(float &l, float &r, double travel, double offset, double vel);
+    void restartStretch(float speed, double travel, float transpose);
     double phaseOf(double rel) const { return dir_ > 0 ? rel / winLen_ : 1.0 - rel / winLen_; }
     void readTape(float &l, float &r, double at, double offset);
     void readHead2(float &l, float &r, double offset, double v);
@@ -234,6 +244,29 @@ private:
     bool gliding_ = false;         // after release: easing from the hand's speed back to tape speed
     float scrubGain_ = 1;
     bool chopTape_ = false; // Chop: the scrubbed tape is still sounding (fading out after release)
+
+    // KEEP PITCH in Loop mode (TapeStretch). The tape is read a second time, stretch_.lookahead() frames ahead along
+    // the path the head is taking (the ghost: where the head will be then, BRAKE's ramp included), and that read,
+    // pitch-corrected by the stretcher, comes out in step with the head and is heard instead of the head's own read.
+    // The head itself (overdubs, LFOs, the playhead) is untouched.
+    TapeStretch stretch_;
+    int *stretchBudget_ = nullptr;
+    bool stretchRestart_ = true; // the ghost's path changed all at once (a jump, PLAY / PAUSE…): restart first
+    bool stretchOn_ = false;     // the stretcher is running (heard, or fading out)
+    float stretchMix_ = 0;       // 0 the head's own read … 1 the stretched read (crossfades on / off)
+    double ghostTravel_ = 0;     // tape frames from the head to the ghost, as of the end of the last block
+    float ghostSpeed_ = 1;       // the SPEED the ghost's path is projected at: follows SPEED, slewed (kGhostSlew)
+    // The transpose each block's ghost read needs (the head's transport when it plays it over the speed it was read
+    // at), applied as the stretcher takes it in: a ring of blocks, delayed by its input latency.
+    std::vector<float> ghostRatio_;
+    int ghostRatioAt_ = 0;
+    bool lastPlaying_ = false, lastBounce_ = false;
+    struct Ghost {
+        int64_t lap = 0;     // passes of the window the ghost has made (a new one: its jump is crossfaded)
+        double last = -1;    // where it last read (-1: nowhere yet)
+        Tail tail;
+    } ghost_;
+    std::vector<float> ghostPreL_, ghostPreR_; // restart input: the next lookahead frames of the ghost's path
 
     // loop mode
     int dir_ = 1;          // BOUNCE: the head's direction relative to the tape speed

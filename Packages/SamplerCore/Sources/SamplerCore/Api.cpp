@@ -96,6 +96,8 @@ int32_t sc_paste_take(SCEngine *e, int32_t track, const float *left, const float
 
 int32_t sc_paste_pending(const SCEngine *e) { return e && e->engine.pastePending() ? 1 : 0; }
 
+int32_t sc_keep_pitch_lookahead(const SCEngine *e) { return e ? e->engine.track(0).keepPitchLookahead() : 0; }
+
 SCParamInfo sc_param_info(SCParamID param) {
     SCParamInfo info{};
     if (!sc::isValidParam((int)param)) return info;

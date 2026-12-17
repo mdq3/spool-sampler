@@ -21,6 +21,12 @@ static constexpr double kScrubCoast = 0.025;    // s, full-speed extrapolation a
 static constexpr double kScrubCoastFade = 0.01; // s, then the extrapolated speed fades out
 static constexpr double kScrubMaxSpeed = 16.0; // samples per sample
 static constexpr float kScrubSilence = 25.0f;  // gain = |speed| * this: only fades right at standstill
+// KEEP PITCH (Loop mode): below this |SPEED| the tape plays as it is (the correction would pass 8x, see the limits).
+static constexpr float kKeepPitchMinSpeed = 0.125f;
+static constexpr float kKeepPitchMinTranspose = 1.0f / 8.0f, kKeepPitchMaxTranspose = 8.0f;
+// Tape frames the ghost's path may move (a SPEED set at once) before the stretcher restarts on the new one instead of
+// following it; kGhostSlew: how much faster or slower than the head the ghost may move while it follows.
+static constexpr float kGhostMaxStep = 512.0f, kGhostSlew = 0.5f;
 static constexpr double kScrubRelease = 0.06;  // s, easing back to tape speed on release
 static constexpr double kMaxTrailSweep = 16.0; // samples per sample: faster caliper moves jump the head
 
@@ -117,6 +123,11 @@ void Track::prepare(float sampleRate, size_t capacityFrames, uint32_t seed, bool
     h2HoldLen_ = (int)(kH2Hold * sr_);
     h2XfadeLen_ = std::max(16, (int)(kH2Xfade * sr_));
     h2Snap_ = kH2Snap * sr_;
+    stretch_.prepare(sr_);
+    ghostPreL_.assign((size_t)stretch_.lookahead(), 0.0f);
+    ghostPreR_.assign((size_t)stretch_.lookahead(), 0.0f);
+    ghostRatio_.assign((size_t)(stretch_.inputLatency() / kBlock + 1), 1.0f);
+    ghostRatioAt_ = 0;
     if (resetParams) {
         for (int p = 0; p < SC_TRACK_PARAM_COUNT; ++p) params[p].store(paramDef(p).defaultValue);
     }
@@ -172,6 +183,10 @@ void Track::clear() {
     trailing_ = false;
     jumpHold_ = 0;
     tail_ = Tail{};
+    stretchRestart_ = true;
+    stretchOn_ = false;
+    stretchMix_ = 0;
+    stretch_.reset();
     h2Tail_ = Tail{};
     h2Last_ = -1;
     h2Vel_ = 0;
@@ -252,6 +267,7 @@ void Track::finishRecording() {
     transport_ = 1;
     lastWrite_ = -1;
     lastTrigger_ = INT64_MIN;
+    stretchRestart_ = true;
     updateWindow(1);
     lengthOut.store(len_);
 }
@@ -314,6 +330,7 @@ void Track::rewind() {
     trailing_ = wasInside_ = false;
     jumpHold_ = 0;
     lastTrigger_ = INT64_MIN;
+    stretchRestart_ = true;
 }
 
 void Track::launch(int cmd, int offset, double grid) {
@@ -341,6 +358,7 @@ void Track::launch(int cmd, int offset, double grid) {
     tapePhase_ = phaseOf(rel);
     resyncClock_ = true;
     lastTrigger_ = INT64_MIN;
+    stretchRestart_ = true;
     statusOut.store(status_);
 }
 
@@ -600,6 +618,7 @@ void Track::advanceHead(float spd) {
             return;
         }
         jumpHold_ = holdLen_;
+        stretchRestart_ = true; // the head jumps in: so does the ghost's path
     }
     wasInside_ = true;
     const bool wrapFwd = spd > 0 && rel < prevRel_ - 0.5 * winLen_;
@@ -631,6 +650,87 @@ void Track::advanceHead(float spd) {
     prevRel_ = rel;
     pos_ = wrapd(newPos, len);
     tapePhase_ = phaseOf(rel);
+}
+
+// ---------------------------------------------------------------- KEEP PITCH (Loop mode)
+
+// Tape frames the head will cover over the next `frames` frames at `speed` (signed), its transport ramping toward
+// where PLAY / PAUSE / STOP sent it (BRAKE) a block at a time, as process() moves it; `transportThen`: its transport
+// after them.
+double Track::plannedTravel(int frames, float speed, float *transportThen) const {
+    const float target = playing_ ? 1.0f : 0.0f;
+    const float brake = base_[SC_P_BRAKE];
+    const float step = brake < 0.01f ? 1.0f : (float)kBlock / (brake * sr_); // per block
+    double sum = 0;
+    float t = transport_; // this block's (already stepped)
+    for (int done = 0; done < frames; done += kBlock) {
+        sum += (double)t * std::min(kBlock, frames - done);
+        t = target > t ? std::min(target, t + step) : std::max(target, t - step);
+    }
+    if (transportThen) *transportThen = t;
+    return sum * (double)speed;
+}
+
+// Reads the tape where the head will be after `travel` more tape frames along its path (the window's wraps, BOUNCE's
+// turns), `offset` behind it like readTape. A new pass of a part-window jumps, crossfaded like the head's own jumps
+// (the ghost moving at `vel` frames a frame). Head 2 is read the same distance on from where it is.
+void Track::readGhost(float &l, float &r, double travel, double offset, double vel) {
+    const double len = (double)len_, w = winLen_;
+    double at;
+    int64_t lap = ghost_.lap;
+    if (trailing_) {
+        at = pos_ + travel;
+    } else if (bounce_ || dir_ < 0) {
+        // Unfolded over two passes (forward then back), as readHead2 does.
+        const double u = (dir_ > 0 ? prevRel_ : 2.0 * w - prevRel_) + travel;
+        const double u2 = wrapd(u, 2.0 * w);
+        at = winStart_ + (u2 < w ? u2 : 2.0 * w - u2);
+    } else {
+        const double x = prevRel_ + travel;
+        lap = (int64_t)std::floor(x / w);
+        at = winStart_ + (x - (double)lap * w);
+    }
+    at = wrapd(at, len);
+    if (lap != ghost_.lap && ghost_.last >= 0 && w < len - 1.0)
+        ghost_.tail = Tail{ghost_.last + vel, (float)vel, xfadeLen_};
+    ghost_.lap = lap;
+    ghost_.last = at;
+    l = readHermite(bufL_.data(), len_, at - offset);
+    r = readHermite(bufR_.data(), len_, at - offset);
+    if (ghost_.tail.remaining > 0) {
+        const float g = (float)ghost_.tail.remaining / (float)xfadeLen_;
+        l = l * (1.0f - g) + readHermite(bufL_.data(), len_, ghost_.tail.pos - offset) * g;
+        r = r * (1.0f - g) + readHermite(bufR_.data(), len_, ghost_.tail.pos - offset) * g;
+        ghost_.tail.pos += ghost_.tail.spd;
+        --ghost_.tail.remaining;
+    }
+    if (h2Level_.cur > 0.0f && h2Last_ >= 0) {
+        const double rel2 = wrapd(h2Last_ - winStart_, len);
+        const double at2 = rel2 < w ? winStart_ + wrapd(rel2 + travel, w) : h2Last_ + travel;
+        l += readHermite(bufL_.data(), len_, at2 - offset) * h2Level_.cur;
+        r += readHermite(bufR_.data(), len_, at2 - offset) * h2Level_.cur;
+    }
+}
+
+// Primes the stretcher from the head's path over the lookahead (`travel` frames of tape on, at `speed`): its next
+// output is then what the head is about to play.
+void Track::restartStretch(float speed, double travel, float transpose) {
+    const int L = stretch_.lookahead();
+    ghost_ = Ghost{};
+    const float target = playing_ ? 1.0f : 0.0f;
+    const float brake = base_[SC_P_BRAKE];
+    const float step = brake < 0.01f ? 1.0f : (float)kBlock / (brake * sr_);
+    float t = transport_;
+    double d = 0;
+    for (int k = 0; k < L; ++k) {
+        readGhost(ghostPreL_[(size_t)k], ghostPreR_[(size_t)k], d, 0.0, (double)speed * t);
+        d += (double)speed * t;
+        if ((k + 1) % kBlock == 0) t = target > t ? std::min(target, t + step) : std::max(target, t - step);
+    }
+    for (auto &x : ghostRatio_) x = transpose;
+    stretch_.restart(ghostPreL_.data(), ghostPreR_.data(), transpose);
+    ghostTravel_ = travel;
+    stretchRestart_ = false;
 }
 
 // Scrub: the head glides after the (extrapolated) finger anywhere in the recording, past the
@@ -1215,6 +1315,7 @@ void Track::process(const float *inL, const float *inR, const float *rsL, const 
                 const double rel = (double)((size_t)(n - i) % len_);
                 pos_ = prevRel_ = rel;
                 tapePhase_ = phaseOf(rel);
+                stretchRestart_ = true;
             }
         }
     } else if (len_ > 0) {
@@ -1259,8 +1360,11 @@ void Track::process(const float *inL, const float *inR, const float *rsL, const 
             glideVel_ = scrubVel_;
         }
         scrubbing_ = scrub;
-        // Grains keep their own pitch and density while scrubbing, even on a stopped tape.
-        const float grainSpd = scrubbing_ ? eff_[SC_P_SPEED] : spd;
+        // Grains keep their own pitch and density while scrubbing, even on a stopped tape. KEEP PITCH: SPEED moves
+        // only where they start, not their pitch (its direction still plays them backwards; BRAKE still bends them).
+        const float grainSpd = base_[SC_P_KEEP_PITCH] > 0.5f
+                                   ? (eff_[SC_P_SPEED] < 0.0f ? -1.0f : 1.0f) * (scrubbing_ ? 1.0f : transport_)
+                                   : scrubbing_ ? eff_[SC_P_SPEED] : spd;
         const float grainRun = scrubbing_ ? 1.0f : transport_;
         const float scrubStep = 1.0f / (0.01f * sr_);
 
@@ -1281,6 +1385,47 @@ void Track::process(const float *inL, const float *inR, const float *rsL, const 
         const bool head2 = (mode == SC_MODE_LOOP && base_[SC_P_HEAD2] > 0.5f) || h2Level_.cur > 0.0f || h2Level_.step > 0.0f;
         if (!head2) h2Last_ = -1; // nothing to crossfade from when it comes back
 
+        // KEEP PITCH (Loop mode): heard while the tape runs under its own power (not scrubbed or gliding back from
+        // it) and SPEED isn't next to standstill; restarted whenever the head's path ahead changed all at once.
+        const float speed = eff_[SC_P_SPEED];
+        const bool stretchWanted = mode == SC_MODE_LOOP && base_[SC_P_KEEP_PITCH] > 0.5f && !scrubbing_ && !gliding_ &&
+                                   std::fabs(speed) >= kKeepPitchMinSpeed && (playing_ || transport_ > 0.0f);
+        if (playing_ != lastPlaying_ || bounce_ != lastBounce_) stretchRestart_ = true; // PLAY / PAUSE / STOP, BOUNCE
+        lastPlaying_ = playing_;
+        lastBounce_ = bounce_;
+        const int lookahead = stretch_.lookahead();
+        double travel = 0;
+        float transportThen = transport_;
+        if (stretchWanted || stretchMix_ > 0.0f) {
+            // The ghost's path is projected at SPEED, slewed so that it never moves more than kGhostSlew faster or
+            // slower than the head (an LFO on SPEED would otherwise race it back and forth over the lookahead). A
+            // change too sudden to follow that way (a knob set at once) restarts the stretcher on the new path.
+            if (stretchRestart_ || !stretchOn_ || std::fabs(speed - ghostSpeed_) * (float)lookahead > kGhostMaxStep) {
+                ghostSpeed_ = speed;
+                stretchRestart_ = true;
+            } else {
+                const float slew = kGhostSlew * std::fabs(ghostSpeed_) * (float)n / (float)lookahead;
+                ghostSpeed_ += std::clamp(speed - ghostSpeed_, -slew, slew);
+            }
+            travel = plannedTravel(lookahead, ghostSpeed_, &transportThen);
+        }
+        // The tape at SPEED sounds SPEED times higher: transposed back by as much.
+        const float transpose = std::clamp(1.0f / std::max(std::fabs(ghostSpeed_), 1e-3f), kKeepPitchMinTranspose,
+                                           kKeepPitchMaxTranspose);
+        if (stretchWanted && (stretchRestart_ || !stretchOn_) && (!stretchBudget_ || *stretchBudget_ > 0)) {
+            if (stretchBudget_) --*stretchBudget_;
+            restartStretch(speed, travel, transpose);
+            if (!stretchOn_ && outGate_ <= 0.0f) stretchMix_ = 1.0f; // nothing heard yet: no fade from the plain read
+            stretchOn_ = true;
+        }
+        if (!stretchWanted && stretchMix_ <= 0.0f) {
+            stretchOn_ = false;
+            stretchRestart_ = true; // its input stops here: it starts over when next heard
+        }
+        const bool stretching = stretchOn_ && mode == SC_MODE_LOOP;
+        const double travelFrom = ghostTravel_;
+        float dryL[kBlock], dryR[kBlock], aheadL[kBlock], aheadR[kBlock], gainAt[kBlock];
+
         for (int i = 0; i < n; ++i) {
             float l = 0, r = 0;
             const double wobble = (double)wobble_.next();
@@ -1292,12 +1437,21 @@ void Track::process(const float *inL, const float *inR, const float *rsL, const 
             if (mode == SC_MODE_LOOP || (mode == SC_MODE_CHOP && chopTape_)) {
                 readTape(l, r, pos_, wobble);
                 if (head2) readHead2(l, r, wobble, tapeVel);
-                if (mode == SC_MODE_LOOP) applyHiss(l, r);
                 const float gt = scrubbing_ ? std::min(1.0f, (float)std::fabs(scrubVel_) * kScrubSilence)
                                             : mode == SC_MODE_LOOP ? 1.0f : 0.0f;
                 scrubGain_ = gt > scrubGain_ ? std::min(gt, scrubGain_ + scrubStep) : std::max(gt, scrubGain_ - scrubStep);
-                l *= scrubGain_;
-                r *= scrubGain_;
+                if (stretching) {
+                    // Mixed with the stretched read after this loop (then hiss, scrub gain and gate, as below).
+                    dryL[i] = l;
+                    dryR[i] = r;
+                    const double d = travelFrom + (travel - travelFrom) * (double)(i + 1) / (double)n;
+                    readGhost(aheadL[i], aheadR[i], d, wobble, v);
+                    l = r = 0;
+                } else {
+                    if (mode == SC_MODE_LOOP) applyHiss(l, r);
+                    l *= scrubGain_;
+                    r *= scrubGain_;
+                }
                 if (!scrubbing_ && scrubGain_ <= 0.0f) chopTape_ = false;
             }
 
@@ -1339,6 +1493,32 @@ void Track::process(const float *inL, const float *inR, const float *rsL, const 
             outGate_ = gateTarget > outGate_ ? std::min(gateTarget, outGate_ + gateStep) : std::max(gateTarget, outGate_ - gateStep);
             sigL[i] = l * outGate_;
             sigR[i] = r * outGate_;
+            gainAt[i] = scrubGain_ * outGate_;
+        }
+        if (stretching) {
+            // The ghost's read, pitch-corrected (BRAKE's ramp, wow and flutter were read into it and stay).
+            float wetL[kBlock], wetR[kBlock];
+            // This block's read moved at the head's speed plus the change in how far ahead the ghost is; it is heard
+            // as the head plays it, at transportThen. Read in now, it is transposed as the stretcher takes it in.
+            const double vel = (double)spd + (travel - travelFrom) / (double)n;
+            const float ratio = std::fabs(vel) > 1e-3 ? transportThen / (float)std::fabs(vel) : transpose;
+            ghostRatio_[(size_t)ghostRatioAt_] = std::clamp(ratio, kKeepPitchMinTranspose, kKeepPitchMaxTranspose);
+            ghostRatioAt_ = (ghostRatioAt_ + 1) % (int)ghostRatio_.size(); // now the oldest: read input-latency ago
+            stretch_.process(aheadL, aheadR, wetL, wetR, n, ghostRatio_[(size_t)ghostRatioAt_]);
+            ghostTravel_ = travel;
+            const float mixTarget = stretchWanted ? 1.0f : 0.0f;
+            const float mixStep = 1.0f / (float)TapeStretch::kFade;
+            for (int i = 0; i < n; ++i) {
+                stretchMix_ = mixTarget > stretchMix_ ? std::min(mixTarget, stretchMix_ + mixStep)
+                                                      : std::max(mixTarget, stretchMix_ - mixStep);
+                float l = dryL[i] + (wetL[i] - dryL[i]) * stretchMix_;
+                float r = dryR[i] + (wetR[i] - dryR[i]) * stretchMix_;
+                applyHiss(l, r);
+                sigL[i] = l * gainAt[i];
+                sigR[i] = r * gainAt[i];
+            }
+        } else {
+            stretchMix_ = 0;
         }
         if (clockRunning_) grainPrevQ_ = clockQ_ + clockQpf_ * (n - 1); // (in any mode: switching to sync lands on the grid)
         if (scrubbing_) lastSpd_ = (float)scrubVel_;

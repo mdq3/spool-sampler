@@ -59,7 +59,10 @@ void Engine::prepare(bool resetParams) {
     nextSampleTime_ = -1;
     const float sr = (float)sr_;
     const size_t cap = (size_t)(maxSeconds_ * sr_);
-    for (int t = 0; t < SC_NUM_TRACKS; ++t) tracks_[t].prepare(sr, cap, 0x1234u + 977u * (uint32_t)t, resetParams);
+    for (int t = 0; t < SC_NUM_TRACKS; ++t) {
+        tracks_[t].prepare(sr, cap, 0x1234u + 977u * (uint32_t)t, resetParams);
+        tracks_[t].setStretchBudget(&stretchBudget_);
+    }
     stageL_.assign(cap, 0.0f);
     stageR_.assign(cap, 0.0f);
     stageLen_ = 0;
@@ -164,6 +167,7 @@ void Engine::renderFrames(float *outL, float *outR, int frames) {
         }
     }
 
+    stretchBudget_ = kStretchRestarts;
     float inL[kBlock], inR[kBlock], scratchR[kBlock];
     int done = 0;
     while (done < frames) {

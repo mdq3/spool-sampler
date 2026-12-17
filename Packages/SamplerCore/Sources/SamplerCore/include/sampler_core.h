@@ -72,6 +72,9 @@ typedef enum {
     SC_P_DUB_FEEDBACK,
     SC_P_BRAKE,
     SC_P_SCRUB,         /* 0/1: enables sc_scrub (UI: waveform SCRUB button, locks the calipers) */
+    SC_P_KEEP_PITCH,    /* 0/1: SPEED changes the tape's timing only, not its pitch (Loop: time-stretched, Grain: grains
+                           keep PITCH). BRAKE, scrubbing and wow/flutter still bend the pitch like tape. Not in Chop yet.
+                           Loop mode runs the tape read sc_keep_pitch_lookahead() frames ahead to cover the stretch. */
     /* loop (Loop mode only) */
     SC_P_WOW,           /* slow tape pitch drift, 0..1 */
     SC_P_FLUTTER,       /* fast, slightly random pitch jitter, 0..1 */
@@ -349,6 +352,9 @@ int32_t sc_paste_sample(SCEngine *engine, int32_t track, const float *left, cons
 int32_t sc_paste_take(SCEngine *engine, int32_t track, const float *left, const float *right, int32_t frames,
                       const SCTake *take);
 int32_t sc_paste_pending(const SCEngine *engine);
+/* SC_P_KEEP_PITCH in Loop mode: frames the tape is read ahead of the head for the time stretch (its latency, covered
+   so the stretched tape still plays in step with the head). */
+int32_t sc_keep_pitch_lookahead(const SCEngine *engine);
 /* While SC_G_REC_DUCK_ON is on, duck the whole output by SC_G_REC_DUCK while any track records or overdubs from
  * the mic input (not resample). Turn this on when the output is a loudspeaker the mic can hear: otherwise the
  * other tracks bleed into a new recording at full level, and an overdub writes the loop back on top every pass

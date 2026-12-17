@@ -33,6 +33,7 @@ struct Table {
         set(SC_P_DUB_FEEDBACK, "Dub Feedback", "DUB FB", 0, 1, 0.85f, SC_UNIT_PERCENT);
         set(SC_P_BRAKE, "Brake", "BRAKE", 0, 2, 0.25f, SC_UNIT_SECONDS, false, false, 2.0f);
         set(SC_P_SCRUB, "Scrub", "SCRUB", 0, 1, 0, SC_UNIT_CHOICE, false, D);
+        set(SC_P_KEEP_PITCH, "Keep Pitch", "KEEP PITCH", 0, 1, 0, SC_UNIT_CHOICE, false, D);
 
         set(SC_P_WOW, "Wow", "WOW", 0, 1, 0, SC_UNIT_PERCENT, M, false, 2.0f);
         set(SC_P_FLUTTER, "Flutter", "FLUTTER", 0, 1, 0, SC_UNIT_PERCENT, M, false, 2.0f);
@@ -308,7 +309,7 @@ const char *choiceLabel(int id, int index) {
     if (id == SC_G_CLICK) return pick(clicks, 3);
     if (id == SC_P_LAUNCH) return pick(launches, 3);
     if (id == SC_P_REC_BARS) return pick(recBars, kRecBarsChoices);
-    if (id == SC_P_SCRUB || id == SC_P_BOUNCE || id == SC_P_HEAD2 || id == SC_G_DELAY_REVERSE || id == SC_P_MUTE ||
+    if (id == SC_P_SCRUB || id == SC_P_KEEP_PITCH || id == SC_P_BOUNCE || id == SC_P_HEAD2 || id == SC_G_DELAY_REVERSE || id == SC_P_MUTE ||
         id == SC_P_SOLO || id == SC_G_REC_DUCK_ON || id == SC_G_REC_ECHO_CANCEL || id == SC_P_CRUSH_ON ||
         id == SC_P_RING_ON || id == SC_P_PITCH_ON || id == SC_P_PHASER_ON || id == SC_P_CHORUS_ON || id == SC_P_FILTER_ON ||
         id == SC_P_EQ_ON)

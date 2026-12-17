@@ -32,7 +32,8 @@ enum Page: String, CaseIterable, Identifiable {
             // waveform's SCRUB button. DUB FEEDBACK is left off for now and stays at its default.
             // SYNC (when PLAY / retrigger land) and BARS (how long a new take is) are the track's own; the untitled
             // last section is global (how recording from the mic deals with the speaker's playback, for every track).
-            [ParamSection("PLAYBACK", [SC_P_SPEED, SC_P_BRAKE, SC_P_LAUNCH]),
+            // KEEP PITCH sits by SPEED: it makes SPEED change the timing only.
+            [ParamSection("PLAYBACK", [SC_P_SPEED, SC_P_KEEP_PITCH, SC_P_BRAKE, SC_P_LAUNCH]),
              ParamSection("RECORDING", [SC_P_REC_SOURCE, SC_P_REC_BARS]),
              ParamSection([SC_G_REC_ECHO_CANCEL, SC_G_REC_DUCK_ON, SC_G_REC_DUCK])]
         case .source:

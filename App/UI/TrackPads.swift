@@ -60,9 +60,16 @@ private struct SampleMenu: ViewModifier {
                                 model.setClockFromTrack(track)
                             }
                         }
-                        if sync == .offTempo, let speed = menu.fitSpeed {
+                        // With KEEP PITCH on, SPEED doesn't bend the pitch anyway: only Stretch to (if it can).
+                        if sync == .offTempo, let speed = menu.fitSpeed, menu.stretchSpeed == nil || !menu.keepPitch {
                             Button("Speed to \(String(format: "%.3g", speed))x", systemImage: "gauge.with.needle") {
                                 model.fitTrackToClock(track)
+                            }
+                        }
+                        if sync == .offTempo, let speed = menu.stretchSpeed {
+                            // The same, keeping the pitch (KEEP PITCH on).
+                            Button("Stretch to \(String(format: "%.3g", speed))x", systemImage: "arrow.left.and.right") {
+                                model.stretchTrackToClock(track)
                             }
                         }
                     }
@@ -121,6 +128,8 @@ private struct SampleMenuState: Equatable {
     let clockMeter: String
     let clockFromTrack: (bpm: Float, meter: String)?
     let fitSpeed: Float?
+    let stretchSpeed: Float?
+    let keepPitch: Bool
 
     static func == (a: Self, b: Self) -> Bool {
         a.muted == b.muted && a.soloed == b.soloed && a.empty == b.empty && a.undoableEdit == b.undoableEdit
@@ -128,6 +137,7 @@ private struct SampleMenuState: Equatable {
             && a.tempo == b.tempo && a.takeMeter == b.takeMeter && a.clockTempo == b.clockTempo
             && a.clockMeter == b.clockMeter && a.clockFromTrack?.bpm == b.clockFromTrack?.bpm
             && a.clockFromTrack?.meter == b.clockFromTrack?.meter && a.fitSpeed == b.fitSpeed
+            && a.stretchSpeed == b.stretchSpeed && a.keepPitch == b.keepPitch
     }
 
     @MainActor init(_ model: AppModel, track: Int) {
@@ -147,6 +157,8 @@ private struct SampleMenuState: Equatable {
             ($0.bpm, "\(sc_meter_beats(Int32($0.meter)))/\(sc_meter_unit(Int32($0.meter)))")
         }
         fitSpeed = model.speedToFitClock(track)
+        stretchSpeed = model.stretchToFitClock(track)
+        keepPitch = model.value(SC_P_KEEP_PITCH, track: track) > 0.5
     }
 }
 

@@ -91,7 +91,10 @@ Design pillars
   - [x] Reverse delay
   - [x] Pitch shifter (with doubler)
   - [x] Comb filter
-  - [ ] Time stretch
+  - [x] Time stretch: KEEP PITCH on the TAPE page (Loop: Signalsmith Stretch read ahead of the head; Grain: grains
+        keep PITCH), "Stretch to …x" on the pad menu when off the clock
+    - [ ] Chop mode
+    - [ ] Overdubs on a stretched track (pitch the input to the tape before writing it)
   - [ ] Grain delay
   - [ ] Resonator
   - [ ] Compressor (can it replace normalize?)

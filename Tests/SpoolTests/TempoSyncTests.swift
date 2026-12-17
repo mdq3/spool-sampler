@@ -85,6 +85,20 @@ import Testing
         #expect(m.speedToFitClock(0) == 0.75)
     }
 
+    @Test func stretchPicksTheLeastStretchAndKeepsThePitch() {
+        let m = AppModel()
+        recordBar(m)
+        m.set(SC_G_TEMPO, 150)
+        m.set(SC_P_SPEED, -0.6, track: 0) // Speed to: nearest 0.6 → 0.625; Stretch to: nearest 1 → 1.25
+        #expect(m.speedToFitClock(0) == -0.625)
+        #expect(m.stretchToFitClock(0) == -1.25)
+        m.stretchTrackToClock(0)
+        #expect(m.value(SC_P_KEEP_PITCH, track: 0) == 1)
+        #expect(m.trackSync(0) == .locked)
+        m.setMode(SC_MODE_CHOP) // Chop doesn't keep pitch yet
+        #expect(m.stretchToFitClock(0) == nil)
+    }
+
     @Test func editsKeepTheGridOnlyWhileItIsWholeBeats() {
         let m = AppModel()
         recordBar(m)

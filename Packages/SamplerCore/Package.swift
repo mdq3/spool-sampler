@@ -10,7 +10,11 @@ let package = Package(
     targets: [
         .target(
             name: "SamplerCore",
-            path: "Sources/SamplerCore"
+            path: "Sources/SamplerCore",
+            exclude: ["ThirdParty/README.md", "ThirdParty/LICENSE-signalsmith-stretch.txt",
+                      "ThirdParty/signalsmith-linear/LICENSE.txt"],
+            cxxSettings: [.define("SIGNALSMITH_USE_ACCELERATE")],
+            linkerSettings: [.linkedFramework("Accelerate")]
         ),
         .testTarget(
             name: "SamplerCoreTests",

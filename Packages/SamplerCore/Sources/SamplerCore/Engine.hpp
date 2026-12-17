@@ -105,6 +105,9 @@ private:
     InputRing input_;
     SPSCQueue<Command, 256> commands_;
     Track tracks_[SC_NUM_TRACKS];
+    // KEEP PITCH: stretcher restarts allowed per render, across the tracks (Track::setStretchBudget).
+    static constexpr int kStretchRestarts = 2;
+    int stretchBudget_ = kStretchRestarts;
     // Paste staging: filled by the main thread while pasteBusy_ is false, then swapped into a track
     // by the audio thread (which hands back that track's old buffers and clears the flag).
     std::vector<float> stageL_, stageR_;
