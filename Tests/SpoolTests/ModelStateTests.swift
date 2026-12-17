@@ -281,16 +281,17 @@ import Testing
 
 @MainActor
 @Suite struct EQPanelTests {
-    @Test func eqButtonOpensTheTracksPanel() {
+    @Test func eqButtonTurnsToTheEQTab() {
         let m = AppModel()
         m.tapPage(.master)
-        m.showEQ(track: 2)
-        #expect(m.selectedTrack == 2 && m.eqOpen && m.eqShown)
+        #expect(m.mixerShown && !m.eqShown)
+        m.showEQ(track: 2) // a strip's EQ button: its track, on the EQ tab
+        #expect(m.selectedTrack == 2 && m.mixTab == .eq && m.eqShown && !m.mixerShown)
+        m.selectedTrack = 1 // a track pad picks another track's EQ
+        #expect(m.eqShown)
         m.mixTab = .buses // another tab hides it (and stops the analysis)
         #expect(!m.eqShown)
-        m.mixTab = .mixer
-        m.showEQ(track: nil)
-        #expect(!m.eqOpen && !m.eqShown)
+        #expect(MixTab.allCases == [.mixer, .eq, .buses, .clock]) // in signal order
     }
 
     /// The curves follow a value as soon as it is set (no wait for the audio thread, so a dragged node and its line
@@ -378,7 +379,7 @@ import Testing
         #expect(levels.count == freqs.count)
         #expect(abs(log2(freqs[levels.indices.max { levels[$0] < levels[$1] }!] / 440)) < 0.15)
         #expect(m.mixSpectra[0].allSatisfy { $0 < -60 })
-        m.showEQ(track: 1) // the EQ panel in its place: the strips' analysis stops
+        m.showEQ(track: 1) // the EQ tab instead: the strips' analysis stops
         #expect(!m.mixerShown)
     }
 }

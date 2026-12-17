@@ -1,9 +1,10 @@
 import SamplerCore
 import SwiftUI
 
-/// The selected track's EQ, opened from its mixer strip's EQ button in place of the strips: a header (back to the
-/// mixer, the track, the EQ's ON switch), the graph (drag a node to move it — up and down is a band's gain or a pass's
-/// resonance —, pinch to set the picked node's Q, double tap a node to reset it), the node picker and the picked node's settings.
+/// The selected track's EQ (the MIX page's EQ tab; a mixer strip's EQ button turns to it for its track, and the track
+/// pads pick another): the graph (drag a node to move it — up and down is a band's gain or a pass's resonance —, pinch
+/// to set the picked node's Q, double tap a node to reset it), the EQ's ON switch beside the node picker, and the
+/// picked node's settings.
 struct EQPanel: View {
     @Environment(AppModel.self) private var model
 
@@ -12,36 +13,15 @@ struct EQPanel: View {
         let accent = Theme.tracks[track]
         let on = model.value(SC_P_EQ_ON) > 0.5
         VStack(alignment: .leading, spacing: 14) {
-            ZStack {
-                Text("T\(track + 1) EQ")
-                    .font(Theme.mono(12, weight: .bold))
-                    .tracking(2)
-                    .foregroundStyle(on ? Theme.text : Theme.dim)
-                HStack {
-                    Button {
-                        model.showEQ(track: nil)
-                    } label: {
-                        HStack(spacing: 4) {
-                            Image(systemName: "chevron.left")
-                                .font(.system(size: 12, weight: .bold))
-                            Text("MIXER")
-                                .font(Theme.mono(10, weight: .semibold))
-                        }
-                        .foregroundStyle(Theme.dim)
-                        .padding(.horizontal, 10)
-                        .frame(height: 34)
-                        .background(Theme.panel, in: RoundedRectangle(cornerRadius: 6))
-                    }
-                    .buttonStyle(.plain)
-                    Spacer()
-                    Toggle("EQ", isOn: Binding(get: { on }, set: { model.set(SC_P_EQ_ON, $0 ? 1 : 0) }))
-                        .toggleStyle(CellSwitchStyle(accent: accent))
-                        .frame(width: 56, height: 34)
-                }
-            }
             EQGraph(accent: accent, on: on)
                 .frame(height: 230)
-            EQBandPicker(accent: accent)
+                .accessibilityLabel("Track \(track + 1) EQ")
+            HStack(spacing: 6) {
+                Toggle("Track \(track + 1) EQ", isOn: Binding(get: { on }, set: { model.set(SC_P_EQ_ON, $0 ? 1 : 0) }))
+                    .toggleStyle(CellSwitchStyle(accent: accent))
+                    .frame(width: 56, height: 30)
+                EQBandPicker(accent: accent)
+            }
             KnobGrid(params: model.eqBand.params)
                 .id(model.eqBand) // each node's settings are their own controls
         }

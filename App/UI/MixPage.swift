@@ -1,7 +1,7 @@
 import SamplerCore
 import SwiftUI
 
-/// MIX page: a strip per track plus the output strip, or a track's EQ opened from its strip (MIXER), the shared reverb and delay, each
+/// MIX page: a strip per track plus the output strip (MIXER), the selected track's EQ (EQ), the shared reverb and delay, each
 /// with its settings and a row of per-track send knobs (REVERB / DELAY), or the tempo clock and metronome (CLOCK).
 struct MixPage: View {
     @Environment(AppModel.self) private var model
@@ -9,7 +9,9 @@ struct MixPage: View {
     var body: some View {
         switch model.mixTab {
         case .mixer:
-            if model.eqOpen { EQPanel() } else { Mixer() }
+            Mixer()
+        case .eq:
+            EQPanel()
         case .buses:
             VStack(alignment: .leading, spacing: 20) {
                 bus("REVERB", MixTab.reverbParams, send: SC_P_SEND_REVERB)
@@ -55,20 +57,20 @@ private struct SendRow: View {
     }
 }
 
-/// MIX page tabs: MIXER · REVERB / DELAY, then CLOCK as a small metronome button on the right.
+/// MIX page tabs, in signal order: MIXER · EQ (narrow) · REVERB / DELAY, then CLOCK as a small metronome button on the right.
 struct MixTabBar: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
         HStack(spacing: 6) {
-            ForEach([MixTab.mixer, .buses]) { tab in
+            ForEach([MixTab.mixer, .eq, .buses]) { tab in
                 let selected = model.mixTab == tab
                 Button {
                     model.mixTab = tab
                 } label: {
                     Text(tab.title)
                         .font(Theme.mono(10, weight: .semibold))
-                        .frame(maxWidth: .infinity, minHeight: 34)
+                        .frame(maxWidth: tab == .eq ? 56 : .infinity, minHeight: 34)
                         .foregroundStyle(selected ? Theme.text : Theme.dim)
                         .background(selected ? Theme.selectedControl : Theme.panel, in: RoundedRectangle(cornerRadius: 6))
                 }

@@ -35,21 +35,19 @@ final class AppModel {
         set { fxPicked = newValue }
     }
     var mixTab: MixTab = .mixer
-    /// Whether the MIX page's mixer shows the selected track's EQ panel instead of the strips.
-    var eqOpen = false
     /// The EQ node picked on its graph.
     var eqBand: EQBand = .band2
     /// While the EQ panel is up: the spectrum into and out of the EQ, at `EQAnalyzer.frequencies`.
     private(set) var eqSpectrum = EQAnalyzer.Spectrum()
     @ObservationIgnored private var eqAnalyzer = EQAnalyzer()
     /// Whether the EQ panel is on screen (so the analysis runs).
-    var eqShown: Bool { trayOpen && page == .master && mixTab == .mixer && eqOpen }
+    var eqShown: Bool { trayOpen && page == .master && mixTab == .eq }
     /// While the mixer's strips are up: each track's spectrum out of its EQ, at `EQAnalyzer.frequencies`, for the
     /// previews on their EQ buttons.
     private(set) var mixSpectra = [[Float]](repeating: [], count: CoreEngine.trackCount)
     @ObservationIgnored private var mixAnalyzers = (0..<CoreEngine.trackCount).map { _ in EQAnalyzer() }
     /// Whether the mixer's strips are on screen (so their EQ previews' analysis runs).
-    var mixerShown: Bool { trayOpen && page == .master && mixTab == .mixer && !eqOpen }
+    var mixerShown: Bool { trayOpen && page == .master && mixTab == .mixer }
 
     /// The selected track's EQ curve at `EQAnalyzer.frequencies` (flat while it is off).
     var eqCurve: [Float] { eqCurves().total }
@@ -91,14 +89,10 @@ final class AppModel {
         return params
     }
 
-    /// Opens a track's EQ panel from its mixer strip (selecting the track), or closes it.
-    func showEQ(track: Int?) {
-        if let track {
-            selectedTrack = track
-            eqOpen = true
-        } else {
-            eqOpen = false
-        }
+    /// A mixer strip's EQ button: selects its track and turns to the EQ tab.
+    func showEQ(track: Int) {
+        selectedTrack = track
+        mixTab = .eq
     }
     /// Whether the tray stands tall (up to just under the track pads) rather than half the screen.
     var trayIsTall: Bool { page.tallTray }

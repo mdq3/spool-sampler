@@ -91,15 +91,17 @@ extension Page {
     static let mixerParams: [SCParamID] = [SC_P_LEVEL, SC_P_PAN, SC_P_DRIVE]
 }
 
-/// The MIX page's tabs: the track mixer, then the shared (all-track) reverb and delay, each with
-/// every track's send to it, then the tempo clock and metronome (a small icon tab, also opened by the tempo pad).
+/// The MIX page's tabs, in signal order: the track mixer, the selected track's EQ, then the shared (all-track) reverb
+/// and delay, each with every track's send to it, then the tempo clock and metronome (a small icon tab, also opened
+/// by the tempo pad).
 enum MixTab: String, CaseIterable, Identifiable {
-    case mixer, buses, clock
+    case mixer, eq, buses, clock
 
     var id: String { rawValue }
     var title: String {
         switch self {
         case .mixer: "MIXER"
+        case .eq: "EQ"
         case .buses: "REVERB / DELAY"
         case .clock: "CLOCK"
         }
