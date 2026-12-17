@@ -711,7 +711,7 @@ void Track::updateLoopBlock(int mode, float spd, int frames) {
     bounce_ = loop && base_[SC_P_BOUNCE] > 0.5f;
     if (!loop) dir_ = 1;
     const float n = (float)frames;
-    const float capstan = std::min(2.0f, std::fabs(spd)); // wow/flutter/hiss follow the tape speed
+    const float capstan = std::min(3.0f, std::fabs(spd)); // wow/flutter/hiss follow the tape speed
     const float moving = std::min(1.0f, capstan);
 
     // Wow: a slow sine with a wandering rate. Flutter: a faster sine plus band-limited noise.
