@@ -30,6 +30,7 @@ struct WaveformView: View {
         let scrubbing = model.scrubTrack == model.selectedTrack
         let beatSeconds = model.beatSeconds
         let beatsPerBar = model.beatsPerBar
+        let thresholds = model.envThresholds
 
         GeometryReader { geo in
             Canvas { ctx, size in
@@ -91,6 +92,21 @@ struct WaveformView: View {
                 for g in grainLines {
                     let fade = Double(g.fade)
                     ctx.stroke(line(at: g.position), with: .color(Theme.text.opacity(0.7 * fade * fade)), lineWidth: 1.5)
+                }
+
+                // Level-triggered envelopes: THRESH where the peaks reach it, brightening as the envelope fires.
+                for t in thresholds {
+                    // Above the centre only: the peaks are mirrored, so the top half says it all.
+                    let y = h / 2 - t.offset * h
+                    let color = Theme.text.opacity(0.5 + 0.5 * Double(t.value))
+                    var p = Path()
+                    p.move(to: CGPoint(x: 0, y: y))
+                    p.addLine(to: CGPoint(x: w, y: y))
+                    ctx.stroke(p, with: .color(color), style: StrokeStyle(lineWidth: 1.5, dash: [6, 4]))
+                    let below = EnvThreshold.labelBelow(lineY: y)
+                    ctx.draw(Text(EnvThreshold.label(slot: t.slot, among: thresholds.count))
+                                .font(Theme.mono(9, weight: .bold)).foregroundStyle(color),
+                             at: CGPoint(x: 10, y: below ? y + 3 : y - 3), anchor: below ? .topLeading : .bottomLeading)
                 }
 
                 if let f = o.tapeHead { ctx.stroke(line(at: f), with: .color(Theme.playhead), lineWidth: 3) }

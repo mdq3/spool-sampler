@@ -24,8 +24,9 @@ enum Page: String, CaseIterable, Identifiable {
     }
 
     /// The page's controls: knob grids, one per section, each under its title if it has one (TAPE's
-    /// PLAYBACK / RECORDING); the FX page draws its titled sections as a rail of effects instead.
-    func sections(mode: SCPlayMode, modSlot: Int) -> [ParamSection] {
+    /// PLAYBACK / RECORDING); the FX page draws its titled sections as a rail of effects instead. `envTrigger`: the
+    /// LFO page's slot is an envelope with that trigger (nil: an LFO).
+    func sections(mode: SCPlayMode, modSlot: Int, envTrigger: SCEnvTrigger? = nil) -> [ParamSection] {
         switch self {
         case .tape:
             // START/END are set with the waveform calipers (still modulatable); SCRUB with the
@@ -56,8 +57,7 @@ enum Page: String, CaseIterable, Identifiable {
             // here per effect so the LFO destination list can group them.
             SCInsert.all.map { ParamSection($0.title, [$0.onParam] + $0.params + [$0.mixParam]) }
         case .mod:
-            [ParamSection([SC_MOD_SHAPE, SC_MOD_DEST, SC_MOD_RATE, SC_MOD_DEPTH, SC_MOD_SYNC, SC_MOD_ON]
-                .map { sc_mod_param(Int32(modSlot), $0) })]
+            [ParamSection(Self.modParams(slot: modSlot, envTrigger: envTrigger))]
         case .master:
             // Drawn by MixPage; the shared delay and reverb settings aren't modulatable.
             []
@@ -66,6 +66,25 @@ enum Page: String, CaseIterable, Identifiable {
 }
 
 extension Page {
+    /// An LFO slot's controls. Rows: TYPE, what it is (an LFO's SHAPE, an envelope's TRIGGER), DEST and ON; then an
+    /// LFO's RATE, DEPTH and SYNC, or an envelope's ATTACK, DECAY, DEPTH and what its trigger listens to (Level:
+    /// THRESH; Clock: the note value; Slice: the track's SLICES, the same as on the Chop page; Loop: nothing).
+    static func modParams(slot: Int, envTrigger: SCEnvTrigger?) -> [SCParamID] {
+        func f(_ field: SCModField) -> SCParamID { sc_mod_param(Int32(slot), field) }
+        guard let envTrigger else {
+            return [f(SC_MOD_TYPE), f(SC_MOD_SHAPE), f(SC_MOD_DEST), f(SC_MOD_ON),
+                    f(SC_MOD_RATE), f(SC_MOD_DEPTH), f(SC_MOD_SYNC)]
+        }
+        let listens: [SCParamID] = switch envTrigger {
+        case SC_ENV_LEVEL: [f(SC_MOD_THRESH)]
+        case SC_ENV_CLOCK: [f(SC_MOD_NOTE)]
+        case SC_ENV_SLICE: [SC_P_SLICES]
+        default: []
+        }
+        return [f(SC_MOD_TYPE), f(SC_MOD_TRIGGER), f(SC_MOD_DEST), f(SC_MOD_ON),
+                f(SC_MOD_ATTACK), f(SC_MOD_DECAY), f(SC_MOD_ENV_DEPTH)] + listens
+    }
+
     /// Whether the page's tray stands tall (up to just under the track pads) rather than half the screen.
     var tallTray: Bool { self == .master }
 
@@ -257,12 +276,12 @@ extension Page {
     /// dropdown can say what a param belongs to. Inside a group the section name is dropped from
     /// the label ("Delay Send" under DELAY reads "Send"). Only the given source mode's params are
     /// listed (a GRAIN track offers no SLICE settings); `nil` lists every mode's. Given the LFO `slot`
-    /// the list is for, that LFO's own RATE and DEPTH are left out: an LFO has one destination, so
+    /// the list is for, that LFO's own RATE and DEPTHs are left out: an LFO has one destination, so
     /// aimed at itself it would move nothing you can hear.
     static func modDestGroups(mode: SCPlayMode?, slot: Int? = nil) -> [ChoiceGroup] {
         let groups = modDestGroupsByMode[mode?.rawValue ?? UInt32.max] ?? []
         guard let slot else { return groups }
-        let own = Set([SC_MOD_RATE, SC_MOD_DEPTH].compactMap { field -> Int? in
+        let own = Set([SC_MOD_RATE, SC_MOD_DEPTH, SC_MOD_ENV_DEPTH].compactMap { field -> Int? in
             let p = sc_mod_param(Int32(slot), field)
             return (1...max(1, Int(sc_mod_dest_count()))).first { sc_mod_dest_param(Int32($0)) == p }
         })
@@ -324,8 +343,10 @@ extension Page {
                 add("EQ", EQBand.all.flatMap(\.params))
             }
         }
-        // Other LFOs' rate and depth ("LFO 2 Rate" reads "2 Rate" under LFO).
-        add("LFO", (0..<Int32(SC_NUM_MODS)).flatMap { [sc_mod_param($0, SC_MOD_RATE), sc_mod_param($0, SC_MOD_DEPTH)] })
+        // Other LFOs' rate and depth, and an envelope's depth ("LFO 2 Rate" reads "2 Rate" under LFO).
+        add("LFO", (0..<Int32(SC_NUM_MODS)).flatMap {
+            [sc_mod_param($0, SC_MOD_RATE), sc_mod_param($0, SC_MOD_DEPTH), sc_mod_param($0, SC_MOD_ENV_DEPTH)]
+        })
         // Anything modulatable that isn't on a page yet.
         add("OTHER", dests.filter { !placed.contains($0) }.map { sc_mod_dest_param(Int32($0)) })
         return groups

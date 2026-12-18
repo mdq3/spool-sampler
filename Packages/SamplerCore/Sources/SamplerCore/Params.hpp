@@ -49,6 +49,11 @@ inline int recBarsCount(int value) { return value >= 0 && value < kRecBarsChoice
 constexpr int kNoteCount = SC_NOTE_COUNT;
 constexpr float kNoteQuarters[kNoteCount] = {1.0f / 16, 1.0f / 12, 1.0f / 8, 1.0f / 6, 1.0f / 4, 1.0f / 3, 3.0f / 8,
                                              1.0f / 2, 2.0f / 3, 3.0f / 4, 1, 4.0f / 3, 3.0f / 2, 2, 3, 4};
+inline bool isModNoteParam(int id) {
+    return id >= SC_P_MOD1_SHAPE && id < SC_P_MOD1_SHAPE + SC_NUM_MODS * SC_MOD_FIELDS &&
+           (id - SC_P_MOD1_SHAPE) % SC_MOD_FIELDS == SC_MOD_NOTE;
+}
+inline bool isNoteParam(int id) { return id == SC_P_GRAIN_NOTE || id == SC_G_DELAY_NOTE || isModNoteParam(id); }
 inline int noteIndex(int id, float value) {
     int v = (int)(value + 0.5f);
     v = v < 0 ? 0 : v >= kNoteCount ? kNoteCount - 1 : v;
@@ -56,7 +61,7 @@ inline int noteIndex(int id, float value) {
 }
 /// A note value param's value -> quarter notes (0 for any other param).
 inline float noteQuarters(int id, float value) {
-    return id == SC_P_GRAIN_NOTE || id == SC_G_DELAY_NOTE ? kNoteQuarters[noteIndex(id, value)] : 0.0f;
+    return isNoteParam(id) ? kNoteQuarters[noteIndex(id, value)] : 0.0f;
 }
 // Comb filter type: the comb's delay as a frequency (sample rate / delay), from |SC_P_FILTER|.
 constexpr float kCombLowHz = 30.0f, kCombHighHz = 4000.0f;
@@ -76,6 +81,6 @@ void describeModRate(float rate, bool synced, char *out, int maxLen);
 
 inline int modParam(int slot, int field) { return SC_P_MOD1_SHAPE + slot * SC_MOD_FIELDS + field; }
 /// True for any LFO slot's params (SC_P_MODn_*).
-inline bool isModParam(int id) { return id >= SC_P_MOD1_SHAPE && id <= SC_P_MOD4_ON; }
+inline bool isModParam(int id) { return id >= SC_P_MOD1_SHAPE && id <= SC_P_MOD4_ENV_DEPTH; }
 
 } // namespace sc

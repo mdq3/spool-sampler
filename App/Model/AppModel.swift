@@ -82,7 +82,7 @@ final class AppModel {
         var params = trackValues[t]
         for slot in 0..<Int(SC_NUM_MODS) {
             guard value(sc_mod_param(Int32(slot), SC_MOD_ON), track: t) > 0.5,
-                  value(sc_mod_param(Int32(slot), SC_MOD_DEPTH), track: t) != 0 else { continue }
+                  value(modDepthParam(slot: slot, track: t), track: t) != 0 else { continue }
             let dest = sc_mod_dest_param(Int32(value(sc_mod_param(Int32(slot), SC_MOD_DEST), track: t).rounded()))
             if EQBand.containing(dest) != nil, let e = effectiveValue(dest, track: t) { params[Int(dest.rawValue)] = e }
         }
@@ -347,6 +347,40 @@ final class AppModel {
     func fxIsOn(_ fx: SCInsert) -> Bool { value(fx.onParam) > 0.5 }
 
     func lfoIsOn(slot: Int) -> Bool { value(sc_mod_param(Int32(slot), SC_MOD_ON)) > 0.5 }
+
+    /// A slot's envelope trigger, or nil while the slot is an LFO.
+    func envTrigger(slot: Int, track: Int? = nil) -> SCEnvTrigger? {
+        guard value(sc_mod_param(Int32(slot), SC_MOD_TYPE), track: track) > 0.5 else { return nil }
+        return SCEnvTrigger(rawValue: UInt32(value(sc_mod_param(Int32(slot), SC_MOD_TRIGGER), track: track).rounded()))
+    }
+
+    /// The DEPTH that sets how far a slot moves its destination: an LFO's, or an envelope's (-1…1).
+    func modDepthParam(slot: Int, track: Int? = nil) -> SCParamID {
+        sc_mod_param(Int32(slot), envTrigger(slot: slot, track: track) == nil ? SC_MOD_DEPTH : SC_MOD_ENV_DEPTH)
+    }
+
+    /// A choice param's options when not all are offered: an envelope's Slice trigger only in Slice (Chop) mode.
+    func offeredChoices(_ p: SCParamID) -> [Int]? {
+        guard Page.isModField(p, SC_MOD_TRIGGER), mode != SC_MODE_CHOP else { return nil }
+        return [SC_ENV_LEVEL, SC_ENV_CLOCK, SC_ENV_LOOP].map { Int($0.rawValue) }
+    }
+
+    /// The selected track's Level-triggered envelopes that are on: each one's slot, THRESH as a gain, and its value
+    /// now (0…1), for the line the waveform draws at the threshold.
+    var envThresholds: [EnvThreshold] {
+        let st = selectedState
+        return (0..<Int(SC_NUM_MODS)).compactMap { slot in
+            guard lfoIsOn(slot: slot), envTrigger(slot: slot) == SC_ENV_LEVEL else { return nil }
+            let db = value(sc_mod_param(Int32(slot), SC_MOD_THRESH))
+            let v = withUnsafeBytes(of: st.modValues) { $0.bindMemory(to: Float.self)[slot] }
+            return EnvThreshold(slot: slot, gain: pow(10, db / 20), value: v)
+        }
+    }
+
+    /// The controls the LFO page shows for the selected slot.
+    var modSections: [ParamSection] {
+        Page.mod.sections(mode: mode, modSlot: modSlot, envTrigger: envTrigger(slot: modSlot))
+    }
 
     /// Flip an effect's ON switch on the selected track (a double tap on its block on the FX rail).
     func toggleFX(_ fx: SCInsert) { set(fx.onParam, fxIsOn(fx) ? 0 : 1) }

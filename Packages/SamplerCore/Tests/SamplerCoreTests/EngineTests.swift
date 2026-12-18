@@ -14,7 +14,7 @@ final class Harness {
         allSwitchesOn()
     }
 
-    /// Turns every insert's and LFO's ON switch on with MIX / DEPTH at 0 (and BITS at 16), so a test sets
+    /// Turns every insert's and LFO's ON switch on with MIX / DEPTH (and an envelope's DEPTH) at 0 (and BITS at 16), so a test sets
     /// only the amount it wants to hear. `OnSwitchTests` covers the switches themselves.
     func allSwitchesOn() {
         let inserts: [(SCParamID, SCParamID)] = [(SC_P_CRUSH_ON, SC_P_CRUSH_MIX), (SC_P_RING_ON, SC_P_RING_MIX),
@@ -29,6 +29,7 @@ final class Harness {
             for slot: Int32 in 0..<Int32(SC_NUM_MODS) {
                 set(sc_mod_param(slot, SC_MOD_ON), 1, track: t)
                 set(sc_mod_param(slot, SC_MOD_DEPTH), 0, track: t)
+                set(sc_mod_param(slot, SC_MOD_ENV_DEPTH), 0, track: t)
             }
         }
     }

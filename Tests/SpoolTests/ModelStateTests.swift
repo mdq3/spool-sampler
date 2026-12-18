@@ -234,6 +234,55 @@ import Testing
         #expect(!m.isSwitchedOff(SC_P_LEVEL))
     }
 
+    @Test func aSlotTurnedEnvelopeShowsItsControls() {
+        let m = AppModel()
+        m.modSlot = 1
+        #expect(m.envTrigger(slot: 1) == nil)
+        #expect(m.modDepthParam(slot: 1) == sc_mod_param(1, SC_MOD_DEPTH))
+        #expect(m.modSections.flatMap(\.params).contains(sc_mod_param(1, SC_MOD_SHAPE)))
+        m.set(sc_mod_param(1, SC_MOD_TYPE), 1)
+        #expect(m.envTrigger(slot: 1) == SC_ENV_LEVEL) // the default trigger
+        #expect(m.modDepthParam(slot: 1) == sc_mod_param(1, SC_MOD_ENV_DEPTH))
+        let ids = m.modSections.flatMap(\.params)
+        #expect(ids.contains(sc_mod_param(1, SC_MOD_ATTACK)) && ids.contains(sc_mod_param(1, SC_MOD_THRESH)))
+        #expect(!ids.contains(sc_mod_param(1, SC_MOD_SHAPE)))
+        #expect(m.isSwitchedOff(sc_mod_param(1, SC_MOD_ATTACK))) // greyed with its slot off
+        #expect(m.display(sc_mod_param(1, SC_MOD_NOTE), m.value(sc_mod_param(1, SC_MOD_NOTE))) == "1/4")
+        #expect(m.display(sc_mod_param(1, SC_MOD_TRIGGER), 0) == "Level")
+        #expect(m.display(sc_mod_param(1, SC_MOD_TYPE), 1) == "Envelope")
+    }
+
+    @Test func theSliceTriggerIsOfferedInSliceModeOnly() {
+        let m = AppModel()
+        let trigger = sc_mod_param(0, SC_MOD_TRIGGER)
+        let slice = Int(SC_ENV_SLICE.rawValue)
+        #expect(m.offeredChoices(trigger)?.contains(slice) == false)
+        #expect(m.offeredChoices(trigger)?.count == 3)
+        #expect(m.offeredChoices(sc_mod_param(0, SC_MOD_SHAPE)) == nil) // other choices: all of them
+        m.setMode(SC_MODE_CHOP)
+        #expect(m.offeredChoices(trigger) == nil)
+    }
+
+    @Test func theWaveformShowsEachLevelEnvelopesThreshold() throws {
+        let m = AppModel()
+        #expect(m.envThresholds.isEmpty)
+        m.set(sc_mod_param(2, SC_MOD_TYPE), 1)
+        m.set(sc_mod_param(2, SC_MOD_THRESH), -12)
+        #expect(m.envThresholds.isEmpty) // off
+        m.set(sc_mod_param(2, SC_MOD_ON), 1)
+        let t = try #require(m.envThresholds.first)
+        #expect(m.envThresholds.count == 1 && t.slot == 2)
+        #expect(abs(t.gain - 0.2512) < 0.001)
+        #expect(abs(t.offset - CGFloat(0.2512.squareRoot() * 0.42)) < 0.001) // the peaks' scale
+        #expect(EnvThreshold.label(slot: 2, among: 1) == "ENV")
+        #expect(EnvThreshold.label(slot: 2, among: 2) == "ENV 3")
+        // Near the top the label drops below its line, clear of the status text.
+        #expect(!EnvThreshold.labelBelow(lineY: 120))
+        #expect(EnvThreshold.labelBelow(lineY: 30))
+        m.set(sc_mod_param(2, SC_MOD_TRIGGER), Float(SC_ENV_CLOCK.rawValue))
+        #expect(m.envThresholds.isEmpty) // only Level listens to a threshold
+    }
+
     @Test func lfosFollowTheirOnSwitch() {
         let m = AppModel()
         #expect(!m.lfoIsOn(slot: 2)) // off by default

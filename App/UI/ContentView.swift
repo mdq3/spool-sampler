@@ -365,7 +365,7 @@ struct PageControls: View {
     }
 
     @ViewBuilder private var knobs: some View {
-        let sections = model.page.sections(mode: model.mode, modSlot: model.modSlot)
+        let sections = model.page == .mod ? model.modSections : model.page.sections(mode: model.mode, modSlot: model.modSlot)
         if sections.isEmpty && model.page == .source {
             Text("Plays straight from the tape head.\nShape it on the TAPE page, or switch to CHOP or GRAIN above.")
                 .font(Theme.mono(10))
@@ -568,6 +568,7 @@ struct ParamControl: View {
                 label: spec.shortName,
                 optionLabel: { model.display(p, Float($0)) },
                 groups: Page.isModDestParam(p) ? Page.modDestGroups(mode: model.mode, slot: Page.modSlot(of: p)) : nil,
+                offered: model.offeredChoices(p),
                 style: Page.columnSpan(p) > 1 ? .split : .dropdown,
                 disabled: model.isDisabled(p)
             ) { model.set(p, $0) }
@@ -633,9 +634,11 @@ struct ModSlotBar: View {
             ForEach(0..<Int(SC_NUM_MODS), id: \.self) { slot in
                 let selected = model.modSlot == slot
                 let on = model.lfoIsOn(slot: slot)
-                let value = on ? modValue(st, slot) : 0
+                // An envelope (0…1) is drawn the way its DEPTH moves things: to the left when negative.
+                let flip = model.envTrigger(slot: slot) != nil && model.value(model.modDepthParam(slot: slot)) < 0
+                let value = on ? modValue(st, slot) * (flip ? -1 : 1) : 0
                 VStack(spacing: 4) {
-                    Text("LFO \(slot + 1)")
+                    Text("\(model.envTrigger(slot: slot) == nil ? "LFO" : "ENV") \(slot + 1)")
                         .font(Theme.mono(10, weight: .semibold))
                     BipolarBar(value: value, color: accent)
                         .frame(height: 4)

@@ -14,6 +14,8 @@ struct ChoiceSelector: View {
     /// Dropdown sections (e.g. LFO destinations by device). The closed menu still shows
     /// `optionLabel`, so the selection keeps its full name.
     var groups: [ChoiceGroup]? = nil
+    /// The options offered, if not all of the param's range (the selected one is always listed).
+    var offered: [Int]? = nil
     var style: Style = .dropdown
     /// Faded and ignoring taps, like a disabled `Knob`.
     var disabled = false
@@ -23,7 +25,11 @@ struct ChoiceSelector: View {
 
     private static let height: CGFloat = 62
 
-    private var options: [Int] { Array(Int(spec.minValue.rounded())...Int(spec.maxValue.rounded())) }
+    private var options: [Int] {
+        let all = Array(Int(spec.minValue.rounded())...Int(spec.maxValue.rounded()))
+        guard let offered else { return all }
+        return all.filter { offered.contains($0) || $0 == selected }
+    }
     private var selected: Int { Int(value.rounded()) }
     private var isLFOShape: Bool { LFOShapeIcon.isShapeParam(spec.id) }
 

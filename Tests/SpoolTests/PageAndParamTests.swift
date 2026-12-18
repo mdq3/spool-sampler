@@ -36,7 +36,7 @@ import Testing
         let params = Page.modDestGroups(mode: SC_MODE_LOOP, slot: slot)
             .flatMap { $0.options.map { sc_mod_dest_param(Int32($0.value)) } }
         for m in 0..<Int32(SC_NUM_MODS) {
-            for field in [SC_MOD_RATE, SC_MOD_DEPTH] {
+            for field in [SC_MOD_RATE, SC_MOD_DEPTH, SC_MOD_ENV_DEPTH] {
                 #expect(params.contains(sc_mod_param(m, field)) == (Int(m) != slot))
             }
         }
@@ -107,6 +107,23 @@ import Testing
         #expect(ids.contains(sc_mod_param(Int32(slot), SC_MOD_DEST)))
         #expect(ids.contains(sc_mod_param(Int32(slot), SC_MOD_ON)))
         #expect(ids.allSatisfy { Page.modSlot(of: $0) == slot })
+    }
+
+    @Test func anEnvelopeSlotShowsWhatItsTriggerListensTo() {
+        func ids(_ trigger: SCEnvTrigger?) -> [SCParamID] {
+            Page.mod.sections(mode: SC_MODE_LOOP, modSlot: 2, envTrigger: trigger).flatMap(\.params)
+        }
+        let p = { (field: SCModField) in sc_mod_param(2, field) }
+        #expect(ids(nil) == [p(SC_MOD_TYPE), p(SC_MOD_SHAPE), p(SC_MOD_DEST), p(SC_MOD_ON),
+                             p(SC_MOD_RATE), p(SC_MOD_DEPTH), p(SC_MOD_SYNC)])
+        let env = [p(SC_MOD_TYPE), p(SC_MOD_TRIGGER), p(SC_MOD_DEST), p(SC_MOD_ON),
+                   p(SC_MOD_ATTACK), p(SC_MOD_DECAY), p(SC_MOD_ENV_DEPTH)]
+        #expect(ids(SC_ENV_LEVEL) == env + [p(SC_MOD_THRESH)])
+        #expect(ids(SC_ENV_CLOCK) == env + [p(SC_MOD_NOTE)])
+        #expect(ids(SC_ENV_SLICE) == env + [SC_P_SLICES])
+        #expect(ids(SC_ENV_LOOP) == env)
+        // Each row fills the four columns.
+        #expect(ids(nil).map { Page.columnSpan($0) }.reduce(0, +) == 8)
     }
 
     @Test func modFieldsAreRecognised() {

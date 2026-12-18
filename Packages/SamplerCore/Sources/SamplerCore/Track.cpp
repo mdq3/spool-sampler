@@ -228,7 +228,11 @@ void Track::resetLfos() {
         l.rng = Rng(seed_ * 31u + (uint32_t)m * 7919u + 1u);
         modAmount_[m] = 0;
         modOut[m].store(0);
+        envs_[m] = Envelope{};
     }
+    envLevel_ = 0;
+    envSlice_ = envLoop_ = INT64_MIN;
+    sliceFired_ = false;
 }
 
 void Track::finishRecording() {
@@ -527,7 +531,8 @@ void Track::updateParams(int n) {
     auto onTapeClock = [](int p) { return p == SC_P_SPEED || p == SC_P_START || p == SC_P_END; };
     bool nominalUsed = false;
     for (int m = 0; m < SC_NUM_MODS; ++m)
-        nominalUsed |= base_[modParam(m, SC_MOD_ON)] > 0.5f && base_[modParam(m, SC_MOD_SYNC)] > 0.5f &&
+        nominalUsed |= base_[modParam(m, SC_MOD_ON)] > 0.5f && base_[modParam(m, SC_MOD_TYPE)] < 0.5f &&
+                       base_[modParam(m, SC_MOD_SYNC)] > 0.5f &&
                        base_[modParam(m, SC_MOD_DEPTH)] != 0.0f &&
                        onTapeClock(modDestParam((int)base_[modParam(m, SC_MOD_DEST)]));
     const double baseWin = std::max(std::fabs((double)base_[SC_P_END] - base_[SC_P_START]) * (double)len_,
@@ -559,15 +564,60 @@ void Track::updateParams(int n) {
         const int p = modDestParam((int)base_[modParam(m, SC_MOD_DEST)]);
         if (isModParam(p) && modAmount_[m] != 0.0f) applyMod(p, modAmount_[m]);
     }
+    // What fires envelopes this block: the head crossing into a new slice or loop, the clock crossing a note.
+    const bool headRuns = len_ > 0 && playing_ && !scrubbing_ && transport_ > 0.05f;
+    const int slices = std::max(1, (int)eff_[SC_P_SLICES]);
+    const int64_t sliceNow = loopCount_ * slices + (int64_t)std::floor(tapePhase_ * slices);
+    bool sliceCrossed = (int)base_[SC_P_MODE] == SC_MODE_CHOP ? sliceFired_ : headRuns && sliceNow != envSlice_;
+    if (envSlice_ == INT64_MIN && (int)base_[SC_P_MODE] != SC_MODE_CHOP) sliceCrossed = false; // nothing to cross yet
+    const bool loopCrossed = headRuns && envLoop_ != INT64_MIN && loopCount_ != envLoop_;
+    sliceFired_ = false;
+    envSlice_ = headRuns ? sliceNow : INT64_MIN;
+    envLoop_ = headRuns ? loopCount_ : INT64_MIN;
+    const double clockEnd = clockQ_ + clockQpf_ * (n - 1);
     for (int m = 0; m < SC_NUM_MODS; ++m) {
-        const int shape = (int)base_[modParam(m, SC_MOD_SHAPE)];
-        const float rate = eff_[modParam(m, SC_MOD_RATE)];
-        const float depth = eff_[modParam(m, SC_MOD_DEPTH)];
-        const bool synced = base_[modParam(m, SC_MOD_SYNC)] > 0.5f;
         const int dest = (int)base_[modParam(m, SC_MOD_DEST)];
         const int p = modDestParam(dest);
-        const double clock = onTapeClock(p) ? nominalLoopPos_ : loopPosition;
-        const float value = lfos_[m].advance(shape, rate, synced, n, sr_, clock, len_ > 0 && playing_);
+        float value, depth;
+        if (base_[modParam(m, SC_MOD_TYPE)] > 0.5f) {
+            Envelope &env = envs_[m];
+            bool fire = false;
+            switch ((int)base_[modParam(m, SC_MOD_TRIGGER)]) {
+            case SC_ENV_LEVEL: {
+                const float thresh = std::pow(10.0f, base_[modParam(m, SC_MOD_THRESH)] / 20.0f);
+                if (env.armed && envLevel_ >= thresh) {
+                    fire = true;
+                    env.armed = false;
+                } else if (!env.armed && envLevel_ < thresh * 0.5f) {
+                    env.armed = true;
+                }
+                break;
+            }
+            case SC_ENV_SLICE: fire = sliceCrossed; break;
+            case SC_ENV_CLOCK: {
+                const double q = (double)noteQuarters(modParam(m, SC_MOD_NOTE), base_[modParam(m, SC_MOD_NOTE)]);
+                fire = clockRunning_ && q > 0 && std::floor(clockEnd / q) != std::floor(envPrevQ_ / q);
+                break;
+            }
+            case SC_ENV_LOOP: fire = loopCrossed; break;
+            default: break;
+            }
+            if (fire) env.trigger();
+            value = env.advance(base_[modParam(m, SC_MOD_ATTACK)], base_[modParam(m, SC_MOD_DECAY)], n, sr_);
+            depth = eff_[modParam(m, SC_MOD_ENV_DEPTH)];
+            // The LFO keeps its phase while the slot is an envelope, so it comes back in step.
+            lfos_[m].advance((int)base_[modParam(m, SC_MOD_SHAPE)], eff_[modParam(m, SC_MOD_RATE)],
+                             base_[modParam(m, SC_MOD_SYNC)] > 0.5f, n, sr_, loopPosition, len_ > 0 && playing_);
+        } else {
+            const int shape = (int)base_[modParam(m, SC_MOD_SHAPE)];
+            const float rate = eff_[modParam(m, SC_MOD_RATE)];
+            const bool synced = base_[modParam(m, SC_MOD_SYNC)] > 0.5f;
+            const double clock = onTapeClock(p) ? nominalLoopPos_ : loopPosition;
+            value = lfos_[m].advance(shape, rate, synced, n, sr_, clock, len_ > 0 && playing_);
+            depth = eff_[modParam(m, SC_MOD_DEPTH)];
+            // Out of use, the envelope rests (and re-arms), so it starts from 0 when the slot becomes one.
+            envs_[m] = Envelope{};
+        }
         modOut[m].store(value, std::memory_order_relaxed);
         // An LFO that is off keeps running (so it is in phase when switched back on) but moves nothing.
         const bool on = base_[modParam(m, SC_MOD_ON)] > 0.5f;
@@ -575,6 +625,7 @@ void Track::updateParams(int n) {
         if (p < 0 || !on || depth == 0.0f || isModParam(p)) continue;
         applyMod(p, depth * value);
     }
+    if (clockRunning_) envPrevQ_ = clockEnd;
     // fromNorm already rounds discrete params.
     for (int p = 0; p < SC_TRACK_PARAM_COUNT; ++p) effectiveOut[p].store(eff_[p], std::memory_order_relaxed);
     // After the telemetry, so the UI still shows the MIX a switched-off effect would have.
@@ -953,7 +1004,10 @@ void Track::checkSliceTrigger(float spd) {
     const int64_t idx = loopCount_ * N + (int64_t)std::floor(tapePhase_ * N);
     if (idx != lastTrigger_) {
         lastTrigger_ = idx;
-        if (rng_.uniform() < eff_[SC_P_CHANCE]) triggerSlice(N, spd);
+        if (rng_.uniform() < eff_[SC_P_CHANCE]) {
+            triggerSlice(N, spd);
+            sliceFired_ = true; // fires SC_ENV_SLICE envelopes at the next block
+        }
     }
 }
 
@@ -1606,6 +1660,16 @@ void Track::process(const float *inL, const float *inR, const float *rsL, const 
         if (!playing_ && transport_ <= 0.0f && status_ != SC_TRACK_STOPPED) status_ = SC_TRACK_STOPPED;
         if (scrubbing_) rewindPending_ = false; // the hand has the tape now
         if (rewindPending_ && transport_ <= 0.0f) rewind();
+    }
+
+    // ---- the level SC_ENV_LEVEL envelopes listen to: a peak follower on the source (before the inserts, so an
+    // envelope on an effect or the level doesn't change what it hears), released over ~50 ms so a low note's cycles
+    // don't read as separate hits.
+    {
+        float peak = 0;
+        for (int i = 0; i < n; ++i) peak = std::max(peak, std::max(std::fabs(sigL[i]), std::fabs(sigR[i])));
+        const float release = std::exp(-(float)n / (0.05f * sr_));
+        envLevel_ = std::max(peak, envLevel_ * release);
     }
 
     // ---- insert fx, in the track's chosen order (SC_P_FX_ORDER)

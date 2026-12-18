@@ -218,3 +218,24 @@ struct GrainLine: Equatable {
         return g.age < life ? g : nil
     }
 }
+
+/// A Level-triggered envelope's THRESH (`AppModel.envThresholds`), drawn on the waveform as a line above the centre
+/// where the peaks reach it, labelled ENV (ENV n when several are on).
+struct EnvThreshold: Equatable {
+    let slot: Int
+    /// THRESH as a linear gain (peak amplitude).
+    let gain: Float
+    /// The envelope's value now (0…1): the line brightens as it fires.
+    let value: Float
+
+    /// Distance from the centre, as a fraction of the height, on the waveform's peak scale (√amplitude x 0.42).
+    var offset: CGFloat { CGFloat(min(1, gain.squareRoot())) * 0.42 }
+
+    static func label(slot: Int, among count: Int) -> String { count > 1 ? "ENV \(slot + 1)" : "ENV" }
+
+    /// The waveform's status text ("7.31s · PLAY") takes its top `statusBand` points; the label sits above its line
+    /// unless that would run into it (THRESH near the top), then below.
+    static let statusBand: CGFloat = 22
+    static let labelHeight: CGFloat = 12
+    static func labelBelow(lineY: CGFloat) -> Bool { lineY - 3 - labelHeight < statusBand }
+}

@@ -117,6 +117,13 @@ Grain DENSITY and delay TIME each have a SYNC (Free / Tempo): on Tempo a second 
 **Modulation.** 4 LFOs per track (`SC_P_MODn_*`). Destination is an index into the list of
 modulatable params (`sc_mod_dest_param`). Modulation is applied in *normalized* space at control
 rate (every 32 frames); `sc_effective_param` returns the post-modulation value for UI rings.
+A slot can instead be an envelope (`SC_MOD_TYPE`, `Envelope` in `Track.hpp`): ATTACK / DECAY, a bipolar
+`SC_MOD_ENV_DEPTH`, fired (`SCEnvTrigger`, checked per block in `Track::updateParams`) by the track's level (a peak
+follower on the source before the inserts, `envLevel_`), each slice (Chop: the slices that play, `sliceFired_`), the
+clock crossing a note value, or the loop wrap (the UI offers Slice only in Chop mode, `AppModel.offeredChoices`).
+The LFO page swaps the slot's controls by type (`Page.modParams`); the waveform draws each Level envelope's THRESH
+(`EnvThreshold`, on the peaks' √amplitude scale).
+Tune against `EnvelopeModTests`.
 
 ## Real-time rules (audio thread code in the core)
 

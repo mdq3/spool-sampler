@@ -5,7 +5,9 @@
 #include "TapeStretch.hpp"
 #include "sampler_core.h"
 
+#include <algorithm>
 #include <atomic>
+#include <cmath>
 #include <cstdint>
 #include <vector>
 
@@ -25,6 +27,30 @@ struct LFO {
     Rng rng;
 
     float advance(int shape, float rate, bool synced, int frames, float sr, double loopPosition, bool hasLoop);
+};
+
+/// Envelope modulator (SC_MOD_TYPE_ENV): a linear rise to 1 over ATTACK from wherever it is when triggered, then an
+/// exponential fall to 0 over DECAY (to -60 dB). Stepped once per control block, like an LFO.
+struct Envelope {
+    float value = 0;
+    bool rising = false;
+    bool armed = true; // SC_ENV_LEVEL: can fire (the level has fallen far enough below THRESH since it last did)
+
+    void trigger() { rising = true; }
+    float advance(float attackMs, float decayMs, int frames, float sr) {
+        const float dt = (float)frames / sr * 1000.0f;
+        if (rising) {
+            value += dt / std::max(attackMs, 0.001f);
+            if (value >= 1.0f) {
+                value = 1.0f;
+                rising = false;
+            }
+        } else if (value > 0.0f) {
+            value *= std::exp(-6.9078f * dt / std::max(decayMs, 1.0f));
+            if (value < 1e-4f) value = 0.0f;
+        }
+        return value;
+    }
 };
 
 class Track {
@@ -85,7 +111,7 @@ public:
     /// Tempo-synced grains (SC_P_GRAIN_SYNC) land on the clock's grid: where the next process() begins in quarter notes
     /// (Clock::blockQuarters) and quarter notes a frame, or `running` false (they keep the tempo then, from `bpm`).
     void setClock(bool running, double quarters, double quartersPerFrame, float bpm) {
-        if (running && !clockRunning_) grainPrevQ_ = -1.0; // the clock (re)started at 0: a grain on its first frame
+        if (running && !clockRunning_) grainPrevQ_ = envPrevQ_ = -1.0; // the clock (re)started at 0: a grain on its first frame
         clockRunning_ = running;
         clockQ_ = quarters;
         clockQpf_ = quartersPerFrame;
@@ -315,6 +341,14 @@ private:
     float bpm_ = 120;
 
     LFO lfos_[SC_NUM_MODS];
+    Envelope envs_[SC_NUM_MODS];
+    // Envelope triggers (updateEnvTriggers): the track's level (a peak follower on its source, before the inserts,
+    // as of the last block), the slice and loop the head was in, whether a Chop slice played since the last block,
+    // and the clock's position at the end of the last block (quarters, -1: just started).
+    float envLevel_ = 0;
+    int64_t envSlice_ = INT64_MIN, envLoop_ = INT64_MIN;
+    bool sliceFired_ = false;
+    double envPrevQ_ = -1.0;
     // Each LFO's last output x its effective depth (normalized offset), applied to other LFOs'
     // RATE/DEPTH one block later.
     float modAmount_[SC_NUM_MODS] = {};

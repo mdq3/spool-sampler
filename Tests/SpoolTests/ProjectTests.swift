@@ -34,6 +34,10 @@ import Testing
         a.set(SC_P_LEVEL, 0.4, track: 3)
         a.set(SC_P_MODE, Float(SC_MODE_GRAIN.rawValue), track: 1)
         a.set(sc_mod_param(1, SC_MOD_DEST), 3, track: 1)
+        a.set(sc_mod_param(3, SC_MOD_TYPE), 1, track: 1)
+        a.set(sc_mod_param(3, SC_MOD_TRIGGER), Float(SC_ENV_LEVEL.rawValue), track: 1)
+        a.set(sc_mod_param(3, SC_MOD_THRESH), -12, track: 1)
+        a.set(sc_mod_param(3, SC_MOD_ENV_DEPTH), -0.75, track: 1)
         a.set(SC_P_FX_ORDER, 123, track: 2)
         a.set(SC_G_REVERB_DECAY, 0.9)
         a.set(SC_G_MASTER, 0.6)
@@ -58,6 +62,10 @@ import Testing
         #expect(b.status(0) == SC_TRACK_STOPPED)
         #expect(b.status(2) == SC_TRACK_STOPPED)
         #expect(b.status(1) == SC_TRACK_EMPTY)
+        #expect(b.envTrigger(slot: 3, track: 1) == SC_ENV_LEVEL)
+        #expect(b.value(sc_mod_param(3, SC_MOD_THRESH), track: 1) == -12)
+        #expect(b.value(sc_mod_param(3, SC_MOD_ENV_DEPTH), track: 1) == -0.75)
+        #expect(b.envTrigger(slot: 3, track: 0) == nil)
         #expect(b.status(3) == SC_TRACK_EMPTY)
         for t in 0..<CoreEngine.trackCount {
             for i in 0..<CoreEngine.paramCount {

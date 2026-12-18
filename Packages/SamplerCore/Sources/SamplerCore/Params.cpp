@@ -128,6 +128,16 @@ struct Table {
         static const char *syncNames[SC_NUM_MODS] = {"LFO 1 Sync", "LFO 2 Sync", "LFO 3 Sync", "LFO 4 Sync"};
         static const char *destNames[SC_NUM_MODS] = {"LFO 1 Dest", "LFO 2 Dest", "LFO 3 Dest", "LFO 4 Dest"};
         static const char *onNames[SC_NUM_MODS] = {"LFO 1 On", "LFO 2 On", "LFO 3 On", "LFO 4 On"};
+        static const char *typeNames[SC_NUM_MODS] = {"LFO 1 Type", "LFO 2 Type", "LFO 3 Type", "LFO 4 Type"};
+        static const char *triggerNames[SC_NUM_MODS] = {"LFO 1 Trigger", "LFO 2 Trigger", "LFO 3 Trigger",
+                                                        "LFO 4 Trigger"};
+        static const char *attackNames[SC_NUM_MODS] = {"LFO 1 Attack", "LFO 2 Attack", "LFO 3 Attack", "LFO 4 Attack"};
+        static const char *decayNames[SC_NUM_MODS] = {"LFO 1 Decay", "LFO 2 Decay", "LFO 3 Decay", "LFO 4 Decay"};
+        static const char *threshNames[SC_NUM_MODS] = {"LFO 1 Threshold", "LFO 2 Threshold", "LFO 3 Threshold",
+                                                       "LFO 4 Threshold"};
+        static const char *noteNames[SC_NUM_MODS] = {"LFO 1 Note", "LFO 2 Note", "LFO 3 Note", "LFO 4 Note"};
+        static const char *envDepthNames[SC_NUM_MODS] = {"LFO 1 Env Depth", "LFO 2 Env Depth", "LFO 3 Env Depth",
+                                                         "LFO 4 Env Depth"};
         for (int m = 0; m < SC_NUM_MODS; ++m) {
             set(modParam(m, SC_MOD_SHAPE), shapeNames[m], "SHAPE", 0, 7, 0, SC_UNIT_CHOICE, false, D);
             // RATE and DEPTH are modulatable, so one LFO can drive another (see Track::updateParams).
@@ -139,6 +149,14 @@ struct Table {
             set(modParam(m, SC_MOD_DEST), destNames[m], "DEST", 1, 1, 1, SC_UNIT_CHOICE, false, D); // max fixed below
             // "ON / OFF": a bare "ON" would read as the switch's state.
             set(modParam(m, SC_MOD_ON), onNames[m], "ON / OFF", 0, 1, 0, SC_UNIT_CHOICE, false, D);
+            // Envelope (SC_MOD_TYPE): what fires it, its rise and fall, and how far it moves its destination.
+            set(modParam(m, SC_MOD_TYPE), typeNames[m], "TYPE", 0, 1, 0, SC_UNIT_CHOICE, false, D);
+            set(modParam(m, SC_MOD_TRIGGER), triggerNames[m], "TRIGGER", 0, 3, SC_ENV_LEVEL, SC_UNIT_CHOICE, false, D);
+            set(modParam(m, SC_MOD_ATTACK), attackNames[m], "ATTACK", 1, 2000, 2, SC_UNIT_MS, false, false, kLogCurve);
+            set(modParam(m, SC_MOD_DECAY), decayNames[m], "DECAY", 10, 5000, 250, SC_UNIT_MS, false, false, kLogCurve);
+            set(modParam(m, SC_MOD_THRESH), threshNames[m], "THRESH", -60, 0, -24, SC_UNIT_DB);
+            set(modParam(m, SC_MOD_NOTE), noteNames[m], "EVERY", 0, kNoteCount - 1, 10, SC_UNIT_NOTE, false, D); // 1/4
+            set(modParam(m, SC_MOD_ENV_DEPTH), envDepthNames[m], "DEPTH", -1, 1, 0.5f, SC_UNIT_BIPOLAR, M);
         }
 
         set(SC_G_DELAY_TIME, "Delay Time", "TIME", 10, 2000, 375, SC_UNIT_MS, false, false, 2.0f);
@@ -295,7 +313,7 @@ const char *choiceLabel(int id, int index) {
     };
     if (id == SC_P_MODE) return pick(modes, 3);
     if (id == SC_P_GRAIN_SYNC || id == SC_G_DELAY_SYNC) return pick(tempoSyncs, 2);
-    if (id == SC_P_GRAIN_NOTE || id == SC_G_DELAY_NOTE)
+    if (isNoteParam(id))
         return index >= 0 && index < kNoteCount ? noteValues[noteIndex(id, (float)index)] : nullptr;
     if (id == SC_P_ORDER) return pick(orders, 4);
     if (id == SC_P_REC_SOURCE) return pick(sources, 2);
@@ -313,8 +331,12 @@ const char *choiceLabel(int id, int index) {
         id == SC_P_RING_ON || id == SC_P_PITCH_ON || id == SC_P_PHASER_ON || id == SC_P_CHORUS_ON || id == SC_P_FILTER_ON ||
         id == SC_P_EQ_ON || id == SC_P_EQ_B1_SHAPE || id == SC_P_EQ_B3_SHAPE) // SHELF: Off is a bell
         return pick(offOn, 2);
-    if (id >= SC_P_MOD1_SHAPE && id <= SC_P_MOD4_ON) {
+    if (isModParam(id)) {
+        static const char *types[] = {"LFO", "Envelope"};
+        static const char *triggers[] = {"Level", "Slice", "Clock", "Loop"};
         const int field = (id - SC_P_MOD1_SHAPE) % SC_MOD_FIELDS;
+        if (field == SC_MOD_TYPE) return pick(types, 2);
+        if (field == SC_MOD_TRIGGER) return pick(triggers, 4);
         if (field == SC_MOD_SHAPE) return pick(shapes, 8);
         if (field == SC_MOD_SYNC) return pick(syncs, 2);
         if (field == SC_MOD_ON) return pick(offOn, 2);

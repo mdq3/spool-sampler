@@ -80,6 +80,10 @@ Design pillars
 
 - [ ] More modulators: envelope follower (input or another track), random walk, step-shape "pattern"
       LFO, per-slice envelopes
+  - [x] Envelopes: any LFO slot can be an envelope (TYPE), fired by the track's own level (THRESH), each slice, the
+        clock (a note value) or the loop wrap; ATTACK / DECAY, bipolar DEPTH
+  - [ ] Envelope SOURCE for Level: the mic input or another track (sidechain)
+  - [ ] Random walk, step pattern
 - [x] Mod-of-mod (LFO → LFO rate/depth), macro knobs, per-mod smoothing/slew
 - [ ] Per-track insert FX (tape saturation model, comb/resonator)
   - [x] Bitcrusher (bit depth + sample-rate hold) and ring modulator, before the filter, all modulatable
