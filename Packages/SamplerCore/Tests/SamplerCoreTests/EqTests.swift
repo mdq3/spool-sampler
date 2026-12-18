@@ -197,8 +197,8 @@ import Testing
     @Test func onIsASwitch() {
         #expect(sc_param_choice_label(SC_P_EQ_ON, 0).map { String(cString: $0) } == "Off")
         #expect(sc_param_choice_label(SC_P_EQ_ON, 1).map { String(cString: $0) } == "On")
-        #expect(sc_param_choice_label(SC_P_EQ_B1_SHAPE, 1).map { String(cString: $0) } == "Shelf")
-        #expect(sc_param_choice_label(SC_P_EQ_B3_SHAPE, 0).map { String(cString: $0) } == "Bell")
+        #expect(sc_param_choice_label(SC_P_EQ_B1_SHAPE, 1).map { String(cString: $0) } == "On") // SHELF
+        #expect(sc_param_choice_label(SC_P_EQ_B3_SHAPE, 0).map { String(cString: $0) } == "Off") // a bell
     }
 
     /// sc_eq_curve: the curve from a set of values, whole (as sc_eq_response gives it) or one stage alone; the stages

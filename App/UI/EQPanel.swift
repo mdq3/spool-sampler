@@ -3,8 +3,8 @@ import SwiftUI
 
 /// The selected track's EQ (the MIX page's EQ tab; a mixer strip's EQ button turns to it for its track, and the track
 /// pads pick another): the graph (drag a node to move it — up and down is a band's gain or a pass's resonance —, pinch
-/// to set the picked node's Q, double tap a node to reset it), the EQ's ON switch beside the node picker, and the
-/// picked node's settings.
+/// to set the picked node's Q, double tap a node to reset it), the node picker, and the
+/// picked node's settings. Above the graph: "Track N EQ" (centred), with the EQ's ON switch at the right.
 struct EQPanel: View {
     @Environment(AppModel.self) private var model
 
@@ -13,15 +13,23 @@ struct EQPanel: View {
         let accent = Theme.tracks[track]
         let on = model.value(SC_P_EQ_ON) > 0.5
         VStack(alignment: .leading, spacing: 14) {
-            EQGraph(accent: accent, on: on)
-                .frame(height: 230)
-                .accessibilityLabel("Track \(track + 1) EQ")
-            HStack(spacing: 6) {
-                Toggle("Track \(track + 1) EQ", isOn: Binding(get: { on }, set: { model.set(SC_P_EQ_ON, $0 ? 1 : 0) }))
-                    .toggleStyle(CellSwitchStyle(accent: accent))
-                    .frame(width: 56, height: 30)
-                EQBandPicker(accent: accent)
+            VStack(alignment: .leading, spacing: 8) {
+                Text("Track \(track + 1) EQ")
+                    .font(Theme.mono(13, weight: .bold))
+                    .foregroundStyle(Theme.text) // as on the track pads
+                    .accessibilityAddTraits(.isHeader)
+                    .frame(maxWidth: .infinity, minHeight: 26)
+                    .overlay(alignment: .trailing) {
+                        Toggle("Track \(track + 1) EQ",
+                               isOn: Binding(get: { on }, set: { model.set(SC_P_EQ_ON, $0 ? 1 : 0) }))
+                            .toggleStyle(CellSwitchStyle(accent: accent))
+                            .frame(width: 44, height: 26)
+                    }
+                EQGraph(accent: accent, on: on)
+                    .frame(height: 230)
+                    .accessibilityLabel("Track \(track + 1) EQ")
             }
+            EQBandPicker(accent: accent)
             KnobGrid(params: model.eqBand.params)
                 .id(model.eqBand) // each node's settings are their own controls
         }

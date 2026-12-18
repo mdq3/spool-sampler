@@ -337,6 +337,8 @@ extension AppModel {
         Int(SC_P_ORDER.rawValue): "Order",
         Int(SC_P_GRAIN_SPREAD.rawValue): "Spread",
         Int(SC_G_DELAY_WIDTH.rawValue): "Delay Width",
+        Int(SC_P_EQ_B1_SHAPE.rawValue): "EQ Band 1 Shape",
+        Int(SC_P_EQ_B3_SHAPE.rawValue): "EQ Band 3 Shape",
     ]
 
     /// Whether `name` is what param `p` is saved under now, or was before a rename.

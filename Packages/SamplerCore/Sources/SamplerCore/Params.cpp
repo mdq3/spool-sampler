@@ -100,14 +100,14 @@ struct Table {
         set(SC_P_EQ_B1_FREQ, "EQ Band 1 Freq", "FREQ", 20, 20000, 120, SC_UNIT_HZ, M, false, kLogCurve);
         set(SC_P_EQ_B1_GAIN, "EQ Band 1 Gain", "GAIN", -18, 18, 0, SC_UNIT_DB, M);
         set(SC_P_EQ_B1_Q, "EQ Band 1 Q", "Q", 0.2f, 10, 0.7f, SC_UNIT_PLAIN, M, false, kLogCurve);
-        set(SC_P_EQ_B1_SHAPE, "EQ Band 1 Shape", "SHAPE", 0, 1, 0, SC_UNIT_CHOICE, false, D);
+        set(SC_P_EQ_B1_SHAPE, "EQ Band 1 Shelf", "SHELF", 0, 1, 0, SC_UNIT_CHOICE, false, D);
         set(SC_P_EQ_B2_FREQ, "EQ Band 2 Freq", "FREQ", 20, 20000, 1000, SC_UNIT_HZ, M, false, kLogCurve);
         set(SC_P_EQ_B2_GAIN, "EQ Band 2 Gain", "GAIN", -18, 18, 0, SC_UNIT_DB, M);
         set(SC_P_EQ_B2_Q, "EQ Band 2 Q", "Q", 0.2f, 10, 0.7f, SC_UNIT_PLAIN, M, false, kLogCurve);
         set(SC_P_EQ_B3_FREQ, "EQ Band 3 Freq", "FREQ", 20, 20000, 5000, SC_UNIT_HZ, M, false, kLogCurve);
         set(SC_P_EQ_B3_GAIN, "EQ Band 3 Gain", "GAIN", -18, 18, 0, SC_UNIT_DB, M);
         set(SC_P_EQ_B3_Q, "EQ Band 3 Q", "Q", 0.2f, 10, 0.7f, SC_UNIT_PLAIN, M, false, kLogCurve);
-        set(SC_P_EQ_B3_SHAPE, "EQ Band 3 Shape", "SHAPE", 0, 1, 0, SC_UNIT_CHOICE, false, D);
+        set(SC_P_EQ_B3_SHAPE, "EQ Band 3 Shelf", "SHELF", 0, 1, 0, SC_UNIT_CHOICE, false, D);
         set(SC_P_EQ_LP_FREQ, "EQ Low Pass", "LOW PASS", 1000, kEqLpOff, kEqLpOff, SC_UNIT_HZ, M, false, kLogCurve);
         set(SC_P_EQ_LP_Q, "EQ Low Pass Q", "Q", 0.5f, 8, 0.7071f, SC_UNIT_PLAIN, M, false, kLogCurve);
         set(SC_P_EQ_LP_SLOPE, "EQ Low Pass Slope", "SLOPE", 0, 1, 0, SC_UNIT_CHOICE, false, D);
@@ -277,7 +277,6 @@ const char *choiceLabel(int id, int index) {
     static const char *offOn[] = {"Off", "On"};
     static const char *directions[] = {"Up", "Down", "Both"};
     static const char *filterTypes[] = {"DJ", "Comb"};
-    static const char *eqShapes[] = {"Bell", "Shelf"};
     static const char *eqSlopes[] = {"12 dB", "24 dB"};
     static const char *scales[] = {"Off", "Chromatic", "Major", "Minor", "Dorian", "Mixolydian", "Major Pent",
                                    "Minor Pent"};
@@ -301,7 +300,6 @@ const char *choiceLabel(int id, int index) {
     if (id == SC_P_REC_SOURCE) return pick(sources, 2);
     if (id == SC_P_PITCH_DIRECTION) return pick(directions, 3);
     if (id == SC_P_FILTER_TYPE) return pick(filterTypes, 2);
-    if (id == SC_P_EQ_B1_SHAPE || id == SC_P_EQ_B3_SHAPE) return pick(eqShapes, 2);
     if (id == SC_P_EQ_HP_SLOPE || id == SC_P_EQ_LP_SLOPE) return pick(eqSlopes, 2);
     if (id == SC_P_FILTER_KEY) return pick(scales, SC_SCALE_COUNT);
     if (id == SC_P_FILTER_ROOT) return pick(notes, 12);
@@ -312,7 +310,7 @@ const char *choiceLabel(int id, int index) {
     if (id == SC_P_SCRUB || id == SC_P_KEEP_PITCH || id == SC_P_BOUNCE || id == SC_P_HEAD2 || id == SC_G_DELAY_REVERSE || id == SC_P_MUTE ||
         id == SC_P_SOLO || id == SC_G_REC_DUCK_ON || id == SC_G_REC_ECHO_CANCEL || id == SC_P_CRUSH_ON ||
         id == SC_P_RING_ON || id == SC_P_PITCH_ON || id == SC_P_PHASER_ON || id == SC_P_CHORUS_ON || id == SC_P_FILTER_ON ||
-        id == SC_P_EQ_ON)
+        id == SC_P_EQ_ON || id == SC_P_EQ_B1_SHAPE || id == SC_P_EQ_B3_SHAPE) // SHELF: Off is a bell
         return pick(offOn, 2);
     if (id >= SC_P_MOD1_SHAPE && id <= SC_P_MOD4_ON) {
         const int field = (id - SC_P_MOD1_SHAPE) % SC_MOD_FIELDS;

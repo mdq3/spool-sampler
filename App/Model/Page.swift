@@ -401,7 +401,7 @@ enum EQBand: Int, CaseIterable, Identifiable {
 
     var isPass: Bool { self == .highPass || self == .lowPass }
 
-    /// Bell or shelf (the outer bands only).
+    /// SHELF: off is a bell, on a shelf (the outer bands only).
     var shapeParam: SCParamID? {
         switch self {
         case .band1: SC_P_EQ_B1_SHAPE
