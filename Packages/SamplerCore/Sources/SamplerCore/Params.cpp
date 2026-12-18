@@ -120,6 +120,7 @@ struct Table {
         set(SC_P_REC_SOURCE, "Rec Source", "REC SOURCE", 0, 1, 0, SC_UNIT_CHOICE, false, D);
         set(SC_P_REC_BARS, "Loop Bars", "BARS", 0, kRecBarsChoices - 1, 0, SC_UNIT_CHOICE, false, D);
         set(SC_P_LAUNCH, "Sync", "SYNC", 0, 2, 0, SC_UNIT_CHOICE, false, D);
+        set(SC_P_SNAP_CALIPER, "Snap Caliper", "SNAP CALIPER", 0, 1, 0, SC_UNIT_CHOICE, false, D);
 
         static const char *shapeNames[SC_NUM_MODS] = {"LFO 1 Shape", "LFO 2 Shape", "LFO 3 Shape", "LFO 4 Shape"};
         static const char *rateNames[SC_NUM_MODS] = {"LFO 1 Rate", "LFO 2 Rate", "LFO 3 Rate", "LFO 4 Rate"};
@@ -307,7 +308,7 @@ const char *choiceLabel(int id, int index) {
     if (id == SC_G_CLICK) return pick(clicks, 3);
     if (id == SC_P_LAUNCH) return pick(launches, 3);
     if (id == SC_P_REC_BARS) return pick(recBars, kRecBarsChoices);
-    if (id == SC_P_SCRUB || id == SC_P_KEEP_PITCH || id == SC_P_BOUNCE || id == SC_P_HEAD2 || id == SC_G_DELAY_REVERSE || id == SC_P_MUTE ||
+    if (id == SC_P_SCRUB || id == SC_P_KEEP_PITCH || id == SC_P_SNAP_CALIPER || id == SC_P_BOUNCE || id == SC_P_HEAD2 || id == SC_G_DELAY_REVERSE || id == SC_P_MUTE ||
         id == SC_P_SOLO || id == SC_G_REC_DUCK_ON || id == SC_G_REC_ECHO_CANCEL || id == SC_P_CRUSH_ON ||
         id == SC_P_RING_ON || id == SC_P_PITCH_ON || id == SC_P_PHASER_ON || id == SC_P_CHORUS_ON || id == SC_P_FILTER_ON ||
         id == SC_P_EQ_ON || id == SC_P_EQ_B1_SHAPE || id == SC_P_EQ_B3_SHAPE) // SHELF: Off is a bell

@@ -96,6 +96,7 @@ import Testing
         let sections = Page.tape.sections(mode: SC_MODE_LOOP, modSlot: 0)
         #expect(sections.map(\.title) == ["PLAYBACK", "RECORDING", nil])
         #expect(sections[0].params.contains(SC_P_LAUNCH))
+        #expect(sections[0].params.contains(SC_P_SNAP_CALIPER))
         #expect(sections[1].params.contains(SC_P_REC_BARS))
         #expect(sections[2].params == [SC_G_REC_ECHO_CANCEL, SC_G_REC_DUCK_ON, SC_G_REC_DUCK])
     }

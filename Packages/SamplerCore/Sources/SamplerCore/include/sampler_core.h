@@ -174,6 +174,8 @@ typedef enum {
                            RETRIGGER wait for the next beat or bar (see SCTrackState.cued) and start on its frame, at full
                            speed: from the loop start, or a paused loop from where it paused snapped back to the beat or
                            bar it was in. PLAY again while cued cancels it; STOP, RECORD or CLEAR too. */
+    SC_P_SNAP_CALIPER,  /* UI only, 0/1: dragging the waveform calipers snaps them to the beat lines drawn behind it
+                           (the clock's, counted from the start of the recording). */
     /* modulators: SC_MOD_FIELDS params per slot, see sc_mod_param() */
     SC_P_MOD1_SHAPE, SC_P_MOD1_RATE, SC_P_MOD1_DEPTH, SC_P_MOD1_SYNC, SC_P_MOD1_DEST, SC_P_MOD1_ON,
     SC_P_MOD2_SHAPE, SC_P_MOD2_RATE, SC_P_MOD2_DEPTH, SC_P_MOD2_SYNC, SC_P_MOD2_DEST, SC_P_MOD2_ON,

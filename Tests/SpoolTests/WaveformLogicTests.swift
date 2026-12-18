@@ -135,6 +135,33 @@ private func overlay(_ st: SCTrackState, scrubMode: Bool = false, scrubbing: Boo
 
 /// What a touch on the waveform grabs and does.
 @Suite struct CaliperGestureTests {
+    @Test func snapStepIsABeat() {
+        // 2 s beats over an 8 s recording: a beat is a quarter of it.
+        #expect(CaliperGesture.snapStep(on: false, lengthSeconds: 8, beatSeconds: 2) == nil)
+        #expect(CaliperGesture.snapStep(on: true, lengthSeconds: 8, beatSeconds: 2) == 0.25)
+        #expect(CaliperGesture.snapStep(on: true, lengthSeconds: 0, beatSeconds: 2) == nil)
+    }
+
+    @Test func snappedEdgesLandOnGridLines() {
+        #expect(CaliperGesture.drag(.start, began: (0, 1), current: (0, 1), x: 0.33, dx: 0.33, snap: 0.25) == (0.25, 1))
+        #expect(CaliperGesture.drag(.end, began: (0, 1), current: (0, 1), x: 0.4, dx: -0.6, snap: 0.25) == (0, 0.5))
+        // A grid that doesn't divide the recording: its end is a snap point too.
+        #expect(CaliperGesture.drag(.end, began: (0, 0.6), current: (0, 0.6), x: 0.98, dx: 0.38, snap: 0.3) == (0, 1))
+        #expect(CaliperGesture.snapped(0.5, step: nil) == 0.5)
+    }
+
+    @Test func snappedEdgesKeepAGridStepApart() {
+        let s = CaliperGesture.drag(.start, began: (0, 0.5), current: (0, 0.5), x: 0.6, dx: 0.6, snap: 0.25)
+        #expect(s == (0.25, 0.5))
+        let e = CaliperGesture.drag(.end, began: (0.5, 1), current: (0.5, 1), x: 0.4, dx: -0.6, snap: 0.25)
+        #expect(e == (0.5, 0.75))
+    }
+
+    @Test func snappedWindowKeepsItsLength() {
+        let m = CaliperGesture.drag(.window, began: (0.25, 0.5), current: (0.25, 0.5), x: 0.5, dx: 0.3, snap: 0.25)
+        #expect(m == (0.5, 0.75))
+    }
+
     let w: CGFloat = 400 // 28pt grab radius = 0.07 of the width
 
     @Test func grabsTheNearbyCaliper() {

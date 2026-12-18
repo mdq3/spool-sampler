@@ -108,20 +108,44 @@ enum CaliperGesture {
     }
 
     /// New calipers for a drag. `began` is the calipers when the drag started, `current` now;
-    /// `x` is the finger (0...1 of the width) and `dx` its travel since the drag began.
+    /// `x` is the finger (0...1 of the width) and `dx` its travel since the drag began. With a `snap`
+    /// step (SNAP CALIPER on, `snapStep`) an edge lands on the nearest beat line (or the recording's end),
+    /// and a moved window keeps its length with its start on one.
     static func drag(_ target: Target, began: (start: Float, end: Float), current: (start: Float, end: Float),
-                     x: Float, dx: Float) -> (start: Float, end: Float) {
+                     x: Float, dx: Float, snap: Float? = nil) -> (start: Float, end: Float) {
         let x = min(max(0, x), 1)
         switch target {
         case .start:
-            return (min(x, current.end - minGap), current.end)
+            var s = snapped(x, step: snap)
+            if let step = snap, s > current.end - minGap {
+                s = ((current.end - minGap) / step).rounded(.down) * step // the last line that leaves room
+            }
+            return (max(0, min(s, current.end - minGap)), current.end)
         case .end:
-            return (current.start, max(x, current.start + minGap))
+            var e = snapped(x, step: snap)
+            if let step = snap, e < current.start + minGap {
+                e = min(1, ((current.start + minGap) / step).rounded(.up) * step) // the first line that leaves room
+            }
+            return (current.start, min(1, max(e, current.start + minGap)))
         case .window:
             let len = began.end - began.start
-            let s = min(max(0, began.start + dx), 1 - len)
+            let s = min(max(0, snapped(began.start + dx, step: snap)), 1 - len)
             return (s, s + len)
         }
+    }
+
+    /// The grid a drag snaps to, as a fraction of the recording: a beat at the clock's tempo, the beat lines
+    /// `BeatGrid` draws (bar lines fall on beats too). Nil when SNAP CALIPER is off or there is no recording.
+    static func snapStep(on: Bool, lengthSeconds: Float, beatSeconds: Double) -> Float? {
+        guard on, lengthSeconds > 0, beatSeconds > 0 else { return nil }
+        return Float(beatSeconds / Double(lengthSeconds))
+    }
+
+    /// `x` moved to the nearest grid line, or to the recording's end (1) if that is nearer.
+    static func snapped(_ x: Float, step: Float?) -> Float {
+        guard let step, step > 0 else { return x }
+        let line = (x / step).rounded() * step
+        return line <= 1 && abs(line - x) < abs(1 - x) ? line : 1
     }
 
     /// Whether a touch goes to the tape head: one already holding it carries on, and in scrub

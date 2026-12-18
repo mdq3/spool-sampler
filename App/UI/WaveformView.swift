@@ -3,9 +3,9 @@ import SwiftUI
 
 /// Loop overview for the selected track: peaks, loop window, tape head, chop slices and grains
 /// (a line where each started, fading out). Two draggable calipers set the loop window (`SC_P_START` / `SC_P_END`); dragging
-/// inside the window moves both together. A tap (no drag) plays/pauses the track. With the SCRUB
-/// button on, the calipers are locked and a finger on the waveform grabs the tape head anywhere in
-/// the recording instead; a quick tap still plays/pauses there.
+/// inside the window moves both together. With SNAP CALIPER on (TAPE page) they land on the beat lines drawn behind
+/// the peaks. A tap (no drag) plays/pauses the track. With the SCRUB button on, the calipers are locked and a finger on
+/// the waveform grabs the tape head anywhere in the recording instead; a quick tap still plays/pauses there.
 struct WaveformView: View {
     @Environment(AppModel.self) private var model
     @State private var drag: CaliperDrag?
@@ -189,8 +189,12 @@ struct WaveformView: View {
                                        start: s, end: e)
                 }
                 guard let d = drag else { return }
+                let snap = CaliperGesture.snapStep(on: model.value(SC_P_SNAP_CALIPER) > 0.5,
+                                                   lengthSeconds: model.selectedState.lengthSeconds,
+                                                   beatSeconds: model.beatSeconds)
                 let next = CaliperGesture.drag(d.target, began: (d.start, d.end), current: (s, e),
-                                               x: Float(g.location.x / width), dx: Float(g.translation.width / width))
+                                               x: Float(g.location.x / width), dx: Float(g.translation.width / width),
+                                               snap: snap)
                 if next.start != s { model.set(SC_P_START, next.start) }
                 if next.end != e { model.set(SC_P_END, next.end) }
             }
