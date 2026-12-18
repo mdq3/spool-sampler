@@ -301,8 +301,9 @@ struct PageTabs: View {
         .padding(.horizontal, 8)
         .padding(.top, 6)
         .frame(maxWidth: 720)
-        .frame(maxWidth: .infinity)
+        // As wide as the tray above it (the content column), not the screen.
         .background(Theme.bar.ignoresSafeArea(edges: .bottom))
+        .frame(maxWidth: .infinity)
     }
 
     private func tab(_ page: Page) -> some View {
