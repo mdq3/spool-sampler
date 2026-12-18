@@ -14,7 +14,7 @@ final class Harness {
         allSwitchesOn()
         // The click defaults to Rec (a count-in bar before each take) and Loop Bars to Auto (takes in whole bars); tests
         // record at once, as long as they like, unless they set these.
-        set(SC_G_CLICK, 0)
+        set(SC_G_CLICK, SC_CLICK_OFF)
         for t: Int32 in 0..<Int32(SC_NUM_TRACKS) { set(SC_P_REC_BARS, 0, track: t) }
     }
 
@@ -81,6 +81,12 @@ final class Harness {
 
     @discardableResult
     func set(_ p: SCParamID, _ v: Float, track: Int32 = 0) -> Float { sc_set_param(engine, track, p, v) }
+
+    /// Sets a choice param to one of its named values (`SC_CLICK_ON`, `SC_FILTER_COMB`…).
+    @discardableResult
+    func set<V: RawRepresentable>(_ p: SCParamID, _ v: V, track: Int32 = 0) -> Float where V.RawValue == UInt32 {
+        set(p, Float(v.rawValue), track: track)
+    }
 
     func setMode(_ m: SCPlayMode, track: Int32 = 0) { set(SC_P_MODE, Float(m.rawValue), track: track) }
 

@@ -16,7 +16,7 @@ import Testing
         h.command(SC_CMD_RECORD)
         h.run(seconds: 1.0, input: noise(0.3))
         h.command(SC_CMD_RECORD)
-        h.set(SC_P_FILTER_TYPE, 1)
+        h.set(SC_P_FILTER_TYPE, SC_FILTER_COMB)
         h.set(SC_P_FILTER, filter)
         h.set(SC_P_RESONANCE, resonance)
         h.set(SC_P_FILTER_MIX, 1)
@@ -86,7 +86,7 @@ import Testing
         let h = Harness()
         h.dryOnly()
         h.recordSine(seconds: 1.0)
-        h.set(SC_P_FILTER_TYPE, 1)
+        h.set(SC_P_FILTER_TYPE, SC_FILTER_COMB)
         h.set(SC_P_RESONANCE, 0.8)
         h.set(SC_P_FILTER_MIX, 1)
         h.set(SC_P_FILTER, 0.5)
@@ -107,7 +107,7 @@ import Testing
         h.set(SC_P_FILTER, 0.4)
         h.set(SC_P_FILTER_MIX, 1)
         let before = h.run(seconds: 0.2).l
-        h.set(SC_P_FILTER_TYPE, 1)
+        h.set(SC_P_FILTER_TYPE, SC_FILTER_COMB)
         let during = h.run(seconds: 0.2).l
         let steady = zip(before.dropFirst(), before).map { abs($0 - $1) }.max()!
         let after = during[4_800...]

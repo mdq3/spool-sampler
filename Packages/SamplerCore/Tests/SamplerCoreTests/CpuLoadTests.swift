@@ -42,7 +42,7 @@ import Testing
         let sr = h.sampleRate
         sc_set_mute_on_mic_overdub(h.engine, 1)
         h.set(SC_G_REC_ECHO_CANCEL, 1)
-        h.set(SC_G_CLICK, 2)
+        h.set(SC_G_CLICK, SC_CLICK_ON)
         h.set(SC_G_DELAY_FEEDBACK, 0.6)
         h.set(SC_G_SHIMMER, 1)
 
@@ -71,10 +71,10 @@ import Testing
             h.set(SC_P_CRUSH_RATE, 8000, track: t)
             h.set(SC_P_PITCH_SHIFT, 7, track: t)
             h.set(SC_P_PITCH_INTERVAL, 12, track: t)
-            h.set(SC_P_PITCH_DIRECTION, 2, track: t)
+            h.set(SC_P_PITCH_DIRECTION, SC_DOUBLER_BOTH, track: t)
             h.set(SC_P_PITCH_DOUBLE, 1, track: t)
             h.set(SC_P_PHASER_FEEDBACK, 0.7, track: t)
-            h.set(SC_P_FILTER_TYPE, 1, track: t)
+            h.set(SC_P_FILTER_TYPE, SC_FILTER_COMB, track: t)
             h.set(SC_P_FILTER, 0.3, track: t)
             h.set(SC_P_RESONANCE, 0.8, track: t)
             h.set(SC_P_FILTER_KEY, 3, track: t)

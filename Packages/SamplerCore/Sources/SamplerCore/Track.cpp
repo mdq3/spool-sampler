@@ -69,17 +69,17 @@ float LFO::advance(int shape, float rate, bool synced, int frames, float sr, dou
     }
     const float p = (float)phase;
     switch (shape) {
-    case 0: return std::sin(kTwoPi * p);
-    case 1: return 1.0f - 4.0f * std::fabs(p - 0.5f);
-    case 2: return 2.0f * p - 1.0f;
-    case 3: return 1.0f - 2.0f * p;
-    case 4: return p < 0.5f ? 1.0f : -1.0f;
-    case 5: return held;
-    case 6: {
+    case SC_SHAPE_SINE: return std::sin(kTwoPi * p);
+    case SC_SHAPE_TRI: return 1.0f - 4.0f * std::fabs(p - 0.5f);
+    case SC_SHAPE_SAW: return 2.0f * p - 1.0f;
+    case SC_SHAPE_RAMP: return 1.0f - 2.0f * p;
+    case SC_SHAPE_SQUARE: return p < 0.5f ? 1.0f : -1.0f;
+    case SC_SHAPE_RANDOM: return held;
+    case SC_SHAPE_GLIDE: {
         const float t = 0.5f - 0.5f * std::cos(kPi * p);
         return from + (to - from) * t;
     }
-    case 7: return 2.0f * std::exp(-6.0f * p) - 1.0f;
+    case SC_SHAPE_PULSE: return 2.0f * std::exp(-6.0f * p) - 1.0f;
     default: return 0.0f;
     }
 }
@@ -1015,10 +1015,10 @@ void Track::triggerSlice(int N, float spd) {
     const int64_t km = headSlice;
     int s = 0;
     switch (order) {
-    case 0: s = (int)km; break;
-    case 1: s = N - 1 - (int)km; break;
-    case 2: s = (int)(rng_.next() % (uint32_t)N); break;
-    case 3:
+    case SC_ORDER_FORWARD: s = (int)km; break;
+    case SC_ORDER_REVERSE: s = N - 1 - (int)km; break;
+    case SC_ORDER_RANDOM: s = (int)(rng_.next() % (uint32_t)N); break;
+    case SC_ORDER_PING_PONG:
         if (N > 1) {
             const int64_t P = 2 * N - 2;
             const int64_t m = ((k % P) + P) % P;
@@ -1176,7 +1176,7 @@ void Track::renderGrains(float &l, float &r, float norm, float spd) {
 void Track::process(const float *inL, const float *inR, const float *rsL, const float *rsR, const BusSet &bus, int n) {
     updateParams(n);
     const int mode = (int)base_[SC_P_MODE];
-    const bool resample = base_[SC_P_REC_SOURCE] > 0.5f;
+    const bool resample = (int)base_[SC_P_REC_SOURCE] == SC_REC_RESAMPLE;
     const float *srcL = resample ? rsL : inL;
     const float *srcR = resample ? rsR : inR;
 

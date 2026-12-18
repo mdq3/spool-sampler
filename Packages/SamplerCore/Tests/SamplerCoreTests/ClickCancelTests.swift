@@ -23,7 +23,7 @@ import Testing
     /// click's, left after cancelling) against the loop (dB).
     static func dubFromStopped() -> Float {
         let room = EchoRoom()
-        room.h.set(SC_G_CLICK, 1)
+        room.h.set(SC_G_CLICK, SC_CLICK_REC)
         let chord: (Int) -> Float = { i in
             let t = Double(i) / 48_000
             return 0.2 * Float(sin(2 * .pi * 330 * t) + sin(2 * .pi * 523 * t) + sin(2 * .pi * 1760 * t))
@@ -50,7 +50,7 @@ import Testing
 
     @Test func clickIsKeptOutOfATake() {
         let room = EchoRoom()
-        room.h.set(SC_G_CLICK, 1) // while recording (and its count-in bar)
+        room.h.set(SC_G_CLICK, SC_CLICK_REC) // while recording (and its count-in bar)
         let (take, echo) = room.record(track: 0, seconds: 6)
         let r = Self.perBeat(Self.residue(take, { _ in 0 }), echo)
         print("click reduction per beat:", r.map { Int($0) })
@@ -88,7 +88,7 @@ import Testing
 
     @Test func playingOverALearntClickKeepsTheCancellingAndThePlaying() {
         let room = EchoRoom()
-        room.h.set(SC_G_CLICK, 2)
+        room.h.set(SC_G_CLICK, SC_CLICK_ON)
         room.run(seconds: 3) // the click alone (a count-in): learnt
         let voice = Self.heldNote()
         let (take, echo) = room.record(track: 0, seconds: 4, nearEnd: voice)
@@ -101,7 +101,7 @@ import Testing
 
     @Test func aHeldNoteInStepWithTheBeatIsNotLearnt() {
         let room = EchoRoom()
-        room.h.set(SC_G_CLICK, 1)
+        room.h.set(SC_G_CLICK, SC_CLICK_REC)
         // Playing from the first click (of the count-in): the 880 Hz click can't be learnt (it's left in, masked by the note), but
         // nothing of the note gets into its template to be taken out of later beats, nor is the note cut.
         let voice = Self.heldNote()
@@ -114,7 +114,7 @@ import Testing
 
     @Test func loopAndClickAreBothCancelled() {
         let room = EchoRoom()
-        room.h.set(SC_G_CLICK, 2)
+        room.h.set(SC_G_CLICK, SC_CLICK_ON)
         room.playBacking()
         // Learn the path and the clicks (the canceller learns the loops' path a little more slowly with the click on:
         // it doesn't learn from where a click's echo isn't yet cancelled well).
@@ -129,7 +129,7 @@ import Testing
 
     @Test func relearnsWhenThePathChanges() {
         let room = EchoRoom()
-        room.h.set(SC_G_CLICK, 2)
+        room.h.set(SC_G_CLICK, SC_CLICK_ON)
         room.run(seconds: 3)
         // The phone is moved: a longer, quieter path.
         room.taps = room.taps.map { (delay: $0.delay + 300, gain: $0.gain * -0.7) }
@@ -145,7 +145,7 @@ import Testing
     @Test func offTheSpeakerTheMicIsLeftAlone() {
         let room = EchoRoom()
         sc_set_mute_on_mic_overdub(room.engine, 0) // headphones
-        room.h.set(SC_G_CLICK, 2)
+        room.h.set(SC_G_CLICK, SC_CLICK_ON)
         room.run(seconds: 2)
         let (take, echo) = room.record(track: 0, seconds: 1)
         // No canceller, no delay: the take is what reached the mic.
@@ -161,7 +161,7 @@ import Testing
         for distortion: Float in [0, 0.3] { // a phone speaker distorts: the overtones come back too
             let room = EchoRoom(distortion: distortion)
             room.h.set(SC_G_CLICK_PITCH, pitch)
-            room.h.set(SC_G_CLICK, 1)
+            room.h.set(SC_G_CLICK, SC_CLICK_REC)
             let (take, echo) = room.record(track: 0, seconds: 4)
             let r = Self.perBeat(Self.residue(take, { _ in 0 }), echo)
             print("pitch \(pitch) distortion \(distortion): reduction", r.map { Int($0) })
@@ -176,7 +176,7 @@ import Testing
         let hz = 880 * pow(2, Double(pitch) / 12) + 60
         let room = EchoRoom()
         room.h.set(SC_G_CLICK_PITCH, pitch)
-        room.h.set(SC_G_CLICK, 2)
+        room.h.set(SC_G_CLICK, SC_CLICK_ON)
         room.run(seconds: 3.2)
         room.background = { t in 0.15 * Float(sin(2 * .pi * hz * Double(t) / 48_000)) }
         room.run(seconds: 1)
@@ -198,7 +198,7 @@ import Testing
 
     @Test func changingThePitchRelearnsIt() {
         let room = EchoRoom()
-        room.h.set(SC_G_CLICK, 2)
+        room.h.set(SC_G_CLICK, SC_CLICK_ON)
         room.run(seconds: 3) // the ping learnt
         room.h.set(SC_G_CLICK_PITCH, 5)
         room.run(seconds: 2) // a bar at the new pitch: each accent learnt from its first click
@@ -221,7 +221,7 @@ import Testing
             let g = 0.5 * 0.12 * Float(pow(10, -3 * Double(d - 600) / (0.6 * 48_000))) // -60 dB over 0.6 s
             room.taps.append((d, (lcg >> 31) == 0 ? g : -g))
         }
-        room.h.set(SC_G_CLICK, 2)
+        room.h.set(SC_G_CLICK, SC_CLICK_ON)
         room.run(seconds: 4)
         let (take, echo) = room.record(track: 0, seconds: 4)
         let r = Self.perBeat(Self.residue(take, { _ in 0 }), echo)
@@ -243,7 +243,7 @@ import Testing
     func aNoteStartedOnTheClickIsNotLearnt(note: (pitch: Float, hz: Double)) {
         let room = EchoRoom()
         room.h.set(SC_G_CLICK_PITCH, note.pitch)
-        room.h.set(SC_G_CLICK, 2)
+        room.h.set(SC_G_CLICK, SC_CLICK_ON)
         room.run(seconds: 3) // the click learnt
         let (take, echo) = room.record(track: 0, seconds: 4.2, nearEnd: { i in
             i < 0 ? 0 : 0.15 * Float(sin(2 * .pi * note.hz * Double(i) / 48_000))

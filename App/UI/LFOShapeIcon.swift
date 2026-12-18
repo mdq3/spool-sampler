@@ -2,10 +2,10 @@ import SamplerCore
 import SwiftUI
 import UIKit
 
-/// Small waveform pictures for the LFO shapes (indices match `lfoShape()` in Track.cpp:
-/// Sine, Tri, Saw, Ramp, Square, Random (S&H), Glide, Pulse).
+/// Small waveform pictures for the LFO shapes (`SCLfoShape`: Sine, Tri, Saw, Ramp, Square, Random (S&H), Glide,
+/// Pulse).
 enum LFOShapeIcon {
-    static let count = 8
+    static let count = Int(SC_SHAPE_COUNT.rawValue)
 
     /// True for the per-LFO SHAPE params.
     static func isShapeParam(_ id: SCParamID) -> Bool {
@@ -20,19 +20,19 @@ enum LFOShapeIcon {
         func sampled(_ n: Int = 48, _ f: (CGFloat) -> CGFloat) -> [CGPoint] {
             (0...n).map { i in let x = CGFloat(i) / CGFloat(n); return p(x, f(x)) }
         }
-        switch shape {
-        case 0: // sine, one cycle
+        switch SCLfoShape(rawValue: UInt32(max(0, shape))) {
+        case SC_SHAPE_SINE: // sine, one cycle
             return sampled { 0.5 + 0.5 * sin(2 * .pi * $0) }
-        case 1: // triangle, one cycle starting low
+        case SC_SHAPE_TRI: // triangle, one cycle starting low
             return [p(0, 0), p(0.5, 1), p(1, 0)]
-        case 2: // saw (rising), two cycles
+        case SC_SHAPE_SAW: // saw (rising), two cycles
             return [p(0, 0), p(0.5, 1), p(0.5, 0), p(1, 1), p(1, 0)]
-        case 3: // ramp (falling), two cycles
+        case SC_SHAPE_RAMP: // ramp (falling), two cycles
             return [p(0, 0), p(0, 1), p(0.5, 0), p(0.5, 1), p(1, 0)]
-        case 4: // square, two cycles
+        case SC_SHAPE_SQUARE: // square, two cycles
             return [p(0, 0), p(0, 1), p(0.25, 1), p(0.25, 0), p(0.5, 0), p(0.5, 1),
                     p(0.75, 1), p(0.75, 0), p(1, 0)]
-        case 5: // random (sample & hold): held random steps
+        case SC_SHAPE_RANDOM: // random (sample & hold): held random steps
             let levels: [CGFloat] = [0.55, 0.15, 0.9, 0.4, 0.75, 0.05]
             var pts: [CGPoint] = []
             for (i, y) in levels.enumerated() {
@@ -40,11 +40,11 @@ enum LFOShapeIcon {
                 pts += [p(x0, y), p(x1, y)]
             }
             return pts
-        case 6: // glide: smooth random wander
+        case SC_SHAPE_GLIDE: // glide: smooth random wander
             return sampled { x in
                 0.5 + 0.28 * sin(2 * .pi * (1.3 * x + 0.1)) + 0.17 * sin(2 * .pi * (3.1 * x + 0.6))
             }
-        case 7: // pulse: two exponential-decay spikes
+        case SC_SHAPE_PULSE: // pulse: two exponential-decay spikes
             var pts: [CGPoint] = []
             for c in 0..<2 {
                 let x0 = CGFloat(c) * 0.5

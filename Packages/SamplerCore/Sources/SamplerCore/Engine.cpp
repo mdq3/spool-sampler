@@ -189,7 +189,7 @@ void Engine::renderFrames(float *outL, float *outR, int frames) {
         const bool cancelling = muteOnMicDub_.load(std::memory_order_relaxed) && global(SC_G_REC_ECHO_CANCEL) > 0.5f;
         const int liveLatency = ioLatency_.load(std::memory_order_relaxed) + (cancelling ? EchoCanceller::kB : 0);
         for (auto &tr : tracks_)
-            tr.setInputLatency(tr.params[SC_P_REC_SOURCE].load(std::memory_order_relaxed) < 0.5f ? liveLatency : 0);
+            tr.setInputLatency((int)tr.params[SC_P_REC_SOURCE].load(std::memory_order_relaxed) == SC_REC_INPUT ? liveLatency : 0);
     }
     Command c;
     while (commands_.pop(c)) {
@@ -276,7 +276,7 @@ void Engine::trackCommand(int t, int cmd) {
         cuedOut_[t].store(false, std::memory_order_relaxed);
         if (cmd == SC_CMD_PLAY || cmd == SC_CMD_RETRIGGER) return;
     }
-    if ((int)trackParam(t, SC_P_LAUNCH) > 0 && clock_.running() && tracks_[t].status() != SC_TRACK_EMPTY &&
+    if ((int)trackParam(t, SC_P_LAUNCH) != SC_LAUNCH_OFF && clock_.running() && tracks_[t].status() != SC_TRACK_EMPTY &&
         ((cmd == SC_CMD_PLAY && tracks_[t].status() == SC_TRACK_STOPPED) ||
          (cmd == SC_CMD_RETRIGGER &&
           (tracks_[t].status() == SC_TRACK_PLAYING || tracks_[t].status() == SC_TRACK_OVERDUBBING)))) {
@@ -293,7 +293,7 @@ void Engine::trackCommand(int t, int cmd) {
     const int s = tracks_[t].status();
     if (cmd == SC_CMD_RECORD && arm == 0 &&
         (s == SC_TRACK_EMPTY || s == SC_TRACK_PLAYING || s == SC_TRACK_STOPPED)) {
-        const int bars = (int)global(SC_G_CLICK) > 0 ? 1 : 0; // with the click on, a bar of count-in
+        const int bars = (int)global(SC_G_CLICK) != SC_CLICK_OFF ? 1 : 0; // with the click on, a bar of count-in
         // In whole bars, a new recording starts on a downbeat: after the count-in, or else on the next one (with the
         // clock stopped, it starts on this block, on its first frame).
         if (bars == 0 && s == SC_TRACK_EMPTY && (int)trackParam(t, SC_P_REC_BARS) > 0) {
@@ -351,7 +351,7 @@ void Engine::processBlock(const float *inL, const float *inR, float *outL, float
             const auto &t = tracks_[k];
             const int s = t.status();
             micDub |= (s == SC_TRACK_RECORDING || s == SC_TRACK_OVERDUBBING || armLeft_[k] > 0) &&
-                      t.params[SC_P_REC_SOURCE].load(std::memory_order_relaxed) < 0.5f;
+                      (int)t.params[SC_P_REC_SOURCE].load(std::memory_order_relaxed) == SC_REC_INPUT;
         }
     outputMuted_.store(micDub, std::memory_order_relaxed);
     const float muteTarget = micDub ? std::pow(10.0f, global(SC_G_REC_DUCK) / 20.0f) : 1.0f;
@@ -362,8 +362,8 @@ void Engine::processBlock(const float *inL, const float *inR, float *outL, float
         clickCancel_.retune(clock_);
     float click[kBlock] = {};
     const int beatsPerBar = meterBeats(global(SC_G_METER));
-    clock_.process(click, n, anyRunning || anyArmed || clickMode == 2,
-                   clickMode == 2 || (clickMode == 1 && (anyWriting || anyArmed)), global(SC_G_TEMPO), beatsPerBar,
+    clock_.process(click, n, anyRunning || anyArmed || clickMode == SC_CLICK_ON,
+                   clickMode == SC_CLICK_ON || (clickMode == SC_CLICK_REC && (anyWriting || anyArmed)), global(SC_G_TEMPO), beatsPerBar,
                    meterEighths(global(SC_G_METER)), global(SC_G_CLICK_LEVEL), muteTarget);
     // Cued launches: on the beat or bar, each track's own (SC_P_LAUNCH).
     {
@@ -371,9 +371,9 @@ void Engine::processBlock(const float *inL, const float *inR, float *outL, float
         for (int k = 0; k < SC_NUM_TRACKS; ++k) {
             if (cued_[k] < 0) continue;
             const int launch = (int)trackParam(k, SC_P_LAUNCH);
-            const int boundary = launch == 2 ? clock_.downbeat() : clock_.beatStart();
+            const int boundary = launch == SC_LAUNCH_BAR ? clock_.downbeat() : clock_.beatStart();
             if (boundary < 0) continue;
-            tracks_[k].launch(cued_[k], boundary, launch == 2 ? beat * beatsPerBar : beat);
+            tracks_[k].launch(cued_[k], boundary, launch == SC_LAUNCH_BAR ? beat * beatsPerBar : beat);
             cued_[k] = -1;
             cuedOut_[k].store(false, std::memory_order_relaxed);
         }

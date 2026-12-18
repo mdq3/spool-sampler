@@ -9,7 +9,7 @@ import Testing
         h.dryOnly()
         h.dryOnly(track: 1)
         h.recordSine(seconds: 0.5, track: 0)
-        h.set(SC_P_REC_SOURCE, 1, track: 1)
+        h.set(SC_P_REC_SOURCE, SC_REC_RESAMPLE, track: 1)
         h.command(SC_CMD_RECORD, track: 1)
         h.run(seconds: 0.5)
         h.command(SC_CMD_RECORD, track: 1)
@@ -29,7 +29,7 @@ import Testing
         h.command(SC_CMD_RECORD, track: 0)
         h.run(seconds: 0.5, chunk: chunk, input: h.sine(440, 0.5))
         h.command(SC_CMD_RECORD, track: 0)
-        h.set(SC_P_REC_SOURCE, 1, track: 1)
+        h.set(SC_P_REC_SOURCE, SC_REC_RESAMPLE, track: 1)
         h.command(SC_CMD_RECORD, track: 1)
         h.run(seconds: 0.5, chunk: chunk)
         h.command(SC_CMD_RECORD, track: 1)
@@ -50,7 +50,7 @@ import Testing
         h.dryOnly()
         h.recordSine(seconds: 0.5, track: 0, amp: 0.3)
         let original = rms(Array(h.run(seconds: 0.4).l[2400...]))
-        h.set(SC_P_REC_SOURCE, 1)
+        h.set(SC_P_REC_SOURCE, SC_REC_RESAMPLE)
         h.command(SC_CMD_RECORD) // loop -> overdub
         h.run(seconds: 2.5) // five passes
         h.command(SC_CMD_RECORD) // overdub -> loop
@@ -76,13 +76,13 @@ import Testing
         #expect(sc_output_muted(h.engine) == 0)
         #expect(rms(Array(after[2400...])) > 0.05)
 
-        h.set(SC_P_REC_SOURCE, 1)
+        h.set(SC_P_REC_SOURCE, SC_REC_RESAMPLE)
         h.command(SC_CMD_RECORD) // resample overdub: stays audible
         #expect(rms(Array(h.run(seconds: 0.2).l[960...])) > 0.02)
         h.command(SC_CMD_RECORD)
 
         // Recording another track from the mic mutes the playing ones too, then they come back.
-        h.set(SC_P_REC_SOURCE, 0)
+        h.set(SC_P_REC_SOURCE, SC_REC_INPUT)
         h.command(SC_CMD_RECORD, track: 1)
         let rec = h.run(seconds: 0.3).l
         #expect(sc_output_muted(h.engine) == 1)
@@ -129,7 +129,7 @@ import Testing
         let original = rms(Array(h.run(seconds: 0.4).l[2400...]))
         var source: Int32 = 0
         for dest: Int32 in 1...2 {
-            h.set(SC_P_REC_SOURCE, 1, track: dest)
+            h.set(SC_P_REC_SOURCE, SC_REC_RESAMPLE, track: dest)
             h.command(SC_CMD_RECORD, track: dest)
             h.run(seconds: 0.5)
             h.command(SC_CMD_RECORD, track: dest)

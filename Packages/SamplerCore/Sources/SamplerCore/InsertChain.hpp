@@ -76,7 +76,7 @@ private:
 
     SVF lp_[2], hp_[2];
     // filter type as applied (SC_P_FILTER_TYPE); a change ducks the chain like a change of order
-    int filterType_ = 0;
+    int filterType_ = SC_FILTER_DJ;
     // comb filter: one feedback delay line per channel (a power of two long, for the lowest comb pitch)
     DelayLine comb_[2];
     float combDelay_ = 0, combG_ = 0; // delay in samples and feedback, ramped across each block

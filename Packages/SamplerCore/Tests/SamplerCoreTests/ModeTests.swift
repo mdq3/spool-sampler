@@ -41,7 +41,7 @@ import Testing
         h.dryOnly()
         h.recordSine(seconds: 1.0)
         h.set(SC_P_MODE, Float(SC_MODE_CHOP.rawValue))
-        h.set(SC_P_ORDER, 2) // random
+        h.set(SC_P_ORDER, SC_ORDER_RANDOM)
         var seen = Set<Int32>()
         var energy: [Float] = []
         for _ in 0..<40 {

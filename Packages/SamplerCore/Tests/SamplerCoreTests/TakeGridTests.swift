@@ -25,7 +25,7 @@ import Testing
     @Test func aFreeTakeHasNoGrid() {
         let h = Harness()
         h.set(SC_P_REC_BARS, free)
-        h.set(SC_G_CLICK, 1) // counted in, but still as long as it is played
+        h.set(SC_G_CLICK, SC_CLICK_REC) // counted in, but still as long as it is played
         h.command(SC_CMD_RECORD)
         h.run(seconds: 3.3)
         h.command(SC_CMD_RECORD)

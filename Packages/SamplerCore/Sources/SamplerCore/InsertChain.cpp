@@ -232,7 +232,7 @@ void InsertChain::fxComb(float *sigL, float *sigR, int n) {
 }
 
 void InsertChain::fxFilter(float *sigL, float *sigR, int n) {
-    if (filterType_ == 1) {
+    if (filterType_ == SC_FILTER_COMB) {
         fxComb(sigL, sigR, n);
         return;
     }

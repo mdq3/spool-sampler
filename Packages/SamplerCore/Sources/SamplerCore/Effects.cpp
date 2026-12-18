@@ -231,8 +231,8 @@ void PitchShifter::process(float *l, float *r, int n, float semis, float interva
     const float shiftedTarget = std::fabs(semis) >= 0.5f ? 1.0f : 0.0f;
     const float shiftedGlide = 1.0f / (kShiftedGlideMs * 0.001f * sr_);
     const float level = clampf(doubleLevel, 0, 1);
-    dbl_[0].target(direction != 1 ? level : 0.0f, n);
-    dbl_[1].target(direction != 0 ? level : 0.0f, n);
+    dbl_[0].target(direction != SC_DOUBLER_DOWN ? level : 0.0f, n); // the voice above
+    dbl_[1].target(direction != SC_DOUBLER_UP ? level : 0.0f, n);   // the voice below
 
     for (int i = 0; i < n; ++i) {
         l_.write(l[i]);

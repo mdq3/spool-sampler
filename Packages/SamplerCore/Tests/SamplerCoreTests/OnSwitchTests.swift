@@ -104,7 +104,7 @@ import Testing
     @Test func offLfoLeavesItsDestinationAlone() {
         let h = Harness()
         h.dryOnly()
-        h.set(sc_mod_param(0, SC_MOD_SHAPE), 4) // square
+        h.set(sc_mod_param(0, SC_MOD_SHAPE), SC_SHAPE_SQUARE)
         h.set(sc_mod_param(0, SC_MOD_SYNC), 0)
         h.set(sc_mod_param(0, SC_MOD_RATE), 0.6)
         h.set(sc_mod_param(0, SC_MOD_DEPTH), 0.8)

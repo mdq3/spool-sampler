@@ -4,6 +4,7 @@
 
 #include <cmath>
 #include <cstdio>
+#include <iterator>
 
 namespace sc {
 namespace {
@@ -44,7 +45,7 @@ struct Table {
         set(SC_P_BOUNCE, "Bounce", "BOUNCE", 0, 1, 0, SC_UNIT_CHOICE, false, D);
 
         set(SC_P_SLICES, "Slices", "SLICES", 1, 16, 8, SC_UNIT_INTEGER, M, D);
-        set(SC_P_ORDER, "Slice Playback", "SLICE PLAYBACK", 0, 3, 0, SC_UNIT_CHOICE, false, D);
+        set(SC_P_ORDER, "Slice Playback", "SLICE PLAYBACK", 0, SC_ORDER_COUNT - 1, SC_ORDER_FORWARD, SC_UNIT_CHOICE, false, D);
         set(SC_P_GATE, "Gate", "GATE", 0.05f, 1, 1, SC_UNIT_PERCENT, M);
         set(SC_P_CHANCE, "Chance", "CHANCE", 0, 1, 1, SC_UNIT_PERCENT, M);
         set(SC_P_ATTACK, "Attack", "ATTACK", 0, 1, 0, SC_UNIT_PERCENT, M, false, 2.0f);
@@ -70,7 +71,7 @@ struct Table {
         set(SC_P_PITCH_ON, "Pitch On", "ON", 0, 1, 0, SC_UNIT_CHOICE, false, D);
         set(SC_P_PITCH_SHIFT, "Pitch Shift", "SHIFT", -24, 24, 0, SC_UNIT_SEMITONES, M, D);
         set(SC_P_PITCH_INTERVAL, "Doubler Interval", "INTERVAL", 0, 12, 7, SC_UNIT_SEMITONES, M, D);
-        set(SC_P_PITCH_DIRECTION, "Doubler Direction", "DIRECTION", 0, 2, 0, SC_UNIT_CHOICE, false, D);
+        set(SC_P_PITCH_DIRECTION, "Doubler Direction", "DIRECTION", 0, SC_DOUBLER_COUNT - 1, SC_DOUBLER_UP, SC_UNIT_CHOICE, false, D);
         set(SC_P_PITCH_DOUBLE, "Doubler Level", "DOUBLE", 0, 1, 0.6f, SC_UNIT_PERCENT, M);
         set(SC_P_PITCH_MIX, "Pitch Mix", "MIX", 0, 1, 0.5f, SC_UNIT_PERCENT, M);
         set(SC_P_PHASER_ON, "Phaser On", "ON", 0, 1, 0, SC_UNIT_CHOICE, false, D);
@@ -87,7 +88,7 @@ struct Table {
         set(SC_P_FILTER, "Filter", "FILTER", -1, 1, 0, SC_UNIT_FILTER, M);
         set(SC_P_RESONANCE, "Resonance", "RESO", 0, 1, 0.2f, SC_UNIT_PERCENT, M);
         set(SC_P_FILTER_MIX, "Filter Mix", "MIX", 0, 1, 1, SC_UNIT_PERCENT, M);
-        set(SC_P_FILTER_TYPE, "Filter Type", "TYPE", 0, 1, 0, SC_UNIT_CHOICE, false, D);
+        set(SC_P_FILTER_TYPE, "Filter Type", "TYPE", 0, SC_FILTER_TYPE_COUNT - 1, SC_FILTER_DJ, SC_UNIT_CHOICE, false, D);
         set(SC_P_FILTER_KEY, "Comb Key Snap", "KEY", 0, SC_SCALE_COUNT - 1, 0, SC_UNIT_CHOICE, false, D);
         set(SC_P_FILTER_ROOT, "Comb Key Root", "ROOT", 0, 11, 0, SC_UNIT_CHOICE, false, D);
         set(SC_P_COMP_ON, "Compressor On", "ON", 0, 1, 0, SC_UNIT_CHOICE, false, D);
@@ -127,9 +128,9 @@ struct Table {
         set(SC_P_SOLO, "Solo", "SOLO", 0, 1, 0, SC_UNIT_CHOICE, false, D);
         set(SC_P_SEND_DELAY, "Delay Send", "DELAY", 0, 1, 0, SC_UNIT_PERCENT, M);
         set(SC_P_SEND_REVERB, "Reverb Send", "REVERB", 0, 1, 0.2f, SC_UNIT_PERCENT, M);
-        set(SC_P_REC_SOURCE, "Rec Source", "REC SOURCE", 0, 1, 0, SC_UNIT_CHOICE, false, D);
+        set(SC_P_REC_SOURCE, "Rec Source", "REC SOURCE", 0, SC_REC_SOURCE_COUNT - 1, SC_REC_INPUT, SC_UNIT_CHOICE, false, D);
         set(SC_P_REC_BARS, "Loop Bars", "BARS", 0, kRecBarsChoices - 1, 1, SC_UNIT_CHOICE, false, D);
-        set(SC_P_LAUNCH, "Sync", "SYNC", 0, 2, 0, SC_UNIT_CHOICE, false, D);
+        set(SC_P_LAUNCH, "Sync", "SYNC", 0, SC_LAUNCH_COUNT - 1, SC_LAUNCH_OFF, SC_UNIT_CHOICE, false, D);
         set(SC_P_SNAP_CALIPER, "Snap Caliper", "SNAP CALIPER", 0, 1, 0, SC_UNIT_CHOICE, false, D);
 
         static const char *shapeNames[SC_NUM_MODS] = {"LFO 1 Shape", "LFO 2 Shape", "LFO 3 Shape", "LFO 4 Shape"};
@@ -149,7 +150,7 @@ struct Table {
         static const char *envDepthNames[SC_NUM_MODS] = {"LFO 1 Env Depth", "LFO 2 Env Depth", "LFO 3 Env Depth",
                                                          "LFO 4 Env Depth"};
         for (int m = 0; m < SC_NUM_MODS; ++m) {
-            set(modParam(m, SC_MOD_SHAPE), shapeNames[m], "SHAPE", 0, 7, 0, SC_UNIT_CHOICE, false, D);
+            set(modParam(m, SC_MOD_SHAPE), shapeNames[m], "SHAPE", 0, SC_SHAPE_COUNT - 1, SC_SHAPE_SINE, SC_UNIT_CHOICE, false, D);
             // RATE and DEPTH are modulatable, so one LFO can drive another (see Track::updateParams).
             set(modParam(m, SC_MOD_RATE), rateNames[m], "RATE", 0, 1, 0.45f, SC_UNIT_MOD_RATE, M);
             // Curve 2: half the knob travel is a 25% swing, so small depths get most of the knob.
@@ -190,7 +191,7 @@ struct Table {
         set(SC_G_MASTER, "Master", "MASTER", 0, 1, 0.85f, SC_UNIT_PERCENT);
         set(SC_G_TEMPO, "Tempo", "TEMPO", 40, 240, 120, SC_UNIT_BPM, false, D);
         set(SC_G_METER, "Time Signature", "TIME SIG", 0, kMeterChoices - 1, 2, SC_UNIT_CHOICE, false, D);
-        set(SC_G_CLICK, "Click", "CLICK", 0, 2, 1, SC_UNIT_CHOICE, false, D);
+        set(SC_G_CLICK, "Click", "CLICK", 0, SC_CLICK_COUNT - 1, SC_CLICK_REC, SC_UNIT_CHOICE, false, D);
         set(SC_G_CLICK_LEVEL, "Click Level", "LEVEL", 0, 1, 0.3f, SC_UNIT_PERCENT);
         set(SC_G_CLICK_PITCH, "Click Pitch", "PITCH", -12, 12, 0, SC_UNIT_SEMITONES, false, D);
 
@@ -299,6 +300,7 @@ float combSnap(float filter, int scale, int root) {
 
 const char *choiceLabel(int id, int index) {
     static const char *modes[] = {"Loop", "Slice", "Grain"};
+    // In the order of each param's enum (sampler_core.h): the static_asserts below keep the counts in step.
     static const char *orders[] = {"Forward", "Reverse", "Random", "Ping pong"};
     static const char *shapes[] = {"Sine", "Tri", "Saw", "Ramp", "Square", "Random", "Glide", "Pulse"};
     static const char *syncs[] = {"Free", "Loop"};
@@ -326,17 +328,21 @@ const char *choiceLabel(int id, int index) {
     if (id == SC_P_GRAIN_SYNC || id == SC_G_DELAY_SYNC) return pick(tempoSyncs, 2);
     if (isNoteParam(id))
         return index >= 0 && index < kNoteCount ? noteValues[noteIndex(id, (float)index)] : nullptr;
-    if (id == SC_P_ORDER) return pick(orders, 4);
-    if (id == SC_P_REC_SOURCE) return pick(sources, 2);
-    if (id == SC_P_PITCH_DIRECTION) return pick(directions, 3);
-    if (id == SC_P_FILTER_TYPE) return pick(filterTypes, 2);
+    static_assert(std::size(orders) == SC_ORDER_COUNT && std::size(shapes) == SC_SHAPE_COUNT &&
+                  std::size(sources) == SC_REC_SOURCE_COUNT && std::size(directions) == SC_DOUBLER_COUNT &&
+                  std::size(filterTypes) == SC_FILTER_TYPE_COUNT && std::size(clicks) == SC_CLICK_COUNT &&
+                  std::size(launches) == SC_LAUNCH_COUNT);
+    if (id == SC_P_ORDER) return pick(orders, SC_ORDER_COUNT);
+    if (id == SC_P_REC_SOURCE) return pick(sources, SC_REC_SOURCE_COUNT);
+    if (id == SC_P_PITCH_DIRECTION) return pick(directions, SC_DOUBLER_COUNT);
+    if (id == SC_P_FILTER_TYPE) return pick(filterTypes, SC_FILTER_TYPE_COUNT);
     if (id == SC_P_EQ_HP_SLOPE || id == SC_P_EQ_LP_SLOPE) return pick(eqSlopes, 2);
     if (id == SC_P_FILTER_KEY) return pick(scales, SC_SCALE_COUNT);
     if (id == SC_P_FILTER_ROOT) return pick(notes, 12);
     if (id == SC_P_COMP_KEY) return pick(compKeys, SC_COMP_KEY_TRACK1 + SC_NUM_TRACKS);
     if (id == SC_G_METER) return pick(meters, kMeterChoices);
-    if (id == SC_G_CLICK) return pick(clicks, 3);
-    if (id == SC_P_LAUNCH) return pick(launches, 3);
+    if (id == SC_G_CLICK) return pick(clicks, SC_CLICK_COUNT);
+    if (id == SC_P_LAUNCH) return pick(launches, SC_LAUNCH_COUNT);
     if (id == SC_P_REC_BARS) return pick(recBars, kRecBarsChoices);
     if (id == SC_P_SCRUB || id == SC_P_KEEP_PITCH || id == SC_P_SNAP_CALIPER || id == SC_P_BOUNCE || id == SC_P_HEAD2 || id == SC_G_DELAY_REVERSE || id == SC_P_MUTE ||
         id == SC_P_SOLO || id == SC_G_REC_DUCK_ON || id == SC_G_REC_ECHO_CANCEL || id == SC_P_CRUSH_ON ||
@@ -349,7 +355,7 @@ const char *choiceLabel(int id, int index) {
         const int field = (id - SC_P_MOD1_SHAPE) % SC_MOD_FIELDS;
         if (field == SC_MOD_TYPE) return pick(types, 2);
         if (field == SC_MOD_TRIGGER) return pick(triggers, 4);
-        if (field == SC_MOD_SHAPE) return pick(shapes, 8);
+        if (field == SC_MOD_SHAPE) return pick(shapes, SC_SHAPE_COUNT);
         if (field == SC_MOD_SYNC) return pick(syncs, 2);
         if (field == SC_MOD_ON) return pick(offOn, 2);
         if (field == SC_MOD_DEST) {

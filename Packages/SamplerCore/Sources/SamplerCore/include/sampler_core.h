@@ -88,7 +88,7 @@ typedef enum {
     SC_P_BOUNCE,        /* 0/1: the head turns around at the window edges instead of wrapping */
     /* chop */
     SC_P_SLICES,
-    SC_P_ORDER,
+    SC_P_ORDER,         /* SCSliceOrder */
     SC_P_GATE,
     SC_P_CHANCE,
     SC_P_ATTACK,        /* slice fade-in 0..1 (0 = click-free minimum, 1 = over 1.5 slices) */
@@ -114,7 +114,7 @@ typedef enum {
     SC_P_PITCH_ON,
     SC_P_PITCH_SHIFT,   /* pitch shifter main voice, whole semitones -24..24 */
     SC_P_PITCH_INTERVAL,/* doubler interval from the main voice, whole semitones 0..12 (0 = detuned unison) */
-    SC_P_PITCH_DIRECTION,/* doubler voice above (0), below (1) or both (2) the main voice */
+    SC_P_PITCH_DIRECTION,/* SCDoublerDirection: the doubler voice above, below or both */
     SC_P_PITCH_DOUBLE,  /* doubler voice level, 0..1 (0 = no doubler) */
     SC_P_PITCH_MIX,     /* wet/dry crossfade (0 = dry) */
     SC_P_PHASER_ON,
@@ -131,7 +131,7 @@ typedef enum {
     SC_P_FILTER,
     SC_P_RESONANCE,
     SC_P_FILTER_MIX,    /* wet/dry crossfade (0 = dry; 1 = fully filtered) */
-    SC_P_FILTER_TYPE,   /* 0 = DJ (FILTER: LP below centre, HP above); 1 = comb (FILTER's distance from centre is
+    SC_P_FILTER_TYPE,   /* SCFilterType: DJ (FILTER: LP below centre, HP above) or comb (FILTER's distance from centre is
                            the comb's pitch, its sign the feedback polarity: - hollow, + bright; RESONANCE is the
                            feedback). Changes duck the track briefly. */
     SC_P_FILTER_KEY,    /* comb type: snap the comb's pitch (after modulation) to the nearest note of a scale.
@@ -176,12 +176,12 @@ typedef enum {
     SC_P_SOLO,          /* 0/1: while any track is soloed, only soloed tracks are heard */
     SC_P_SEND_DELAY,
     SC_P_SEND_REVERB,
-    SC_P_REC_SOURCE,
+    SC_P_REC_SOURCE,    /* SCRecSource */
     SC_P_REC_BARS,      /* loop length of a new recording: 0 Free (as long as it is recorded), 1 Auto (whole bars:
                            stopping rounds it to the nearest, at least 1), 2.. that many bars (sc_rec_bars_count: it
                            stops by itself then; stopping earlier rounds as Auto). Any but Free starts it on a downbeat
                            (after the count-in, else the next one) and ends it on one, frame-exact. */
-    SC_P_LAUNCH,        /* launch quantize: 0 off, 1 beat, 2 bar. While the clock runs, PLAY on a stopped track and
+    SC_P_LAUNCH,        /* launch quantize (SCLaunch): off, beat or bar. While the clock runs, PLAY on a stopped track and
                            RETRIGGER wait for the next beat or bar (see SCTrackState.cued) and start on its frame, at full
                            speed: from the loop start, or a paused loop from where it paused snapped back to the beat or
                            bar it was in. PLAY again while cued cancels it; STOP, RECORD or CLEAR too. */
@@ -224,7 +224,7 @@ typedef enum {
     SC_G_TEMPO,         /* BPM, in quarter notes (x/8 meters click eighths, twice as fast) */
     SC_G_METER,         /* time signature, a choice (sc_meter_beats / sc_meter_unit): 2/4 3/4 4/4 5/4 6/4 7/4 3/8 5/8
                            6/8 7/8 9/8 12/8. A beat (click) is the bottom number's note */
-    SC_G_CLICK,         /* metronome: 0 off, 1 while any track records or overdubs, 2 always (see SCClockState).
+    SC_G_CLICK,         /* metronome (SCClickMode): off, while any track records or overdubs, or always (see SCClockState).
                            While it is on, recording is counted in: SC_CMD_RECORD that would start writing (on an
                            empty, playing or stopped track) arms it (see SCTrackState.countIn), and it starts recording
                            or overdubbing on a downbeat (a recording exactly on its frame): with the clock stopped,
@@ -292,6 +292,69 @@ typedef enum {
     SC_COMP_KEY_TRACK1     /* … SC_COMP_KEY_TRACK1 + SC_NUM_TRACKS - 1: that track's output (after its level and mute;
                               one 32-frame block late if it renders after this one). A track keyed by itself hears nothing. */
 } SCCompKey;
+
+/* Values of the choice params below, named so code compares names, not numbers. Each _COUNT is the number of
+ * options (the param's max is _COUNT - 1). */
+
+/* The metronome (SC_G_CLICK). */
+typedef enum {
+    SC_CLICK_OFF = 0,
+    SC_CLICK_REC,       /* while any track records or overdubs (and counts a bar in before it does) */
+    SC_CLICK_ON,        /* always (the clock runs while the click is on) */
+    SC_CLICK_COUNT
+} SCClickMode;
+
+/* Launch quantize (SC_P_LAUNCH): what a cued PLAY / RETRIGGER waits for while the clock runs. */
+typedef enum {
+    SC_LAUNCH_OFF = 0,
+    SC_LAUNCH_BEAT,
+    SC_LAUNCH_BAR,
+    SC_LAUNCH_COUNT
+} SCLaunch;
+
+/* Chop slice playback (SC_P_ORDER): which slice sounds as the head crosses each. */
+typedef enum {
+    SC_ORDER_FORWARD = 0,
+    SC_ORDER_REVERSE,
+    SC_ORDER_RANDOM,
+    SC_ORDER_PING_PONG,
+    SC_ORDER_COUNT
+} SCSliceOrder;
+
+/* The pitch doubler's voice (SC_P_PITCH_DIRECTION), INTERVAL from the main voice. */
+typedef enum {
+    SC_DOUBLER_UP = 0,
+    SC_DOUBLER_DOWN,
+    SC_DOUBLER_BOTH,
+    SC_DOUBLER_COUNT
+} SCDoublerDirection;
+
+/* What a track records (SC_P_REC_SOURCE). */
+typedef enum {
+    SC_REC_INPUT = 0,   /* the live input (mic) */
+    SC_REC_RESAMPLE,    /* the master mix */
+    SC_REC_SOURCE_COUNT
+} SCRecSource;
+
+/* The filter insert's type (SC_P_FILTER_TYPE). */
+typedef enum {
+    SC_FILTER_DJ = 0,   /* FILTER: low pass below centre, high pass above */
+    SC_FILTER_COMB,     /* a tuned feedback comb */
+    SC_FILTER_TYPE_COUNT
+} SCFilterType;
+
+/* An LFO's shape (SC_MOD_SHAPE), named as the app labels them. */
+typedef enum {
+    SC_SHAPE_SINE = 0,
+    SC_SHAPE_TRI,
+    SC_SHAPE_SAW,       /* rising */
+    SC_SHAPE_RAMP,      /* falling */
+    SC_SHAPE_SQUARE,
+    SC_SHAPE_RANDOM,    /* sample and hold: a new level each cycle */
+    SC_SHAPE_GLIDE,     /* smooth random: glides to a new level each cycle */
+    SC_SHAPE_PULSE,     /* exponential decay from the top each cycle */
+    SC_SHAPE_COUNT
+} SCLfoShape;
 
 typedef enum {
     SC_UNIT_PLAIN = 0,

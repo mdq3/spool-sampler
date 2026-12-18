@@ -19,8 +19,13 @@ extension AppModel {
 
     /// Click Off, and every track's Loop Bars on Free (see `offline`).
     func freeRecording() {
-        set(SC_G_CLICK, 0)
+        set(SC_G_CLICK, SC_CLICK_OFF)
         for t in 0..<CoreEngine.trackCount { set(SC_P_REC_BARS, 0, track: t) }
+    }
+
+    /// Sets a choice param to one of its named values (`SC_CLICK_ON`, `SC_FILTER_COMB`…).
+    func set<V: RawRepresentable>(_ p: SCParamID, _ v: V, track: Int? = nil) where V.RawValue == UInt32 {
+        set(p, Float(v.rawValue), track: track)
     }
 
     func render(seconds: Double, input: (Int) -> Float = { _ in 0 }) {

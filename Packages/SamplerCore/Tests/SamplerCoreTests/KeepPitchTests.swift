@@ -117,7 +117,7 @@ import Testing
         tape(h, seconds: 4, sine(440))
         h.set(SC_P_SPEED, 1.5)
         h.set(SC_P_KEEP_PITCH, 1)
-        h.set(sc_mod_param(0, SC_MOD_SHAPE), 0)
+        h.set(sc_mod_param(0, SC_MOD_SHAPE), SC_SHAPE_SINE)
         h.set(sc_mod_param(0, SC_MOD_SYNC), 0)
         h.set(sc_mod_param(0, SC_MOD_RATE), 0.3) // 0.3 Hz
         h.set(sc_mod_param(0, SC_MOD_DEPTH), 0.08)

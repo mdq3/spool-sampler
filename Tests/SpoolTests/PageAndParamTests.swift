@@ -246,7 +246,7 @@ import Testing
     @MainActor @Test func combTypeShowsFilterAsPitch() {
         let m = AppModel.offline()
         #expect(m.display(SC_P_FILTER, -0.5) == "LP 50")
-        m.set(SC_P_FILTER_TYPE, 1)
+        m.set(SC_P_FILTER_TYPE, SC_FILTER_COMB)
         #expect(m.display(SC_P_FILTER, 0) == "+30Hz")
         #expect(m.display(SC_P_FILTER, 1) == "+4.0k")
         #expect(m.display(SC_P_FILTER, -1) == "−2.0k")
@@ -258,7 +258,7 @@ import Testing
         #expect(m.isDisabled(SC_P_FILTER_KEY)) // DJ type: KEY does nothing
         let a3 = Float(log(220.0 / 30) / log(4000 / 30.0))
         m.set(SC_P_FILTER, a3 + 0.003)
-        m.set(SC_P_FILTER_TYPE, 1)
+        m.set(SC_P_FILTER_TYPE, SC_FILTER_COMB)
         #expect(!m.isDisabled(SC_P_FILTER_KEY))
         #expect(m.value(SC_P_FILTER) == a3 + 0.003) // not snapped until KEY is on
         m.set(SC_P_FILTER_KEY, 1) // turning KEY on snaps the current pitch
@@ -274,7 +274,7 @@ import Testing
 
     @MainActor @Test func keyScaleAndRootPickTheNotes() {
         let m = AppModel.offline()
-        m.set(SC_P_FILTER_TYPE, 1)
+        m.set(SC_P_FILTER_TYPE, SC_FILTER_COMB)
         #expect(m.isDisabled(SC_P_FILTER_ROOT)) // KEY off
         m.set(SC_P_FILTER_KEY, Float(SC_SCALE_CHROMATIC.rawValue))
         #expect(m.isDisabled(SC_P_FILTER_ROOT)) // every note: no root

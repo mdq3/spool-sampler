@@ -114,7 +114,7 @@ import Testing
     /// SYNC is each track's own: a track left Off plays at once while another waits for the bar.
     @Test func eachTrackHasItsOwnSync() {
         let h = twoLoops(launch: barLaunch)
-        h.set(SC_P_LAUNCH, 0) // track 0: off
+        h.set(SC_P_LAUNCH, SC_LAUNCH_OFF) // track 0: off
         h.command(SC_CMD_STOP, track: 0) // track 1 plays on, keeping the clock going
         h.run(seconds: 1.3) // 7.8 s
         h.command(SC_CMD_PLAY, track: 0)

@@ -31,7 +31,7 @@ import Testing
         let m = AppModel.offline()
         m.settle()
         #expect(m.clock.running == 0)
-        m.set(SC_G_CLICK, 2)
+        m.set(SC_G_CLICK, SC_CLICK_ON)
         m.render(seconds: 1.25) // 2.5 beats at 120 BPM
         #expect(m.clock.running == 1 && m.clock.clicking == 1)
         #expect(m.clock.bar == 0 && m.clock.beat == 2 && m.clock.beatsPerBar == 4)

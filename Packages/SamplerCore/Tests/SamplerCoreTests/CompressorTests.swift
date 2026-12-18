@@ -112,7 +112,7 @@ import Testing
         h.set(SC_P_COMP_RELEASE, 100)
         h.set(SC_G_TEMPO, 120)
         h.set(SC_G_CLICK_LEVEL, 0)
-        h.set(SC_G_CLICK, 2) // the clock runs from the next block: beats every 24000 frames
+        h.set(SC_G_CLICK, SC_CLICK_ON) // the clock runs from the next block: beats every 24000 frames
         var gr: [Float] = []
         for _ in 0..<(2 * 48_000 / 32) {
             h.run(seconds: 32 / 48_000, chunk: 32)
@@ -127,7 +127,7 @@ import Testing
             #expect(gr[(b + 1) * beatBlocks - 2] < 1.5)
         }
         // Clock stopped: no more ducks.
-        h.set(SC_G_CLICK, 0)
+        h.set(SC_G_CLICK, SC_CLICK_OFF)
         h.command(SC_CMD_STOP) // nothing plays: the clock stops
         h.run(seconds: 1.0)
         #expect(h.state().compReduction < 0.1)

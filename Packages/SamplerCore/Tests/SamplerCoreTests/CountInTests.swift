@@ -15,7 +15,7 @@ import Testing
 
     @Test func oneBarBeforeTheTakeWithTheClockStopped() {
         let h = Harness()
-        h.set(SC_G_CLICK, 1)
+        h.set(SC_G_CLICK, SC_CLICK_REC)
         h.command(SC_CMD_RECORD)
         let out = h.run(seconds: 1) // half the count-in
         #expect(sc_track_state(h.engine, 0).status == SC_TRACK_EMPTY)
@@ -29,7 +29,7 @@ import Testing
 
     @Test func withTheClockRunningItCountsTheRestOfTheBarThenWholeBars() {
         let h = Harness()
-        h.set(SC_G_CLICK, 2) // the clock runs from the start
+        h.set(SC_G_CLICK, SC_CLICK_ON) // the clock runs from the start
         h.run(seconds: 1.75) // 84000 frames: into beat 4
         h.command(SC_CMD_RECORD)
         h.run(seconds: 0.5) // past the next downbeat: a whole bar still to go
@@ -41,7 +41,7 @@ import Testing
 
     @Test func recordAgainCancelsIt() {
         let h = Harness()
-        h.set(SC_G_CLICK, 1)
+        h.set(SC_G_CLICK, SC_CLICK_REC)
         h.command(SC_CMD_RECORD)
         h.run(seconds: 0.5)
         h.command(SC_CMD_RECORD)
@@ -62,7 +62,7 @@ import Testing
         h.run(seconds: 1.3)
         h.command(SC_CMD_RECORD) // looping (the clock runs on: 62400 frames in, into beat 3)
         h.run(seconds: 0.1)
-        h.set(SC_G_CLICK, 1)
+        h.set(SC_G_CLICK, SC_CLICK_REC)
         h.command(SC_CMD_RECORD)
         h.run(seconds: 0.25) // 1.65 s in
         var s = sc_track_state(h.engine, 0)
@@ -80,7 +80,7 @@ import Testing
         h.run(seconds: 0.5)
         h.command(SC_CMD_STOP) // the clock stops with it
         h.run(seconds: 0.1)
-        h.set(SC_G_CLICK, 1)
+        h.set(SC_G_CLICK, SC_CLICK_REC)
         h.command(SC_CMD_RECORD)
         h.run(seconds: 1.5)
         #expect(sc_track_state(h.engine, 0).status == SC_TRACK_STOPPED) // still counting in
@@ -96,7 +96,7 @@ import Testing
         h.run(seconds: 2) // a 2 s loop of silence
         h.command(SC_CMD_STOP)
         h.run(seconds: 1)
-        h.set(SC_G_CLICK, 1)
+        h.set(SC_G_CLICK, SC_CLICK_REC)
         h.command(SC_CMD_RECORD)
         let tone: (Int) -> Float = { 0.1 * Float(sin(2 * .pi * 440 * Double($0) / 48_000)) }
         h.run(seconds: 3, input: tone) // a bar of count-in, then a second of overdub

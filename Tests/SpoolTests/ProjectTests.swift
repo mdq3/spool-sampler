@@ -501,7 +501,7 @@ import Testing
         let id = UUID()
         try store.save(data, samples: [nil, nil, nil, nil], sampleRate: m.core.sampleRate, id: id)
         try await m.loadProject(ProjectInfo(id: id, name: "Old", modified: data.modified))
-        #expect(m.value(SC_P_ORDER, track: 0) == 2)
+        #expect(m.value(SC_P_ORDER, track: 0) == Float(SC_ORDER_RANDOM.rawValue))
         #expect(m.value(SC_P_GRAIN_SPREAD, track: 0) == 0.9)
         #expect(m.value(SC_P_BRAKE, track: 0) == 1.5)
         #expect(m.value(SC_G_DELAY_WIDTH) == 0.3)
@@ -528,7 +528,7 @@ import Testing
         try await m.loadProject(ProjectInfo(id: id, name: "Old", modified: data.modified))
         for t in 0..<CoreEngine.trackCount {
             #expect(m.value(SC_P_REC_BARS, track: t) == 5)
-            #expect(m.value(SC_P_LAUNCH, track: t) == 2)
+            #expect(m.value(SC_P_LAUNCH, track: t) == Float(SC_LAUNCH_BAR.rawValue))
         }
     }
 

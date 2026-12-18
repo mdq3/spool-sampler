@@ -36,9 +36,9 @@ extension AppModel {
         if p == SC_P_COMP_NOTE {
             return Int(value(SC_P_COMP_KEY, track: track).rounded()) != Int(SC_COMP_KEY_CLOCK.rawValue)
         }
-        if p == SC_P_FILTER_KEY { return value(SC_P_FILTER_TYPE, track: track) < 0.5 }
+        if p == SC_P_FILTER_KEY { return !isComb(track: track) }
         if p == SC_P_FILTER_ROOT {
-            return value(SC_P_FILTER_TYPE, track: track) < 0.5
+            return !isComb(track: track)
                 || Int(value(SC_P_FILTER_KEY, track: track).rounded()) <= Int(SC_SCALE_CHROMATIC.rawValue)
         }
         return false
@@ -46,7 +46,12 @@ extension AppModel {
 
     /// Whether a track's FILTER steps through notes: the comb type with a KEY.
     func filterSnapsToNotes(track: Int? = nil) -> Bool {
-        value(SC_P_FILTER_TYPE, track: track) > 0.5 && value(SC_P_FILTER_KEY, track: track) > 0.5
+        isComb(track: track) && value(SC_P_FILTER_KEY, track: track) > 0.5
+    }
+
+    /// Whether a track's filter is the comb type (else the DJ filter).
+    func isComb(track: Int? = nil) -> Bool {
+        UInt32(value(SC_P_FILTER_TYPE, track: track).rounded()) == SC_FILTER_COMB.rawValue
     }
 
     /// FILTER snapped to the track's KEY and ROOT.
@@ -80,7 +85,7 @@ extension AppModel {
             let synced = value(sc_mod_param(Int32(slot), SC_MOD_SYNC)) > 0.5
             return s.format(v, synced: synced)
         }
-        if p == SC_P_FILTER && value(SC_P_FILTER_TYPE) > 0.5 {
+        if p == SC_P_FILTER && isComb() {
             return filterSnapsToNotes() ? ParamSpec.formatCombNote(v) : ParamSpec.formatComb(v)
         }
         return s.format(v)

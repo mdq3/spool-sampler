@@ -115,7 +115,7 @@ import Testing
         makeEnvelope(h, SC_ENV_CLOCK)
         h.set(SC_G_TEMPO, 120)
         h.set(SC_G_CLICK_LEVEL, 0)
-        h.set(SC_G_CLICK, 2) // the clock runs, from the next block
+        h.set(SC_G_CLICK, SC_CLICK_ON) // the clock runs, from the next block
         let quarter = (0..<Int(SC_NOTE_COUNT)).first { choiceLabel(sc_mod_param(0, SC_MOD_NOTE), $0) == "1/4" }!
         let eighth = (0..<Int(SC_NOTE_COUNT)).first { choiceLabel(sc_mod_param(0, SC_MOD_NOTE), $0) == "1/8" }!
         h.set(sc_mod_param(0, SC_MOD_NOTE), Float(quarter))
@@ -126,7 +126,7 @@ import Testing
         h.set(sc_mod_param(0, SC_MOD_NOTE), Float(eighth))
         #expect(firings(h, seconds: 2.0).count == 8)
         // The clock stopped: nothing fires.
-        h.set(SC_G_CLICK, 0)
+        h.set(SC_G_CLICK, SC_CLICK_OFF)
         h.run(seconds: 0.1)
         #expect(firings(h, seconds: 1.0).isEmpty)
     }

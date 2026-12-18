@@ -15,7 +15,7 @@ import Testing
     @Test func syncedSpeedLfoDoesNotStall() {
         let h = Harness()
         h.recordSine(seconds: 0.5)
-        h.set(sc_mod_param(0, SC_MOD_SHAPE), 0) // sine
+        h.set(sc_mod_param(0, SC_MOD_SHAPE), SC_SHAPE_SINE)
         h.set(sc_mod_param(0, SC_MOD_SYNC), 1)
         h.set(sc_mod_param(0, SC_MOD_DEPTH), 0.6) // +-0.36 normalized: +-1.44x around 1x
         h.set(sc_mod_param(0, SC_MOD_DEST), destIndex(of: SC_P_SPEED))
@@ -39,7 +39,7 @@ import Testing
         h.recordSine(seconds: 0.5)
         h.set(SC_P_START, 0.2)
         h.set(SC_P_END, 0.6)
-        h.set(sc_mod_param(0, SC_MOD_SHAPE), 0)
+        h.set(sc_mod_param(0, SC_MOD_SHAPE), SC_SHAPE_SINE)
         h.set(sc_mod_param(0, SC_MOD_SYNC), 0)
         h.set(sc_mod_param(0, SC_MOD_RATE), 0.7)
         h.set(sc_mod_param(0, SC_MOD_DEPTH), 1)
@@ -82,7 +82,7 @@ import Testing
         let h = Harness()
         h.dryOnly()
         h.recordSine(seconds: 1.0)
-        h.set(sc_mod_param(0, SC_MOD_SHAPE), 0)
+        h.set(sc_mod_param(0, SC_MOD_SHAPE), SC_SHAPE_SINE)
         h.set(sc_mod_param(0, SC_MOD_SYNC), 1)
         h.set(sc_mod_param(0, SC_MOD_RATE), 0.5) // 4 cycles per loop: the caliper outruns the tape
         h.set(sc_mod_param(0, SC_MOD_DEPTH), 0.8)
@@ -109,7 +109,7 @@ import Testing
     @Test func lfoModulatesDestination() {
         let h = Harness()
         h.dryOnly()
-        h.set(sc_mod_param(0, SC_MOD_SHAPE), 4) // square
+        h.set(sc_mod_param(0, SC_MOD_SHAPE), SC_SHAPE_SQUARE)
         h.set(sc_mod_param(0, SC_MOD_SYNC), 0)
         h.set(sc_mod_param(0, SC_MOD_RATE), 0.6)
         h.set(sc_mod_param(0, SC_MOD_DEPTH), 0.8)
@@ -125,7 +125,7 @@ import Testing
 
     /// Sets LFO `slot` to a free-running sine with `rate`/`depth` aimed at `dest`.
     func setLFO(_ h: Harness, _ slot: Int32, rate: Float, depth: Float, dest: SCParamID) {
-        h.set(sc_mod_param(slot, SC_MOD_SHAPE), 0)
+        h.set(sc_mod_param(slot, SC_MOD_SHAPE), SC_SHAPE_SINE)
         h.set(sc_mod_param(slot, SC_MOD_SYNC), 0)
         h.set(sc_mod_param(slot, SC_MOD_RATE), rate)
         h.set(sc_mod_param(slot, SC_MOD_DEPTH), depth)

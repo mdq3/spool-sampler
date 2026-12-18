@@ -32,7 +32,7 @@ private func startsAt(_ found: [Int], _ expected: [Int]) -> Bool {
 
     @Test func clickOnTicksEveryBeatFromTheStart() {
         let h = Harness()
-        h.set(SC_G_CLICK, 2)
+        h.set(SC_G_CLICK, SC_CLICK_ON)
         h.set(SC_G_TEMPO, 90)
         let out = h.run(seconds: 2.5)
         let beat = 32_000 // 60 / 90 s at 48 kHz
@@ -44,7 +44,7 @@ private func startsAt(_ found: [Int], _ expected: [Int]) -> Bool {
 
     @Test func clockCountsBarsAndBeats() {
         let h = Harness()
-        h.set(SC_G_CLICK, 2)
+        h.set(SC_G_CLICK, SC_CLICK_ON)
         h.run(seconds: 2.25) // 4.5 beats at 120 BPM in 4/4
         let s = sc_clock_state(h.engine)
         #expect(s.bar == 1 && s.beat == 0 && s.beatsPerBar == 4)
@@ -53,7 +53,7 @@ private func startsAt(_ found: [Int], _ expected: [Int]) -> Bool {
 
     @Test func eighthMetersClickEighthsWithCompoundAccents() {
         let h = Harness()
-        h.set(SC_G_CLICK, 2)
+        h.set(SC_G_CLICK, SC_CLICK_ON)
         h.set(SC_G_METER, 8) // 6/8
         let out = h.run(seconds: 3.1) // 120 BPM: an eighth is 12000 frames, a 6/8 bar 1.5 s
         let starts = onsets(out.l)
@@ -91,7 +91,7 @@ private func startsAt(_ found: [Int], _ expected: [Int]) -> Bool {
     @Test func recClickSoundsOnlyWhileRecording() {
         let h = Harness()
         h.dryOnly()
-        h.set(SC_G_CLICK, 1)
+        h.set(SC_G_CLICK, SC_CLICK_REC)
         h.run(seconds: 0.2)
         #expect(sc_clock_state(h.engine).running == 0)
         h.command(SC_CMD_RECORD)
@@ -105,8 +105,8 @@ private func startsAt(_ found: [Int], _ expected: [Int]) -> Bool {
 
     @Test func clickIsLeftOutOfResampling() {
         let h = Harness()
-        h.set(SC_G_CLICK, 2)
-        h.set(SC_P_REC_SOURCE, 1) // record the master mix
+        h.set(SC_G_CLICK, SC_CLICK_ON)
+        h.set(SC_P_REC_SOURCE, SC_REC_RESAMPLE) // record the master mix
         h.recordSine(seconds: 4.2, amp: 0) // silent input; the click plays all along (recording from 2 s)
         h.run(seconds: 0.05)
         let frames = Int(sc_sample_frames(h.engine, 0))
@@ -125,7 +125,7 @@ private func startsAt(_ found: [Int], _ expected: [Int]) -> Bool {
             h.set(SC_G_REC_DUCK, -20)
             h.set(SC_G_REC_ECHO_CANCEL, 0)
             h.set(SC_G_MASTER, master)
-            h.set(SC_G_CLICK, 1)
+            h.set(SC_G_CLICK, SC_CLICK_REC)
             h.set(SC_G_CLICK_LEVEL, 0.6)
             h.command(SC_CMD_RECORD) // from the mic
             let out = h.run(seconds: 0.1)
@@ -139,7 +139,7 @@ private func startsAt(_ found: [Int], _ expected: [Int]) -> Bool {
 
     @Test func tempoChangeKeepsThePlaceInTheBeat() {
         let h = Harness()
-        h.set(SC_G_CLICK, 2)
+        h.set(SC_G_CLICK, SC_CLICK_ON)
         h.run(seconds: 0.25) // half way through beat 0 at 120 BPM
         h.set(SC_G_TEMPO, 60)
         h.run(seconds: 0.01)
