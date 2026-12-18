@@ -29,14 +29,8 @@ struct CpuMeter: View {
     }
 
     private var bar: some View {
-        let width: CGFloat = 28
         let load = min(max(model.cpuLoad, 0), 100)
-        return ZStack(alignment: .leading) {
-            Capsule().fill(Theme.panelHi)
-            Capsule().fill(Self.color(load))
-                .frame(width: max(width * CGFloat(load) / 100, load > 0 ? 3 : 0))
-        }
-        .frame(width: width, height: 5)
-        .clipShape(Capsule())
+        return BarMeter(fraction: Double(load) / 100, fill: Self.color(load), track: Theme.panelHi, minFill: 3)
+            .frame(width: 28, height: 5)
     }
 }

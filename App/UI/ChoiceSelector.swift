@@ -59,21 +59,14 @@ struct ChoiceSelector: View {
     private var split: some View {
         HStack(spacing: 2) {
             ForEach(options, id: \.self) { i in
-                let isOn = i == selected
-                Button {
+                SegmentButton(selected: i == selected, fill: accent, onFill: Theme.onAccent, idle: .clear) {
                     onChange(Float(i))
                 } label: {
                     Text(optionLabel(i).uppercased())
                         .font(Theme.mono(10, weight: .semibold))
                         .lineLimit(1)
                         .minimumScaleFactor(0.7)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        .foregroundStyle(isOn ? Theme.onAccent : Theme.dim)
-                        .background(isOn ? accent : Color.clear, in: RoundedRectangle(cornerRadius: 6))
-                        .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
-                .accessibilityAddTraits(isOn ? .isSelected : [])
             }
         }
         .padding(2)

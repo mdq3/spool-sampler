@@ -43,7 +43,7 @@ private struct MasterStrip: View {
                       effective: nil,
                       accent: color) { model.set(SC_G_MASTER, $0) }
                     .frame(width: 24)
-                VerticalLevelMeter(level: model.masterPeak, color: color)
+                LevelMeter(level: model.masterPeak, color: color, axis: .vertical)
                     .frame(width: 8)
             }
             .frame(height: 120)
@@ -55,23 +55,11 @@ private struct MasterStrip: View {
                 .minimumScaleFactor(0.7)
             // Lines the monitor knob up with pan (under mute / solo and EQ).
             Color.clear.frame(height: MuteSoloButtons.height + EQButton.height + 14)
-            knob(SC_G_MONITOR, color: color)
+            ParamControl(param: SC_G_MONITOR, size: 58)
         }
         .padding(.horizontal, 2)
         .padding(.vertical, 8)
         .frame(maxWidth: .infinity)
-    }
-
-    private func knob(_ p: SCParamID, color: Color) -> some View {
-        let spec = model.spec(p)
-        let value = model.value(p)
-        return Knob(spec: spec,
-                    value: value,
-                    effective: nil,
-                    accent: color,
-                    label: spec.shortName,
-                    valueText: model.display(p, value),
-                    size: 58) { model.set(p, $0) }
     }
 }
 
@@ -96,7 +84,7 @@ private struct MixerStrip: View {
                       effective: model.effectiveValue(SC_P_LEVEL, track: track),
                       accent: color) { model.set(SC_P_LEVEL, $0, track: track) }
                     .frame(width: 24)
-                VerticalLevelMeter(level: model.states[track].peak, color: color)
+                LevelMeter(level: model.states[track].peak, color: color, axis: .vertical)
                     .frame(width: 8)
             }
             .frame(height: 120)
@@ -111,24 +99,12 @@ private struct MixerStrip: View {
                 .minimumScaleFactor(0.7)
             MuteSoloButtons(track: track)
             EQButton(track: track)
-            knob(SC_P_PAN)
-            knob(SC_P_DRIVE)
+            ParamControl(param: SC_P_PAN, track: track, size: 58)
+            ParamControl(param: SC_P_DRIVE, track: track, size: 58)
         }
         .padding(.horizontal, 2)
         .padding(.vertical, 8)
         .frame(maxWidth: .infinity)
-    }
-
-    private func knob(_ p: SCParamID) -> some View {
-        let spec = model.spec(p)
-        let value = model.value(p, track: track)
-        return Knob(spec: spec,
-                    value: value,
-                    effective: spec.isModulatable ? model.effectiveValue(p, track: track) : nil,
-                    accent: Theme.tracks[track],
-                    label: spec.shortName,
-                    valueText: model.display(p, value),
-                    size: 58) { model.set(p, $0, track: track) }
     }
 }
 
@@ -150,18 +126,13 @@ private struct MuteSoloButtons: View {
 
     private func button(_ p: SCParamID, _ title: String, lit: Color, onLit: Color) -> some View {
         let on = model.value(p, track: track) > 0.5
-        return Button {
+        return SegmentButton(selected: on, fill: lit, onFill: onLit, cornerRadius: 5) {
             if p == SC_P_SOLO { model.toggleSolo(track: track) } else { model.toggleMute(track: track) }
         } label: {
             Text(title)
                 .font(Theme.mono(11, weight: .bold))
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .foregroundStyle(on ? onLit : Theme.dim)
-                .background(on ? lit : Theme.panel, in: RoundedRectangle(cornerRadius: 5))
         }
-        .buttonStyle(.plain)
         .accessibilityLabel("Track \(track + 1) \(model.spec(p).name)")
-        .accessibilityAddTraits(on ? .isSelected : [])
     }
 }
 
@@ -289,23 +260,6 @@ struct Fader: View {
         .accessibilityAdjustableAction { direction in
             let n = Float(norm) + (direction == .increment ? 0.05 : -0.05)
             onChange(spec.fromNorm(min(1, max(0, n))))
-        }
-    }
-}
-
-/// Vertical counterpart of `LevelMeter` (same sqrt scale, red near full scale).
-struct VerticalLevelMeter: View {
-    let level: Float
-    let color: Color
-
-    var body: some View {
-        GeometryReader { geo in
-            ZStack(alignment: .bottom) {
-                Capsule().fill(Theme.line)
-                Capsule()
-                    .fill(level > 0.95 ? Theme.record : color)
-                    .frame(height: geo.size.height * CGFloat(min(1, sqrt(max(0, level)))))
-            }
         }
     }
 }

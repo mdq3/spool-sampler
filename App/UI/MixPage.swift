@@ -40,18 +40,11 @@ private struct SendRow: View {
     let param: SCParamID
 
     var body: some View {
-        let spec = model.spec(param)
         HStack(spacing: 8) {
             ForEach(0..<CoreEngine.trackCount, id: \.self) { t in
-                let value = model.value(param, track: t)
-                Knob(spec: spec,
-                     value: value,
-                     effective: model.effectiveValue(param, track: t),
-                     accent: Theme.tracks[t],
-                     label: "T\(t + 1) SEND",
-                     valueText: model.display(param, value)) { model.set(param, $0, track: t) }
+                ParamControl(param: param, track: t, label: "T\(t + 1) SEND")
                     .frame(maxWidth: .infinity)
-                    .accessibilityLabel("Track \(t + 1) \(spec.name)")
+                    .accessibilityLabel("Track \(t + 1) \(model.spec(param).name)")
             }
         }
     }
@@ -64,32 +57,19 @@ struct MixTabBar: View {
     var body: some View {
         HStack(spacing: 6) {
             ForEach([MixTab.mixer, .eq, .buses]) { tab in
-                let selected = model.mixTab == tab
-                Button {
-                    model.mixTab = tab
-                } label: {
+                SegmentButton(selected: model.mixTab == tab) { model.mixTab = tab } label: {
                     Text(tab.title)
                         .font(Theme.mono(10, weight: .semibold))
-                        .frame(maxWidth: tab == .eq ? 56 : .infinity, minHeight: 34)
-                        .foregroundStyle(selected ? Theme.text : Theme.dim)
-                        .background(selected ? Theme.selectedControl : Theme.panel, in: RoundedRectangle(cornerRadius: 6))
                 }
-                .buttonStyle(.plain)
-                .accessibilityAddTraits(selected ? .isSelected : [])
+                .frame(maxWidth: tab == .eq ? 56 : .infinity)
+                .frame(height: 34)
             }
-            let clock = model.mixTab == .clock
-            Button {
-                model.mixTab = .clock
-            } label: {
+            SegmentButton(selected: model.mixTab == .clock) { model.mixTab = .clock } label: {
                 Image(systemName: "metronome")
                     .font(.system(size: 14, weight: .semibold))
-                    .frame(width: 40, height: 34)
-                    .foregroundStyle(clock ? Theme.text : Theme.dim)
-                    .background(clock ? Theme.selectedControl : Theme.panel, in: RoundedRectangle(cornerRadius: 6))
             }
-            .buttonStyle(.plain)
+            .frame(width: 40, height: 34)
             .accessibilityLabel("Clock")
-            .accessibilityAddTraits(clock ? .isSelected : [])
         }
     }
 }

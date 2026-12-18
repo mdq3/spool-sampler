@@ -145,15 +145,9 @@ private struct FXRail: View {
             }
             .lineLimit(1)
             // MIX as a bar: the same amount as the effect's MIX dial.
-            GeometryReader { geo in
-                ZStack(alignment: .leading) {
-                    Capsule().fill(selected ? Theme.padSelectedTrack : Theme.line)
-                    Capsule()
-                        .fill(on ? Theme.tracks[model.selectedTrack] : Theme.dim)
-                        .frame(width: geo.size.width * CGFloat(max(0, min(1, mix))))
-                }
-            }
-            .frame(height: 4)
+            BarMeter(fraction: Double(mix), fill: on ? Theme.tracks[model.selectedTrack] : Theme.dim,
+                     track: selected ? Theme.padSelectedTrack : Theme.line)
+                .frame(height: 4)
         }
     }
 
@@ -356,15 +350,8 @@ private struct GainReductionMeter: View {
                 .lineLimit(1)
                 .fixedSize()
                 .foregroundStyle(Theme.dim)
-            GeometryReader { geo in
-                ZStack(alignment: .leading) {
-                    Capsule().fill(Theme.line)
-                    Capsule()
-                        .fill(accent)
-                        .frame(width: geo.size.width * CGFloat(min(1, max(0, db) / Self.range)))
-                }
-            }
-            .frame(height: 6)
+            BarMeter(fraction: Double(db / Self.range), fill: accent)
+                .frame(height: 6)
             Text(db >= 0.05 ? String(format: "−%.1f dB", db) : "0 dB")
                 .font(Theme.mono(9, weight: .semibold))
                 .foregroundStyle(Theme.dim)

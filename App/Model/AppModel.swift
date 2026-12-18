@@ -255,8 +255,6 @@ final class AppModel {
         return value(SC_P_MUTE, track: track) < 0.5 && (!anySolo || value(SC_P_SOLO, track: track) > 0.5)
     }
 
-    /// Whether a control is greyed out and ignores input because another setting makes it do nothing: DUCK AMOUNT
-    /// while DUCK is off; the compressor's NOTE unless it is keyed by the clock; the comb's KEY while the filter is the DJ type, and its ROOT unless KEY is a scale.
     /// The param a page's slot shows: grain DENSITY and delay TIME become their note value while their SYNC is on
     /// Tempo (each keeps its own value, so switching back finds the free one as it was).
     func shownParam(_ p: SCParamID, track: Int? = nil) -> SCParamID {
@@ -269,12 +267,18 @@ final class AppModel {
     /// DENSITY).
     func showsModulation(_ p: SCParamID) -> Bool { spec(p).isModulatable || p == SC_P_GRAIN_NOTE }
 
-    func isDisabled(_ p: SCParamID) -> Bool {
+    /// Whether a control is greyed out and ignores input because another setting makes it do nothing: DUCK AMOUNT
+    /// while DUCK is off; the compressor's NOTE unless it is keyed by the clock; the comb's KEY while the filter is the
+    /// DJ type, and its ROOT unless KEY is a scale.
+    func isDisabled(_ p: SCParamID, track: Int? = nil) -> Bool {
         if p == SC_G_REC_DUCK { return value(SC_G_REC_DUCK_ON) < 0.5 }
-        if p == SC_P_COMP_NOTE { return Int(value(SC_P_COMP_KEY).rounded()) != Int(SC_COMP_KEY_CLOCK.rawValue) }
-        if p == SC_P_FILTER_KEY { return value(SC_P_FILTER_TYPE) < 0.5 }
+        if p == SC_P_COMP_NOTE {
+            return Int(value(SC_P_COMP_KEY, track: track).rounded()) != Int(SC_COMP_KEY_CLOCK.rawValue)
+        }
+        if p == SC_P_FILTER_KEY { return value(SC_P_FILTER_TYPE, track: track) < 0.5 }
         if p == SC_P_FILTER_ROOT {
-            return value(SC_P_FILTER_TYPE) < 0.5 || Int(value(SC_P_FILTER_KEY).rounded()) <= Int(SC_SCALE_CHROMATIC.rawValue)
+            return value(SC_P_FILTER_TYPE, track: track) < 0.5
+                || Int(value(SC_P_FILTER_KEY, track: track).rounded()) <= Int(SC_SCALE_CHROMATIC.rawValue)
         }
         return false
     }
@@ -345,9 +349,9 @@ final class AppModel {
     }
 
     /// An insert is on while its ON switch is, whatever its MIX.
-    func fxIsOn(_ fx: SCInsert) -> Bool { value(fx.onParam) > 0.5 }
+    func fxIsOn(_ fx: SCInsert, track: Int? = nil) -> Bool { value(fx.onParam, track: track) > 0.5 }
 
-    func lfoIsOn(slot: Int) -> Bool { value(sc_mod_param(Int32(slot), SC_MOD_ON)) > 0.5 }
+    func lfoIsOn(slot: Int, track: Int? = nil) -> Bool { value(sc_mod_param(Int32(slot), SC_MOD_ON), track: track) > 0.5 }
 
     /// A slot's envelope trigger, or nil while the slot is an LFO.
     func envTrigger(slot: Int, track: Int? = nil) -> SCEnvTrigger? {
@@ -396,11 +400,11 @@ final class AppModel {
     func toggleLFO(slot: Int) { set(sc_mod_param(Int32(slot), SC_MOD_ON), lfoIsOn(slot: slot) ? 0 : 1) }
 
     /// Whether a control is greyed out (but still adjustable) because its effect or LFO is switched off.
-    func isSwitchedOff(_ p: SCParamID) -> Bool {
+    func isSwitchedOff(_ p: SCParamID, track: Int? = nil) -> Bool {
         if Page.isModField(p, SC_MOD_ON) { return false }
-        if EQBand.containing(p) != nil { return value(SC_P_EQ_ON) < 0.5 }
-        if let slot = Page.modSlot(of: p) { return !lfoIsOn(slot: slot) }
-        if let fx = SCInsert.containing(p), p != fx.onParam { return !fxIsOn(fx) }
+        if EQBand.containing(p) != nil { return value(SC_P_EQ_ON, track: track) < 0.5 }
+        if let slot = Page.modSlot(of: p) { return !lfoIsOn(slot: slot, track: track) }
+        if let fx = SCInsert.containing(p), p != fx.onParam { return !fxIsOn(fx, track: track) }
         return false
     }
 

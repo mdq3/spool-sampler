@@ -44,19 +44,14 @@ private struct EQBandPicker: View {
     var body: some View {
         HStack(spacing: 6) {
             ForEach(EQBand.all) { band in
-                let selected = model.eqBand == band
-                Button {
+                SegmentButton(selected: model.eqBand == band, fill: accent, onFill: Theme.onAccent) {
                     model.eqBand = band
                 } label: {
                     Text(band.title)
                         .font(Theme.mono(11, weight: .bold))
-                        .frame(maxWidth: .infinity, minHeight: 30)
-                        .foregroundStyle(selected ? Theme.onAccent : Theme.dim)
-                        .background(selected ? accent : Theme.panel, in: RoundedRectangle(cornerRadius: 6))
                 }
-                .buttonStyle(.plain)
+                .frame(height: 30)
                 .accessibilityLabel(EQGraph.accessibilityName(band))
-                .accessibilityAddTraits(selected ? .isSelected : [])
             }
         }
     }
