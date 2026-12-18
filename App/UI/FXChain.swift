@@ -39,11 +39,14 @@ struct FXChain: View {
             VStack(spacing: 0) {
                 FXDeviceHeader(insert: model.fxSlot)
                     .padding(.top, 4)
-                    .padding(.bottom, 14)
+                    .padding(.bottom, 14 - Knob.beadOverhang)
                     .contentShape(Rectangle())
                     .gesture(trayDrag)
                 column(scrolls: $deviceScrolls) {
+                    // Room for a top-row knob's bead at 12 o'clock, which pokes out above the knob: the scroll view
+                    // would clip it under the header. Taken off the header's gap, so the knobs stay where they were.
                     FXDevice(insert: model.fxSlot)
+                        .padding(.top, Knob.beadOverhang)
                         .padding(.bottom, 12)
                 }
             }

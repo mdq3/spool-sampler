@@ -22,6 +22,12 @@ struct Knob: View {
 
     private static let startAngle = 135.0
     private static let sweep = 270.0
+    private static let beadSize: CGFloat = 7
+    /// The bead's centre sits on the arc, this far inside the frame.
+    private static let beadInset: CGFloat = 2
+    /// How far the bead pokes out past the knob's frame (at 12 o'clock, out of the top). A knob at the top of a
+    /// clipping container (a scroll view) needs this much room above it.
+    static let beadOverhang: CGFloat = beadSize / 2 - beadInset
 
     var body: some View {
         let norm = spec.toNorm(value)
@@ -95,11 +101,11 @@ struct Knob: View {
 
     private func bead(norm: Float) -> some View {
         GeometryReader { geo in
-            let r = min(geo.size.width, geo.size.height) / 2 - 2
+            let r = min(geo.size.width, geo.size.height) / 2 - Self.beadInset
             let a = angle(norm).radians
             Circle()
                 .fill(Theme.text)
-                .frame(width: 7, height: 7)
+                .frame(width: Self.beadSize, height: Self.beadSize)
                 .position(x: geo.size.width / 2 + r * cos(a), y: geo.size.height / 2 + r * sin(a))
         }
     }
