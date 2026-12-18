@@ -28,7 +28,7 @@ struct Table {
 
         set(SC_P_MODE, "Mode", "MODE", 0, 2, 0, SC_UNIT_CHOICE, false, D);
 
-        set(SC_P_SPEED, "Speed", "SPEED", -3, 3, 1, SC_UNIT_SPEED, M);
+        set(SC_P_SPEED, "Speed", "SPEED", -5, 5, 1, SC_UNIT_SPEED, M);
         set(SC_P_START, "Start", "START", 0, 1, 0, SC_UNIT_PERCENT, M);
         set(SC_P_END, "End", "END", 0, 1, 1, SC_UNIT_PERCENT, M);
         set(SC_P_DUB_FEEDBACK, "Dub Feedback", "DUB FB", 0, 1, 0.85f, SC_UNIT_PERCENT);
