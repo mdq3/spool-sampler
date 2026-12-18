@@ -131,7 +131,7 @@ struct Table {
         set(SC_P_REC_SOURCE, "Rec Source", "REC SOURCE", 0, SC_REC_SOURCE_COUNT - 1, SC_REC_INPUT, SC_UNIT_CHOICE, false, D);
         set(SC_P_REC_BARS, "Loop Bars", "BARS", 0, kRecBarsChoices - 1, 1, SC_UNIT_CHOICE, false, D);
         set(SC_P_LAUNCH, "Sync", "SYNC", 0, SC_LAUNCH_COUNT - 1, SC_LAUNCH_OFF, SC_UNIT_CHOICE, false, D);
-        set(SC_P_SNAP_CALIPER, "Snap Caliper", "SNAP CALIPER", 0, 1, 0, SC_UNIT_CHOICE, false, D);
+        set(SC_P_SNAP_CALIPER, "Snap Caliper", "SNAP CALIPER", 0, 1, 1, SC_UNIT_CHOICE, false, D);
 
         static const char *shapeNames[SC_NUM_MODS] = {"LFO 1 Shape", "LFO 2 Shape", "LFO 3 Shape", "LFO 4 Shape"};
         static const char *rateNames[SC_NUM_MODS] = {"LFO 1 Rate", "LFO 2 Rate", "LFO 3 Rate", "LFO 4 Rate"};
