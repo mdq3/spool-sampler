@@ -12,6 +12,10 @@ final class Harness {
         self.sampleRate = sampleRate
         engine = sc_create(sampleRate, maxSeconds)!
         allSwitchesOn()
+        // The click defaults to Rec (a count-in bar before each take) and Loop Bars to Auto (takes in whole bars); tests
+        // record at once, as long as they like, unless they set these.
+        set(SC_G_CLICK, 0)
+        for t: Int32 in 0..<Int32(SC_NUM_TRACKS) { set(SC_P_REC_BARS, 0, track: t) }
     }
 
     /// Turns every insert's and LFO's ON switch on with MIX / DEPTH (and an envelope's DEPTH) at 0 (and BITS at 16), so a test sets

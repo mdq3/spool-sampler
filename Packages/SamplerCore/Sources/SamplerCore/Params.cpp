@@ -118,7 +118,7 @@ struct Table {
         set(SC_P_SEND_DELAY, "Delay Send", "DELAY", 0, 1, 0, SC_UNIT_PERCENT, M);
         set(SC_P_SEND_REVERB, "Reverb Send", "REVERB", 0, 1, 0.2f, SC_UNIT_PERCENT, M);
         set(SC_P_REC_SOURCE, "Rec Source", "REC SOURCE", 0, 1, 0, SC_UNIT_CHOICE, false, D);
-        set(SC_P_REC_BARS, "Loop Bars", "BARS", 0, kRecBarsChoices - 1, 0, SC_UNIT_CHOICE, false, D);
+        set(SC_P_REC_BARS, "Loop Bars", "BARS", 0, kRecBarsChoices - 1, 1, SC_UNIT_CHOICE, false, D);
         set(SC_P_LAUNCH, "Sync", "SYNC", 0, 2, 0, SC_UNIT_CHOICE, false, D);
         set(SC_P_SNAP_CALIPER, "Snap Caliper", "SNAP CALIPER", 0, 1, 0, SC_UNIT_CHOICE, false, D);
 
@@ -180,7 +180,7 @@ struct Table {
         set(SC_G_MASTER, "Master", "MASTER", 0, 1, 0.85f, SC_UNIT_PERCENT);
         set(SC_G_TEMPO, "Tempo", "TEMPO", 40, 240, 120, SC_UNIT_BPM, false, D);
         set(SC_G_METER, "Time Signature", "TIME SIG", 0, kMeterChoices - 1, 2, SC_UNIT_CHOICE, false, D);
-        set(SC_G_CLICK, "Click", "CLICK", 0, 2, 0, SC_UNIT_CHOICE, false, D);
+        set(SC_G_CLICK, "Click", "CLICK", 0, 2, 1, SC_UNIT_CHOICE, false, D);
         set(SC_G_CLICK_LEVEL, "Click Level", "LEVEL", 0, 1, 0.3f, SC_UNIT_PERCENT);
         set(SC_G_CLICK_PITCH, "Click Pitch", "PITCH", -12, 12, 0, SC_UNIT_SEMITONES, false, D);
 

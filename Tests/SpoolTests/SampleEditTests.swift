@@ -6,7 +6,7 @@ import Testing
 @MainActor
 @Suite struct SampleEditTests {
     @Test func editsNeedAFinishedSample() {
-        let m = AppModel()
+        let m = AppModel.offline()
         #expect(!m.canEditSample(0))
         m.command(SC_CMD_RECORD, track: 0)
         m.render(seconds: 0.2)
@@ -18,7 +18,7 @@ import Testing
     }
 
     @Test func trimNeedsCalipersInside() {
-        let m = AppModel()
+        let m = AppModel.offline()
         m.recordSine(track: 0)
         #expect(!m.canTrimSample(0))
         m.set(SC_P_END, 0.8, track: 0)
@@ -27,7 +27,7 @@ import Testing
 
     @Test(arguments: [false, true])
     func trimKeepsWhatIsBetweenTheCalipers(crossed: Bool) throws {
-        let m = AppModel()
+        let m = AppModel.offline()
         m.recordSine(track: 0)
         m.set(SC_P_START, crossed ? 0.75 : 0.25, track: 0)
         m.set(SC_P_END, crossed ? 0.25 : 0.75, track: 0)
@@ -53,7 +53,7 @@ import Testing
     }
 
     @Test func reverseMirrorsTheSampleAndCalipers() throws {
-        let m = AppModel()
+        let m = AppModel.offline()
         m.recordSine(track: 0)
         m.set(SC_P_START, 0.2, track: 0)
         m.set(SC_P_END, 0.6, track: 0)
@@ -71,7 +71,7 @@ import Testing
     }
 
     @Test func normalizeRaisesThePeakAndKeepsCalipers() throws {
-        let m = AppModel()
+        let m = AppModel.offline()
         m.recordSine(track: 0, amp: 0.2)
         m.set(SC_P_START, 0.1, track: 0)
         m.set(SC_P_END, 0.7, track: 0)
@@ -92,7 +92,7 @@ import Testing
     }
 
     @Test func normalizeLeavesSilenceAlone() throws {
-        let m = AppModel()
+        let m = AppModel.offline()
         m.recordSine(track: 0, amp: 0)
         let before = try #require(m.core.copySample(track: 0))
         m.normalizeSample(0)
@@ -101,7 +101,7 @@ import Testing
     }
 
     @Test func pasteCopiesTheSampleStoppedWithOpenCalipers() throws {
-        let m = AppModel()
+        let m = AppModel.offline()
         m.recordSine(track: 0)
         let source = try #require(m.core.copySample(track: 0))
         m.set(SC_P_START, 0.3, track: 2)
@@ -119,7 +119,7 @@ import Testing
     }
 
     @Test func pasteOntoARecordingTrackEndsTheRecording() throws {
-        let m = AppModel()
+        let m = AppModel.offline()
         m.recordSine(track: 0)
         let source = try #require(m.core.copySample(track: 0))
         m.copySample(0)
@@ -135,7 +135,7 @@ import Testing
     }
 
     @Test func pasteWithEmptyClipboardDoesNothing() {
-        let m = AppModel()
+        let m = AppModel.offline()
         m.copySample(0) // empty track: nothing copied
         #expect(m.clipboard == nil)
         m.pasteSample(1)
@@ -144,7 +144,7 @@ import Testing
     }
 
     @Test func clearEmptiesTheTrackAndResetsCalipers() {
-        let m = AppModel()
+        let m = AppModel.offline()
         m.recordSine(track: 0)
         m.set(SC_P_START, 0.3, track: 0)
         m.set(SC_P_END, 0.6, track: 0)
@@ -159,7 +159,7 @@ import Testing
 
     @Test(arguments: ["Trim", "Reverse", "Normalize"])
     func undoPutsBackTheSampleAndCalipers(edit: String) throws {
-        let m = AppModel()
+        let m = AppModel.offline()
         m.recordSine(track: 0, amp: 0.2)
         m.set(SC_P_START, 0.2, track: 0)
         m.set(SC_P_END, 0.7, track: 0)
@@ -187,7 +187,7 @@ import Testing
     }
 
     @Test func undoTakesBackOnlyTheLastEdit() throws {
-        let m = AppModel()
+        let m = AppModel.offline()
         m.recordSine(track: 0, amp: 0.2)
         m.set(SC_P_END, 0.5, track: 0)
         m.trimSample(0)
@@ -202,7 +202,7 @@ import Testing
     }
 
     @Test func undoPasteOverASample() throws {
-        let m = AppModel()
+        let m = AppModel.offline()
         m.recordSine(track: 0)
         m.recordSine(track: 1, amp: 0.2)
         let original = try #require(m.core.copySample(track: 1))
@@ -216,7 +216,7 @@ import Testing
     }
 
     @Test func pasteOntoAnEmptyTrackHasNoUndo() {
-        let m = AppModel()
+        let m = AppModel.offline()
         m.recordSine(track: 0)
         m.copySample(0)
         m.pasteSample(1)
@@ -225,7 +225,7 @@ import Testing
     }
 
     @Test func clearingTheTrackDropsTheUndo() {
-        let m = AppModel()
+        let m = AppModel.offline()
         m.recordSine(track: 0, amp: 0.2)
         m.normalizeSample(0)
         m.settle()
@@ -236,7 +236,7 @@ import Testing
     }
 
     @Test func recordingOverTheTrackDropsTheUndo() {
-        let m = AppModel()
+        let m = AppModel.offline()
         m.recordSine(track: 0, amp: 0.2)
         m.normalizeSample(0)
         m.settle()
@@ -246,7 +246,7 @@ import Testing
     }
 
     @Test func undoIsPerTrack() {
-        let m = AppModel()
+        let m = AppModel.offline()
         m.recordSine(track: 0, amp: 0.2)
         m.recordSine(track: 1, amp: 0.2)
         m.normalizeSample(0)

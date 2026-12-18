@@ -15,7 +15,7 @@ import Testing
     }
 
     @Test func aBarTakeIsLockedUntilTheTempoMoves() {
-        let m = AppModel()
+        let m = AppModel.offline()
         #expect(m.trackSync(0) == nil) // empty
         recordBar(m)
         #expect(m.takeGrid(0) == TakeGrid(bpm: 120, meter: 2, beats: 4))
@@ -28,13 +28,13 @@ import Testing
     }
 
     @Test func aFreeTakeHasNoBadge() {
-        let m = AppModel()
+        let m = AppModel.offline()
         m.recordSine(track: 0)
         #expect(m.takeGrid(0) == nil && m.trackSync(0) == nil && m.trackTempoText(0) == nil)
     }
 
     @Test func speedChangesTheTracksTempo() {
-        let m = AppModel()
+        let m = AppModel.offline()
         recordBar(m)
         m.set(SC_P_SPEED, 1.25, track: 0)
         #expect(m.trackTempoText(0) == "150")
@@ -44,7 +44,7 @@ import Testing
     }
 
     @Test func aMeterChangeLeavesItOffTheBars() {
-        let m = AppModel()
+        let m = AppModel.offline()
         recordBar(m) // 4 quarters
         m.set(SC_G_METER, 1) // 3/4
         #expect(m.trackSync(0) == .offMeter)
@@ -53,7 +53,7 @@ import Testing
     }
 
     @Test func setClockFromTrackTakesItsTempoAndMeter() {
-        let m = AppModel()
+        let m = AppModel.offline()
         recordBar(m)
         m.set(SC_P_SPEED, 0.81, track: 0) // 97.2 BPM
         m.set(SC_G_METER, 8) // 6/8
@@ -65,7 +65,7 @@ import Testing
     }
 
     @Test func setClockFromTrackFoldsIntoTheTempoRange() {
-        let m = AppModel()
+        let m = AppModel.offline()
         recordBar(m)
         m.set(SC_P_SPEED, 2.5, track: 0) // 300 BPM: past TEMPO's 240
         m.setClockFromTrack(0)
@@ -74,7 +74,7 @@ import Testing
     }
 
     @Test func fitSpeedKeepsTheOctaveAndDirection() {
-        let m = AppModel()
+        let m = AppModel.offline()
         recordBar(m)
         m.set(SC_G_TEMPO, 90)
         m.set(SC_P_SPEED, -1.4, track: 0) // nearer 1.5 than 0.75
@@ -86,7 +86,7 @@ import Testing
     }
 
     @Test func stretchPicksTheLeastStretchAndKeepsThePitch() {
-        let m = AppModel()
+        let m = AppModel.offline()
         recordBar(m)
         m.set(SC_G_TEMPO, 150)
         m.set(SC_P_SPEED, -0.6, track: 0) // Speed to: nearest 0.6 → 0.625; Stretch to: nearest 1 → 1.25
@@ -98,7 +98,7 @@ import Testing
     }
 
     @Test func editsKeepTheGridOnlyWhileItIsWholeBeats() {
-        let m = AppModel()
+        let m = AppModel.offline()
         recordBar(m)
         m.reverseSample(0)
         m.settle()
@@ -118,7 +118,7 @@ import Testing
     }
 
     @Test func copyPasteCarriesTheGrid() {
-        let m = AppModel()
+        let m = AppModel.offline()
         recordBar(m)
         m.copySample(0)
         m.pasteSample(1)
@@ -129,11 +129,11 @@ import Testing
     @Test func projectsKeepTheGrid() async throws {
         let store = ProjectStore(directory: FileManager.default.temporaryDirectory
             .appendingPathComponent("spool-projects-\(UUID().uuidString)", isDirectory: true))
-        let a = AppModel(projectStore: store)
+        let a = AppModel.offline(projectStore: store)
         recordBar(a)
         a.recordSine(track: 1)
         try await a.saveProject(name: "Grid", asNew: true)
-        let b = AppModel(projectStore: store)
+        let b = AppModel.offline(projectStore: store)
         try await b.loadProject(b.projects[0])
         for _ in 0..<10 { b.settle() }
         #expect(b.takeGrid(0) == TakeGrid(bpm: 120, meter: 2, beats: 4))

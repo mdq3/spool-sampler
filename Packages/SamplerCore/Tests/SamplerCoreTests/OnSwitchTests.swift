@@ -34,6 +34,7 @@ import Testing
                         let id = SCParamID(rawValue: p)
                         h.set(id, sc_param_info(id).defaultValue, track: t)
                     }
+                    h.set(SC_P_REC_BARS, 0, track: t) // a take's length, not its sound: as long as it is recorded
                 }
             }
             h.dryOnly()

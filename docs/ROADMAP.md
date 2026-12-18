@@ -78,7 +78,7 @@ Design pillars
 
 ## Phase 3 — deeper modulation & performance
 
-- [ ] More modulators: envelope follower (input or another track), random walk, step-shape "pattern"
+- [x] More modulators: envelope follower (input or another track), random walk, step-shape "pattern"
       LFO, per-slice envelopes
   - [x] Envelopes: any LFO slot can be an envelope (TYPE), fired by the track's own level (THRESH), each slice, the
         clock (a note value) or the loop wrap; ATTACK / DECAY, bipolar DEPTH

@@ -8,7 +8,7 @@ import Testing
 @Suite struct TransportTests {
     /// Track 0 stopped, 1 empty, 2 recording, 3 playing.
     private func mixedTracks() -> AppModel {
-        let m = AppModel()
+        let m = AppModel.offline()
         m.recordSine(track: 0, seconds: 0.3)
         m.recordSine(track: 3, seconds: 0.3)
         m.command(SC_CMD_STOP, track: 0)
@@ -65,7 +65,7 @@ import Testing
     }
 
     @Test func commandsGoToTheSelectedTrackByDefault() {
-        let m = AppModel()
+        let m = AppModel.offline()
         m.selectedTrack = 2
         m.command(SC_CMD_RECORD)
         m.settle()
@@ -77,7 +77,7 @@ import Testing
 @MainActor
 @Suite struct ScrubTests {
     @Test func scrubStaysOnItsTrackForTheWholeTouch() {
-        let m = AppModel()
+        let m = AppModel.offline()
         m.recordSine(track: 0)
         m.toggleScrubMode()
         #expect(m.isScrubMode)
@@ -91,7 +91,7 @@ import Testing
     }
 
     @Test func togglingScrubModeEndsATouch() {
-        let m = AppModel()
+        let m = AppModel.offline()
         m.recordSine(track: 0)
         m.toggleScrubMode()
         m.scrub(to: 0.5, velocity: 0)
@@ -101,7 +101,7 @@ import Testing
     }
 
     @Test func scrubModeIsPerTrack() {
-        let m = AppModel()
+        let m = AppModel.offline()
         m.toggleScrubMode()
         m.selectedTrack = 1
         #expect(!m.isScrubMode)
@@ -113,7 +113,7 @@ import Testing
 @MainActor
 @Suite struct TrayTests {
     @Test func tappingAPageOpensAndFoldsTheTray() {
-        let m = AppModel()
+        let m = AppModel.offline()
         #expect(!m.trayOpen)
         m.tapPage(.fx)
         #expect(m.trayOpen && m.page == .fx && m.trayOpenings == 1)
@@ -124,7 +124,7 @@ import Testing
     }
 
     @Test func switchingPagesKeepsTheTrayOpen() {
-        let m = AppModel()
+        let m = AppModel.offline()
         m.tapPage(.tape)
         m.tapPage(.source)
         #expect(m.trayOpen && m.page == .source)
@@ -140,14 +140,14 @@ import Testing
 @MainActor
 @Suite struct ParamModelTests {
     @Test func setClampsAndMirrorsTheStoredValue() {
-        let m = AppModel()
+        let m = AppModel.offline()
         m.set(SC_P_LEVEL, 5, track: 1)
         #expect(m.value(SC_P_LEVEL, track: 1) == 1)
         #expect(m.value(SC_P_LEVEL, track: 0) == ParamSpec(SC_P_LEVEL).defaultValue)
     }
 
     @Test func muteAndSoloDecideWhichTracksAreAudible() {
-        let m = AppModel()
+        let m = AppModel.offline()
         #expect((0..<CoreEngine.trackCount).allSatisfy { m.isAudible(track: $0) })
         m.set(SC_P_MUTE, 1, track: 0)
         #expect(!m.isAudible(track: 0) && m.isAudible(track: 1))
@@ -158,7 +158,7 @@ import Testing
     }
 
     @Test func duckAmountIsDisabledWhileDuckIsOff() {
-        let m = AppModel()
+        let m = AppModel.offline()
         #expect(!m.isDisabled(SC_G_REC_DUCK))
         m.set(SC_G_REC_DUCK_ON, 0)
         #expect(m.isDisabled(SC_G_REC_DUCK))
@@ -168,7 +168,7 @@ import Testing
     }
 
     @Test func soloIsExclusive() {
-        let m = AppModel()
+        let m = AppModel.offline()
         m.toggleSolo(track: 1)
         m.toggleSolo(track: 3)
         #expect((0..<CoreEngine.trackCount).map { m.value(SC_P_SOLO, track: $0) } == [0, 0, 0, 1])
@@ -177,7 +177,7 @@ import Testing
     }
 
     @Test func muteAndSoloCancelEachOther() {
-        let m = AppModel()
+        let m = AppModel.offline()
         m.toggleMute(track: 1)
         m.toggleSolo(track: 1)
         #expect(m.value(SC_P_SOLO, track: 1) == 1 && m.value(SC_P_MUTE, track: 1) == 0)
@@ -192,14 +192,14 @@ import Testing
     }
 
     @Test func globalsAreSharedByAllTracks() {
-        let m = AppModel()
+        let m = AppModel.offline()
         m.set(SC_G_DELAY_LEVEL, 0.33, track: 2)
         for t in 0..<CoreEngine.trackCount { #expect(approxEqual(m.value(SC_G_DELAY_LEVEL, track: t), 0.33)) }
         #expect(m.effectiveValue(SC_G_DELAY_LEVEL) == nil)
     }
 
     @Test func fxOrderRoundTripsAndRejectsBadChains() {
-        let m = AppModel()
+        let m = AppModel.offline()
         #expect(m.fxOrder == [SC_FX_CRUSH, SC_FX_RING, SC_FX_PITCH, SC_FX_PHASER, SC_FX_CHORUS, SC_FX_FILTER])
         let reordered = [SC_FX_FILTER, SC_FX_CHORUS, SC_FX_PITCH, SC_FX_CRUSH, SC_FX_PHASER, SC_FX_RING]
         m.setFXOrder(reordered)
@@ -209,7 +209,7 @@ import Testing
     }
 
     @Test func fxPageShowsTheTopEffectUntilOneIsPicked() {
-        let m = AppModel()
+        let m = AppModel.offline()
         #expect(m.fxSlot == SC_FX_CRUSH)
         m.setFXOrder([SC_FX_PHASER, SC_FX_CHORUS, SC_FX_PITCH, SC_FX_CRUSH, SC_FX_FILTER, SC_FX_RING])
         #expect(m.fxSlot == SC_FX_PHASER)
@@ -219,7 +219,7 @@ import Testing
     }
 
     @Test func effectsFollowTheirOnSwitchAndGreyTheirControlsWhenOff() {
-        let m = AppModel()
+        let m = AppModel.offline()
         m.settle()
         #expect(SCInsert.all.allSatisfy { !m.fxIsOn($0) })
         m.set(SC_P_CHORUS_MIX, 0)
@@ -235,7 +235,7 @@ import Testing
     }
 
     @Test func aSlotTurnedEnvelopeShowsItsControls() {
-        let m = AppModel()
+        let m = AppModel.offline()
         m.modSlot = 1
         #expect(m.envTrigger(slot: 1) == nil)
         #expect(m.modDepthParam(slot: 1) == sc_mod_param(1, SC_MOD_DEPTH))
@@ -253,7 +253,7 @@ import Testing
     }
 
     @Test func theSliceTriggerIsOfferedInSliceModeOnly() {
-        let m = AppModel()
+        let m = AppModel.offline()
         let trigger = sc_mod_param(0, SC_MOD_TRIGGER)
         let slice = Int(SC_ENV_SLICE.rawValue)
         #expect(m.offeredChoices(trigger)?.contains(slice) == false)
@@ -264,7 +264,7 @@ import Testing
     }
 
     @Test func theWaveformShowsEachLevelEnvelopesThreshold() throws {
-        let m = AppModel()
+        let m = AppModel.offline()
         #expect(m.envThresholds.isEmpty)
         m.set(sc_mod_param(2, SC_MOD_TYPE), 1)
         m.set(sc_mod_param(2, SC_MOD_THRESH), -12)
@@ -284,7 +284,7 @@ import Testing
     }
 
     @Test func lfosFollowTheirOnSwitch() {
-        let m = AppModel()
+        let m = AppModel.offline()
         #expect(!m.lfoIsOn(slot: 2)) // off by default
         #expect(m.isSwitchedOff(sc_mod_param(2, SC_MOD_DEPTH)))
         #expect(!m.isSwitchedOff(sc_mod_param(2, SC_MOD_ON))) // the switch itself stays lit
@@ -295,7 +295,7 @@ import Testing
     }
 
     @Test func doubleTapTogglesFlipEffectsAndLFOs() {
-        let m = AppModel()
+        let m = AppModel.offline()
         #expect(!m.fxIsOn(SC_FX_PHASER))
         m.toggleFX(SC_FX_PHASER)
         #expect(m.fxIsOn(SC_FX_PHASER))
@@ -308,7 +308,7 @@ import Testing
     }
 
     @Test func lfoRateReadsAsLoopsWhenSynced() {
-        let m = AppModel()
+        let m = AppModel.offline()
         // LFOs start synced to the loop.
         let rate = sc_mod_param(1, SC_MOD_RATE)
         #expect(m.display(rate, 0.5).hasSuffix("loop"))
@@ -319,7 +319,7 @@ import Testing
     }
 
     @Test func modeFollowsTheSelectedTrack() {
-        let m = AppModel()
+        let m = AppModel.offline()
         m.setMode(SC_MODE_GRAIN)
         m.selectedTrack = 1
         #expect(m.mode == SC_MODE_LOOP)
@@ -331,7 +331,7 @@ import Testing
 @MainActor
 @Suite struct EQPanelTests {
     @Test func eqButtonTurnsToTheEQTab() {
-        let m = AppModel()
+        let m = AppModel.offline()
         m.tapPage(.master)
         #expect(m.mixerShown && !m.eqShown)
         m.showEQ(track: 2) // a strip's EQ button: its track, on the EQ tab
@@ -346,7 +346,7 @@ import Testing
     /// The curves follow a value as soon as it is set (no wait for the audio thread, so a dragged node and its line
     /// move together), and each node's stage alone holds it: a pass is 3 dB down at its corner wherever it goes.
     @Test func curvesFollowTheValuesAtOnce() {
-        let m = AppModel()
+        let m = AppModel.offline()
         m.showEQ(track: 0)
         m.set(SC_P_EQ_ON, 1)
         let freqs = EQAnalyzer.frequencies
@@ -373,7 +373,7 @@ import Testing
     }
 
     @Test func panelShowsTheCurveAndTheSpectrum() {
-        let m = AppModel()
+        let m = AppModel.offline()
         m.tapPage(.master)
         m.recordSine(track: 0)
         m.showEQ(track: 0)
@@ -405,7 +405,7 @@ import Testing
 
     /// The mixer's EQ buttons preview each track's own EQ, whichever track is selected, and keep its shape while off.
     @Test func mixerPreviewsEachTracksEQ() {
-        let m = AppModel()
+        let m = AppModel.offline()
         m.selectedTrack = 0
         m.set(SC_P_EQ_B2_FREQ, 2000, track: 2)
         m.set(SC_P_EQ_B2_GAIN, 12, track: 2)
@@ -418,7 +418,7 @@ import Testing
 
     /// While the mixer's strips are up, each track's EQ button gets the spectrum out of its EQ.
     @Test func mixerShowsEachTracksSpectrum() {
-        let m = AppModel()
+        let m = AppModel.offline()
         m.tapPage(.master)
         m.recordSine(track: 1)
         #expect(m.mixerShown)
@@ -437,7 +437,7 @@ import Testing
 @MainActor
 @Suite struct CpuMeterTests {
     @Test func dropoutsCountFromTheLastReset() {
-        let m = AppModel()
+        let m = AppModel.offline()
         var l = [Float](repeating: 0, count: 256), r = l
         func render(at time: Double) {
             sc_note_render_time(m.core.handle, time, 256)
@@ -456,7 +456,7 @@ import Testing
     }
 
     @Test func peakHoldsThenFalls() {
-        let m = AppModel()
+        let m = AppModel.offline()
         m.render(seconds: 0.1)
         let held = m.cpuPeak
         for _ in 0..<20 { m.tick() } // nothing rendered: the peak read is 0, but the shown one holds
@@ -470,7 +470,7 @@ import Testing
 @MainActor
 @Suite struct GrainLineTests {
     @Test func grainsAppearAtTheirSpawnAndFadeOut() {
-        let m = AppModel()
+        let m = AppModel.offline()
         m.recordSine(track: 0, seconds: 0.5)
         m.setMode(SC_MODE_GRAIN)
         m.set(SC_P_GRAIN_POS, 0.5)
@@ -487,7 +487,7 @@ import Testing
     }
 
     @Test func linesClearOutsideGrainMode() {
-        let m = AppModel()
+        let m = AppModel.offline()
         m.recordSine(track: 0, seconds: 0.5)
         m.setMode(SC_MODE_GRAIN)
         m.render(seconds: 0.1)

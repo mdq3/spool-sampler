@@ -19,14 +19,14 @@ import Testing
     }
 
     @Test func paramNamesAreUnique() {
-        let m = AppModel(projectStore: tempStore())
+        let m = AppModel.offline(projectStore: tempStore())
         let names = m.specs.map(\.name)
         #expect(Set(names).count == names.count)
     }
 
     @Test func roundTripRestoresSamplesAndParams() async throws {
         let store = tempStore()
-        let a = AppModel(projectStore: store)
+        let a = AppModel.offline(projectStore: store)
         a.recordSine(track: 0, seconds: 0.3)
         a.recordSine(track: 2, seconds: 0.5, amp: 0.25)
         a.set(SC_P_SPEED, 0.5, track: 0)
@@ -48,7 +48,7 @@ import Testing
         let tape2 = try #require(a.core.copySample(track: 2))
 
         // A fresh model with different work loaded over it.
-        let b = AppModel(projectStore: store)
+        let b = AppModel.offline(projectStore: store)
         b.recordSine(track: 1)
         b.command(SC_CMD_RECORD, track: 3)
         b.render(seconds: 0.1) // track 3 still recording when the project loads
@@ -80,7 +80,7 @@ import Testing
     /// destination) made them sound, off elsewhere, with every amount as saved.
     @Test func olderProjectsGetSwitchesThatKeepTheirSound() async throws {
         let store = tempStore()
-        let a = AppModel(projectStore: store)
+        let a = AppModel.offline(projectStore: store)
         for t in 0..<CoreEngine.trackCount {
             for fx in SCInsert.all { a.set(fx.mixParam, 0, track: t) }
             for slot in 0..<Int32(SC_NUM_MODS) { a.set(sc_mod_param(slot, SC_MOD_DEPTH), 0, track: t) }
@@ -107,7 +107,7 @@ import Testing
         json["tracks"] = tracks
         try JSONSerialization.data(withJSONObject: json).write(to: url)
 
-        let b = AppModel(projectStore: store)
+        let b = AppModel.offline(projectStore: store)
         for fx in SCInsert.all { b.set(fx.onParam, 1, track: 1) }
         try await b.loadProject(try #require(b.projects.first))
         settleLoad(b)
@@ -127,7 +127,7 @@ import Testing
     /// An LFO saved aimed at a param since removed (SCAN) loads switched off, not on the first destination.
     @Test func lfoOnRemovedParamLoadsOff() async throws {
         let store = tempStore()
-        let a = AppModel(projectStore: store)
+        let a = AppModel.offline(projectStore: store)
         a.set(sc_mod_param(2, SC_MOD_ON), 1, track: 0)
         a.set(sc_mod_param(2, SC_MOD_DEPTH), 0.5, track: 0)
         a.set(sc_mod_param(3, SC_MOD_ON), 1, track: 0)
@@ -145,7 +145,7 @@ import Testing
         json["tracks"] = tracks
         try JSONSerialization.data(withJSONObject: json).write(to: url)
 
-        let b = AppModel(projectStore: store)
+        let b = AppModel.offline(projectStore: store)
         try await b.loadProject(try #require(b.projects.first))
         settleLoad(b)
         #expect(b.value(sc_mod_param(2, SC_MOD_ON), track: 0) == 0)
@@ -156,7 +156,7 @@ import Testing
 
     @Test func reopenedProjectPlaysFromStartCaliper() async throws {
         let store = tempStore()
-        let a = AppModel(projectStore: store)
+        let a = AppModel.offline(projectStore: store)
         a.recordSine(track: 0, seconds: 1)
         a.set(SC_P_START, 0.5, track: 0)
         a.settle()
@@ -164,7 +164,7 @@ import Testing
 
         // Like a fresh launch: a new model reopens the last project, then PLAY.
         // The audio is running before the load, so the calipers are current when the tape lands.
-        let b = AppModel(projectStore: store)
+        let b = AppModel.offline(projectStore: store)
         b.settle()
         await b.reopenLastProject()
         settleLoad(b)
@@ -176,7 +176,7 @@ import Testing
     }
 
     @Test func saveOverwritesCurrentAndSaveAsNewAdds() async throws {
-        let m = AppModel(projectStore: tempStore())
+        let m = AppModel.offline(projectStore: tempStore())
         m.recordSine(track: 0)
         try await m.saveProject(name: "One", asNew: true)
         let first = try #require(m.currentProject)
@@ -197,14 +197,14 @@ import Testing
     }
 
     @Test func savesInTheSameSecondListNewestFirst() async throws {
-        let m = AppModel(projectStore: tempStore())
+        let m = AppModel.offline(projectStore: tempStore())
         for name in ["A", "B", "C", "D"] { try await m.saveProject(name: name, asNew: true) }
         #expect(m.projects.map(\.name) == ["D", "C", "B", "A"])
     }
 
     @Test func readsDatesSavedWithoutFractionsOfASecond() async throws {
         let store = tempStore()
-        let m = AppModel(projectStore: store)
+        let m = AppModel.offline(projectStore: store)
         try await m.saveProject(name: "Old", asNew: true)
         let id = try #require(m.currentProject?.id)
         let file = store.directory.appendingPathComponent(id.uuidString).appendingPathComponent("project.json")
@@ -218,7 +218,7 @@ import Testing
     }
 
     @Test func savingOnlyOverwritesTheLoadedProject() async throws {
-        let m = AppModel(projectStore: tempStore())
+        let m = AppModel.offline(projectStore: tempStore())
         m.recordSine(track: 0)
         try await m.saveProject(name: "A", asNew: true)
         let a = try #require(m.currentProject)
@@ -239,7 +239,7 @@ import Testing
     }
 
     @Test func listedProjectsReportTheirStorageSize() async throws {
-        let m = AppModel(projectStore: tempStore())
+        let m = AppModel.offline(projectStore: tempStore())
         try await m.saveProject(name: "Empty", asNew: true)
         m.recordSine(track: 0)
         try await m.saveProject(name: "Full", asNew: true)
@@ -252,7 +252,7 @@ import Testing
 
     @Test func deleteRemovesProjectAndForgetsCurrent() async throws {
         let store = tempStore()
-        let m = AppModel(projectStore: store)
+        let m = AppModel.offline(projectStore: store)
         m.recordSine(track: 0)
         try await m.saveProject(name: "Gone", asNew: true)
         let p = try #require(m.currentProject)
@@ -264,7 +264,7 @@ import Testing
     }
 
     @Test func newProjectClearsTracksAndResetsSettings() async throws {
-        let m = AppModel(projectStore: tempStore())
+        let m = AppModel.offline(projectStore: tempStore())
         m.recordSine(track: 0)
         m.recordSine(track: 2)
         m.set(SC_P_LEVEL, 0.3, track: 0)
@@ -304,7 +304,7 @@ import Testing
     /// Free-running LFOs keep their phase across a new project unless it restarts them: then every LFO of every
     /// track starts its cycle together.
     @Test func newProjectRestartsTheLfosTogether() {
-        let m = AppModel(projectStore: tempStore())
+        let m = AppModel.offline(projectStore: tempStore())
         func freeSine(_ slot: Int32, track: Int) {
             m.set(sc_mod_param(slot, SC_MOD_SYNC), 0, track: track)
             m.set(sc_mod_param(slot, SC_MOD_RATE), 0.5, track: track)
@@ -322,7 +322,7 @@ import Testing
 
     @Test func reopensTheLastOpenProjectOnLaunch() async throws {
         let store = tempStore()
-        let a = AppModel(projectStore: store)
+        let a = AppModel.offline(projectStore: store)
         a.recordSine(track: 1)
         a.set(SC_P_LEVEL, 0.4, track: 1)
         try await a.saveProject(name: "First", asNew: true)
@@ -332,7 +332,7 @@ import Testing
         settleLoad(a)
         let tape = try #require(a.core.copySample(track: 1))
 
-        let b = AppModel(projectStore: store)
+        let b = AppModel.offline(projectStore: store)
         #expect(b.currentProject == nil)
         await b.reopenLastProject()
         settleLoad(b)
@@ -343,11 +343,11 @@ import Testing
 
     @Test func newOrDeletedProjectIsNotReopened() async throws {
         let store = tempStore()
-        let a = AppModel(projectStore: store)
+        let a = AppModel.offline(projectStore: store)
         try await a.saveProject(name: "A", asNew: true)
         a.newProject()
         // The audio is running before the load, so the calipers are current when the tape lands.
-        let b = AppModel(projectStore: store)
+        let b = AppModel.offline(projectStore: store)
         b.settle()
         await b.reopenLastProject()
         #expect(b.currentProject == nil)
@@ -356,14 +356,14 @@ import Testing
         #expect(store.lastOpened == b.currentProject?.id)
         try b.deleteProject(try #require(b.currentProject))
         #expect(store.lastOpened == nil)
-        let c = AppModel(projectStore: store)
+        let c = AppModel.offline(projectStore: store)
         await c.reopenLastProject()
         #expect(c.currentProject == nil)
     }
 
     @Test func missingParamsLoadAtDefaults() async throws {
         let store = tempStore()
-        let m = AppModel(projectStore: store)
+        let m = AppModel.offline(projectStore: store)
         var data = m.snapshot(name: "Old")
         data.tracks[0].params.removeValue(forKey: m.spec(SC_P_LEVEL).name)
         data.globals.removeValue(forKey: m.spec(SC_G_MASTER).name)
@@ -378,7 +378,7 @@ import Testing
 
     @Test func renamedParamsLoadFromTheirFormerName() async throws {
         let store = tempStore()
-        let m = AppModel(projectStore: store)
+        let m = AppModel.offline(projectStore: store)
         var data = m.snapshot(name: "Old")
         data.tracks[0].params.removeValue(forKey: m.spec(SC_P_ORDER).name)
         data.tracks[0].params["Order"] = 2
@@ -406,7 +406,7 @@ import Testing
     /// BARS and SYNC were global: a project saved then gives every track the old setting.
     @Test func formerGlobalsLoadOnEveryTrack() async throws {
         let store = tempStore()
-        let m = AppModel(projectStore: store)
+        let m = AppModel.offline(projectStore: store)
         var data = m.snapshot(name: "Old")
         let bars = m.spec(SC_P_REC_BARS).name, sync = m.spec(SC_P_LAUNCH).name
         for t in data.tracks.indices {
@@ -426,7 +426,7 @@ import Testing
 
     @Test func unsavedChangesFollowEditsSavesLoadsAndNew() async throws {
         let store = tempStore()
-        let m = AppModel(projectStore: store)
+        let m = AppModel.offline(projectStore: store)
         #expect(!m.hasUnsavedChanges) // fresh, untouched
         m.set(SC_P_LEVEL, 0.3, track: 1)
         #expect(m.hasUnsavedChanges)
@@ -445,6 +445,7 @@ import Testing
         m.newProject()
         m.settle() // the core clears the tapes at its next render
         #expect(!m.hasUnsavedChanges)
+        m.freeRecording() // New Project puts the defaults back
         m.recordSine(track: 2)
         #expect(m.hasUnsavedChanges)
 

@@ -7,6 +7,22 @@ import SamplerCore
 /// The model's audio engine is never started in tests.
 @MainActor
 extension AppModel {
+    /// A model with the click Off and Loop Bars on Free: they default to Rec (a count-in bar before each take) and Auto
+    /// (takes in whole bars), and tests record at once, as long as they like, unless they set these. Still an untouched
+    /// new project (`hasUnsavedChanges` false).
+    static func offline(projectStore: ProjectStore = .standard) -> AppModel {
+        let m = AppModel(projectStore: projectStore)
+        m.freeRecording()
+        m.markSaved(samples: [])
+        return m
+    }
+
+    /// Click Off, and every track's Loop Bars on Free (see `offline`).
+    func freeRecording() {
+        set(SC_G_CLICK, 0)
+        for t in 0..<CoreEngine.trackCount { set(SC_P_REC_BARS, 0, track: t) }
+    }
+
     func render(seconds: Double, input: (Int) -> Float = { _ in 0 }) {
         let chunk = 256
         let total = Int(seconds * core.sampleRate)

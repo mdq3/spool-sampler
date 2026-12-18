@@ -230,7 +230,7 @@ import Testing
     }
 
     @MainActor @Test func combTypeShowsFilterAsPitch() {
-        let m = AppModel()
+        let m = AppModel.offline()
         #expect(m.display(SC_P_FILTER, -0.5) == "LP 50")
         m.set(SC_P_FILTER_TYPE, 1)
         #expect(m.display(SC_P_FILTER, 0) == "+30Hz")
@@ -240,7 +240,7 @@ import Testing
     }
 
     @MainActor @Test func keySnapStepsFilterThroughNotes() {
-        let m = AppModel()
+        let m = AppModel.offline()
         #expect(m.isDisabled(SC_P_FILTER_KEY)) // DJ type: KEY does nothing
         let a3 = Float(log(220.0 / 30) / log(4000 / 30.0))
         m.set(SC_P_FILTER, a3 + 0.003)
@@ -259,7 +259,7 @@ import Testing
     }
 
     @MainActor @Test func keyScaleAndRootPickTheNotes() {
-        let m = AppModel()
+        let m = AppModel.offline()
         m.set(SC_P_FILTER_TYPE, 1)
         #expect(m.isDisabled(SC_P_FILTER_ROOT)) // KEY off
         m.set(SC_P_FILTER_KEY, Float(SC_SCALE_CHROMATIC.rawValue))
@@ -282,7 +282,7 @@ import Testing
 @MainActor
 @Suite struct TempoSyncSlotTests {
     @Test func syncSwapsTheKnobForItsNoteValue() {
-        let m = AppModel()
+        let m = AppModel.offline()
         m.set(SC_P_GRAIN_DENSITY, 60)
         #expect(m.shownParam(SC_P_GRAIN_DENSITY) == SC_P_GRAIN_DENSITY)
         m.set(SC_P_GRAIN_SYNC, 1)

@@ -6,7 +6,7 @@ import Testing
 @MainActor
 @Suite struct ClockModelTests {
     @Test func meterTextAndTempoFormat() {
-        let m = AppModel()
+        let m = AppModel.offline()
         #expect(m.meterText == "4/4")
         m.set(SC_G_METER, 8)
         #expect(m.meterText == "6/8")
@@ -18,7 +18,7 @@ import Testing
     }
 
     @Test func recordingInBarsShowsTheBar() {
-        let m = AppModel()
+        let m = AppModel.offline()
         #expect(m.recordingBars(m.selectedState) == nil)
         m.set(SC_P_REC_BARS, 5) // 4 bars
         m.command(SC_CMD_RECORD)
@@ -28,7 +28,7 @@ import Testing
     }
 
     @Test func clockTelemetryFollowsTheCore() {
-        let m = AppModel()
+        let m = AppModel.offline()
         m.settle()
         #expect(m.clock.running == 0)
         m.set(SC_G_CLICK, 2)
@@ -38,7 +38,7 @@ import Testing
     }
 
     @Test func tempoPadTogglesTheClockTab() {
-        let m = AppModel()
+        let m = AppModel.offline()
         m.showClock() // the MIX tray, on its CLOCK tab
         #expect(m.trayOpen && m.page == .master && m.mixTab == .clock && m.clockShown && m.trayIsTall)
         m.showClock() // already up: folds it
