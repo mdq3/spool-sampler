@@ -43,7 +43,7 @@ private struct MasterStrip: View {
                       effective: nil,
                       accent: color) { model.set(SC_G_MASTER, $0) }
                     .frame(width: 24)
-                LevelMeter(level: model.masterPeak, color: color, axis: .vertical)
+                MasterLevelMeter(color: color)
                     .frame(width: 8)
             }
             .frame(height: 120)
@@ -84,7 +84,7 @@ private struct MixerStrip: View {
                       effective: model.effectiveValue(SC_P_LEVEL, track: track),
                       accent: color) { model.set(SC_P_LEVEL, $0, track: track) }
                     .frame(width: 24)
-                LevelMeter(level: model.states[track].peak, color: color, axis: .vertical)
+                TrackLevelMeter(track: model.tracks[track], color: color, axis: .vertical)
                     .frame(width: 8)
             }
             .frame(height: 120)
@@ -261,5 +261,15 @@ struct Fader: View {
             let n = Float(norm) + (direction == .increment ? 0.05 : -0.05)
             onChange(spec.fromNorm(min(1, max(0, n))))
         }
+    }
+}
+
+/// The master output level, read here so that only the meter redraws as it moves.
+private struct MasterLevelMeter: View {
+    @Environment(AppModel.self) private var model
+    let color: Color
+
+    var body: some View {
+        LevelMeter(level: model.masterPeak, color: color, axis: .vertical)
     }
 }

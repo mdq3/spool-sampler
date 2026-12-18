@@ -20,7 +20,7 @@ struct WaveformView: View {
     }
 
     var body: some View {
-        let st = model.selectedState
+        let st = model.selected.state
         let accent = Theme.tracks[model.selectedTrack]
         let peaks = model.waveform
         let grainLines = model.grainLines
@@ -206,7 +206,7 @@ struct WaveformView: View {
                 }
                 guard let d = drag else { return }
                 let snap = CaliperGesture.snapStep(on: model.value(SC_P_SNAP_CALIPER) > 0.5,
-                                                   lengthSeconds: model.selectedState.lengthSeconds,
+                                                   lengthSeconds: model.selected.state.lengthSeconds,
                                                    beatSeconds: model.beatSeconds)
                 let next = CaliperGesture.drag(d.target, began: (d.start, d.end), current: (s, e),
                                                x: Float(g.location.x / width), dx: Float(g.translation.width / width),

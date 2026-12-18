@@ -8,7 +8,7 @@ struct TransportBar: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        let st = model.selectedState
+        let st = model.selected.status
         let accent = Theme.ui
         HStack(spacing: 8) {
             PadButton(title: recordTitle(st), systemImage: "circle.fill",
@@ -17,7 +17,7 @@ struct TransportBar: View {
             }
             .disabled(st.isFinishing) // finishing the bar: greyed until it stops on the bar line
             // PLAY / STOP drive every track at once; solo or mute to hear one alone.
-            let states = model.states
+            let states = model.tracks.map(\.status)
             let pauses = model.playPauses
             let anyRunning = states.contains { $0.isRunning }
             let anyCued = states.contains { $0.isCued }
@@ -39,7 +39,7 @@ struct TransportBar: View {
         }
     }
 
-    private func recordTitle(_ st: SCTrackState) -> String {
+    private func recordTitle(_ st: TrackStatus) -> String {
         if st.isCountingIn { return "IN \(st.countIn)" } // REC again cancels it
         return switch st.status {
         case SC_TRACK_EMPTY, SC_TRACK_RECORDING: "REC"

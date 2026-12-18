@@ -8,7 +8,7 @@ struct TrackPads: View {
     var body: some View {
         HStack(spacing: 8) {
             ForEach(0..<CoreEngine.trackCount, id: \.self) { t in
-                TrackPad(index: t, state: model.states[t], scope: model.scopes[t], selected: model.selectedTrack == t,
+                TrackPad(index: t, track: model.tracks[t], selected: model.selectedTrack == t,
                          muted: model.value(SC_P_MUTE, track: t) > 0.5,
                          soloed: model.value(SC_P_SOLO, track: t) > 0.5,
                          audible: model.isAudible(track: t),
@@ -143,7 +143,7 @@ private struct SampleMenuState: Equatable {
     @MainActor init(_ model: AppModel, track: Int) {
         muted = model.value(SC_P_MUTE, track: track) > 0.5
         soloed = model.value(SC_P_SOLO, track: track) > 0.5
-        empty = model.states[track].isEmpty
+        empty = model.tracks[track].status.isEmpty
         undoableEdit = model.undoableEdit(track)
         canEdit = model.canEditSample(track)
         canTrim = model.canTrimSample(track)
@@ -164,8 +164,7 @@ private struct SampleMenuState: Equatable {
 
 private struct TrackPad: View {
     let index: Int
-    let state: SCTrackState
-    let scope: [Float]
+    let track: TrackTelemetry
     let selected: Bool
     let muted: Bool
     let soloed: Bool
@@ -200,10 +199,10 @@ private struct TrackPad: View {
             }
             .frame(height: 12)
             Group {
-                ScopeView(scope: scope, color: color,
-                          baseline: state.isRunning ? nil : selected ? Theme.padSelectedBaseline : Theme.line)
+                PadScope(track: track, color: color,
+                         baseline: state.isRunning ? nil : selected ? Theme.padSelectedBaseline : Theme.line)
                     .frame(height: 26)
-                LevelMeter(level: state.peak, color: color, track: selected ? Theme.padSelectedTrack : Theme.line)
+                TrackLevelMeter(track: track, color: color, trackColor: selected ? Theme.padSelectedTrack : Theme.line)
                     .frame(height: 4)
             }
             .opacity(audible ? 1 : 0.3)
@@ -217,6 +216,7 @@ private struct TrackPad: View {
         .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
     }
 
+    private var state: TrackStatus { track.status }
     private var modeLabel: String { state.mode.title }
 
     private var tempoLabel: String {
@@ -276,6 +276,17 @@ private struct TrackPad: View {
         default:
             EmptyView() // nothing recorded: no status to show
         }
+    }
+}
+
+/// A pad's oscilloscope, read here so that only the trace redraws as it moves.
+private struct PadScope: View {
+    let track: TrackTelemetry
+    let color: Color
+    let baseline: Color?
+
+    var body: some View {
+        ScopeView(scope: track.scope, color: color, baseline: baseline)
     }
 }
 

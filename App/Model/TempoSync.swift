@@ -49,7 +49,7 @@ enum TrackSync: Equatable {
 extension AppModel {
     /// The track's tape's grid, if it has one.
     func takeGrid(_ track: Int) -> TakeGrid? {
-        states[track].isEmpty ? nil : TakeGrid(states[track].take)
+        tracks[track].status.isEmpty ? nil : TakeGrid(tracks[track].status.take)
     }
 
     /// The tempo the track's tape plays at: its take's, times its SPEED (unmodulated). Nil without a grid, or with

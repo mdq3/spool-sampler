@@ -8,18 +8,16 @@ struct ModSlotBar: View {
 
     var body: some View {
         let accent = Theme.tracks[model.selectedTrack]
-        let st = model.selectedState
         HStack(spacing: 6) {
             ForEach(0..<Int(SC_NUM_MODS), id: \.self) { slot in
                 let selected = model.modSlot == slot
                 let on = model.lfoIsOn(slot: slot)
                 // An envelope (0…1) is drawn the way its DEPTH moves things: to the left when negative.
                 let flip = model.envTrigger(slot: slot) != nil && model.value(model.modDepthParam(slot: slot)) < 0
-                let value = on ? modValue(st, slot) * (flip ? -1 : 1) : 0
                 VStack(spacing: 4) {
                     Text("\(model.envTrigger(slot: slot) == nil ? "LFO" : "ENV") \(slot + 1)")
                         .font(Theme.mono(10, weight: .semibold))
-                    BipolarBar(value: value, color: accent)
+                    ModSlotLevel(track: model.selected, slot: slot, on: on, flip: flip, color: accent)
                         .frame(height: 4)
                     Text(model.modDestName(slot: slot))
                         .font(Theme.mono(8))
@@ -42,8 +40,18 @@ struct ModSlotBar: View {
             }
         }
     }
+}
 
-    private func modValue(_ st: SCTrackState, _ slot: Int) -> Float {
-        withUnsafeBytes(of: st.modValues) { $0.bindMemory(to: Float.self)[slot] }
+/// A mod slot's value now, read here so that only its bar redraws as it moves.
+private struct ModSlotLevel: View {
+    let track: TrackTelemetry
+    let slot: Int
+    let on: Bool
+    /// An envelope (0…1) is drawn the way its DEPTH moves things: to the left when negative.
+    let flip: Bool
+    let color: Color
+
+    var body: some View {
+        BipolarBar(value: on ? track.modValues[slot] * (flip ? -1 : 1) : 0, color: color)
     }
 }

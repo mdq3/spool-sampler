@@ -41,6 +41,18 @@ struct LevelMeter: View {
     }
 }
 
+/// A track's output level, read here so that only the meter redraws as it moves.
+struct TrackLevelMeter: View {
+    let track: TrackTelemetry
+    let color: Color
+    var trackColor: Color = Theme.line
+    var axis: Axis = .horizontal
+
+    var body: some View {
+        LevelMeter(level: track.peak, color: color, track: trackColor, axis: axis)
+    }
+}
+
 /// A bipolar value (-1…1) as a bar from the centre: to the right when positive, to the left when negative.
 struct BipolarBar: View {
     let value: Float

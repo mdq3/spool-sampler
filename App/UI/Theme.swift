@@ -73,31 +73,6 @@ enum Theme {
     }
 }
 
-extension SCTrackState {
-    var statusLabel: String {
-        if countIn > 0 { return "COUNT-IN \(countIn)" }
-        return switch status {
-        case SC_TRACK_RECORDING: "REC"
-        case SC_TRACK_PLAYING: "PLAY"
-        case SC_TRACK_OVERDUBBING: "DUB"
-        case SC_TRACK_STOPPED: paused != 0 ? "PAUSE" : "STOP"
-        default: "EMPTY"
-        }
-    }
-
-    var isWriting: Bool { status == SC_TRACK_RECORDING || status == SC_TRACK_OVERDUBBING }
-    /// Armed: waiting out the count-in before it records.
-    var isCountingIn: Bool { countIn > 0 }
-    /// Told to stop, recording on to its bar line: the transport has taken the press.
-    var isFinishing: Bool { finishing != 0 }
-    /// PLAY or retrigger waiting for its beat or bar (launch quantize).
-    var isCued: Bool { cued != 0 }
-    var isEmpty: Bool { status == SC_TRACK_EMPTY }
-    /// Stopped by PLAY where its head was (STOP sends it back to the loop start instead).
-    var isPaused: Bool { status == SC_TRACK_STOPPED && paused != 0 }
-    var isRunning: Bool { status == SC_TRACK_PLAYING || status == SC_TRACK_OVERDUBBING }
-}
-
 /// A thin dividing line, the same everywhere: a horizontal one fills the width, a vertical one the height.
 struct Rule: View {
     var axis: Axis = .horizontal

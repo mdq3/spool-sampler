@@ -259,10 +259,10 @@ import Testing
         m.set(SC_P_COMP_THRESH, -40)
         m.set(SC_P_COMP_ON, 1)
         m.render(seconds: 0.3)
-        #expect(m.selectedState.compReduction > 3)
+        #expect(m.selected.state.compReduction > 3)
         m.set(SC_P_COMP_ON, 0)
         m.render(seconds: 0.2)
-        #expect(m.selectedState.compReduction == 0)
+        #expect(m.selected.state.compReduction == 0)
     }
 
     @Test func effectsFollowTheirOnSwitchAndGreyTheirControlsWhenOff() {

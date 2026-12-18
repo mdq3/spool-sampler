@@ -328,7 +328,7 @@ private struct FXDeviceHeader: View {
     @ViewBuilder private func extras(on: Bool) -> some View {
         switch insert {
         case SC_FX_COMP:
-            GainReductionMeter(db: on ? model.selectedState.compReduction : 0, accent: Theme.tracks[model.selectedTrack])
+            GainReductionMeter(track: model.selected, on: on, accent: Theme.tracks[model.selectedTrack])
         default:
             EmptyView()
         }
@@ -336,14 +336,16 @@ private struct FXDeviceHeader: View {
 }
 
 /// The compressor's gain reduction now: a bar that grows from the left as it takes more off (to 24 dB), and the
-/// amount.
+/// amount. Read here so that only the meter redraws as it moves.
 private struct GainReductionMeter: View {
-    let db: Float
+    let track: TrackTelemetry
+    let on: Bool
     let accent: Color
 
     private static let range: Float = 24
 
     var body: some View {
+        let db = on ? track.compReduction : 0
         HStack(spacing: 8) {
             Text("GAIN REDUCTION")
                 .font(Theme.mono(9, weight: .bold))

@@ -79,7 +79,7 @@ final class AppModel {
     /// The selected track's values for drawing its EQ: as set, or as they sound now when an LFO moves them.
     private func eqParams(track: Int? = nil) -> [Float] {
         let t = track ?? selectedTrack
-        var params = trackValues[t]
+        var params = trackValues[t].map(\.value)
         for slot in 0..<Int(SC_NUM_MODS) {
             guard value(sc_mod_param(Int32(slot), SC_MOD_ON), track: t) > 0.5,
                   value(modDepthParam(slot: slot, track: t), track: t) != 0 else { continue }
@@ -149,11 +149,14 @@ final class AppModel {
 
     private static let trayAnimation = Animation.spring(response: 0.32, dampingFraction: 0.9)
 
-    private(set) var trackValues: [[Float]]
-    private(set) var globalValues: [Float]
-    private(set) var states: [SCTrackState]
-    /// Post-modulation track params, per track.
-    private(set) var effective: [[Float]]
+    /// Each param's value as set, one observable cell each, so a control redraws when its own param changes only.
+    @ObservationIgnored private let trackValues: [[Cell<Float>]]
+    @ObservationIgnored private let globalValues: [Cell<Float>]
+    /// Each track's telemetry from the core (status, levels, head, modulated values), observed piece by piece.
+    @ObservationIgnored let tracks: [TrackTelemetry]
+    /// Every track's whole state, for actions and tests: a view reading it redraws on every tick while anything
+    /// plays, so views read the piece of `tracks` they show instead.
+    var states: [SCTrackState] { tracks.map(\.state) }
     private(set) var waveform: [Float] = []
     /// Grain mode: a line where each recent grain of the selected track started, fading out over its life.
     private(set) var grainLines: [GrainLine] = []
@@ -172,7 +175,6 @@ final class AppModel {
     @ObservationIgnored private var dropoutTotal: Int32 = 0
     @ObservationIgnored private var cpuPeakHeld = 0 // ticks the shown peak still holds
     /// Live output of each track, for the track pads.
-    private(set) var scopes = [[Float]](repeating: [], count: CoreEngine.trackCount)
     private(set) var audioStatus: AudioEngine.Status = .idle
     /// The microphone is turned off for the app in Settings: playback and resampling still work.
     private(set) var micDenied = false
@@ -208,13 +210,14 @@ final class AppModel {
         audio = AudioEngine(core: core)
         specs = (0..<CoreEngine.paramCount).map { ParamSpec(SCParamID(rawValue: UInt32($0))) }
         trackValues = (0..<CoreEngine.trackCount).map { t in
-            (0..<CoreEngine.trackParamCount).map { core.get(SCParamID(rawValue: UInt32($0)), track: t) }
+            (0..<CoreEngine.trackParamCount).map { Cell(core.get(SCParamID(rawValue: UInt32($0)), track: t)) }
         }
         globalValues = (CoreEngine.trackParamCount..<CoreEngine.paramCount).map {
-            core.get(SCParamID(rawValue: UInt32($0)), track: 0)
+            Cell(core.get(SCParamID(rawValue: UInt32($0)), track: 0))
         }
-        states = (0..<CoreEngine.trackCount).map { core.state(track: $0) }
-        effective = (0..<CoreEngine.trackCount).map { core.effectiveParams(track: $0) }
+        tracks = (0..<CoreEngine.trackCount).map {
+            TrackTelemetry(state: core.state(track: $0), effective: core.effectiveParams(track: $0))
+        }
         projects = projectStore.list()
         markSaved(samples: [])
     }
@@ -239,14 +242,14 @@ final class AppModel {
 
     func value(_ p: SCParamID, track: Int? = nil) -> Float {
         let i = Int(p.rawValue)
-        if i >= CoreEngine.trackParamCount { return globalValues[i - CoreEngine.trackParamCount] }
-        return trackValues[track ?? selectedTrack][i]
+        if i >= CoreEngine.trackParamCount { return globalValues[i - CoreEngine.trackParamCount].value }
+        return trackValues[track ?? selectedTrack][i].value
     }
 
     /// Post-modulation value for a track, the selected one by default (nil for globals).
     func effectiveValue(_ p: SCParamID, track: Int? = nil) -> Float? {
-        let i = Int(p.rawValue), e = effective[track ?? selectedTrack]
-        return i < e.count ? e[i] : nil
+        let i = Int(p.rawValue), e = tracks[track ?? selectedTrack].effective
+        return i < e.count ? e[i].value : nil
     }
 
     /// Whether a track is heard: not muted, and either no track is soloed or this one is (mirrors the core).
@@ -319,9 +322,9 @@ final class AppModel {
         let stored = core.set(p, v, track: t)
         let i = Int(p.rawValue)
         if i >= CoreEngine.trackParamCount {
-            globalValues[i - CoreEngine.trackParamCount] = stored
+            globalValues[i - CoreEngine.trackParamCount].update(stored)
         } else {
-            trackValues[t][i] = stored
+            trackValues[t][i].update(stored)
         }
         if (p == SC_P_FILTER_TYPE || p == SC_P_FILTER_KEY || p == SC_P_FILTER_ROOT) && filterSnapsToNotes(track: t) {
             set(SC_P_FILTER, value(SC_P_FILTER, track: t), track: t)
@@ -379,12 +382,11 @@ final class AppModel {
     /// The selected track's Level-triggered envelopes that are on: each one's slot, THRESH as a gain, and its value
     /// now (0…1), for the line the waveform draws at the threshold.
     var envThresholds: [EnvThreshold] {
-        let st = selectedState
+        let mods = selected.modValues
         return (0..<Int(SC_NUM_MODS)).compactMap { slot in
             guard lfoIsOn(slot: slot), envTrigger(slot: slot) == SC_ENV_LEVEL else { return nil }
             let db = value(sc_mod_param(Int32(slot), SC_MOD_THRESH))
-            let v = withUnsafeBytes(of: st.modValues) { $0.bindMemory(to: Float.self)[slot] }
-            return EnvThreshold(slot: slot, gain: pow(10, db / 20), value: v)
+            return EnvThreshold(slot: slot, gain: pow(10, db / 20), value: mods[slot])
         }
     }
 
@@ -452,7 +454,8 @@ final class AppModel {
 
     // MARK: - Transport
 
-    var selectedState: SCTrackState { states[selectedTrack] }
+    /// The selected track's telemetry.
+    var selected: TrackTelemetry { tracks[selectedTrack] }
 
     func command(_ c: SCCommand, track: Int? = nil) {
         core.send(c, track: track ?? selectedTrack)
@@ -487,8 +490,8 @@ final class AppModel {
         guard let clip = clipboard else { return }
         selectedTrack = track
         // A recording would keep writing to the old tape: end it first (the paste then replaces it).
-        if states[track].status == SC_TRACK_RECORDING { command(SC_CMD_STOP, track: track) }
-        if states[track].isCountingIn { command(SC_CMD_RECORD, track: track) } // and a count-in is called off
+        if tracks[track].status.status == SC_TRACK_RECORDING { command(SC_CMD_STOP, track: track) }
+        if tracks[track].status.isCountingIn { command(SC_CMD_RECORD, track: track) } // and a count-in is called off
         replaceSample(track, with: clip, start: defaultStart, end: defaultEnd, resume: false, edit: "Paste")
     }
 
@@ -512,7 +515,7 @@ final class AppModel {
     /// Puts back the tape and calipers from before the track's last edit.
     func undoSampleEdit(_ track: Int) {
         guard let u = undos[track], canEditSample(track) else { return }
-        if replaceSample(track, with: u.clip, start: u.start, end: u.end, resume: states[track].isRunning) {
+        if replaceSample(track, with: u.clip, start: u.start, end: u.end, resume: tracks[track].status.isRunning) {
             undos[track] = nil
         }
     }
@@ -525,7 +528,7 @@ final class AppModel {
 
     /// Whether the track holds a finished sample that the edits below can work on.
     func canEditSample(_ track: Int) -> Bool {
-        let s = states[track].status
+        let s = tracks[track].status.status
         return s != SC_TRACK_EMPTY && s != SC_TRACK_RECORDING
     }
 
@@ -551,7 +554,7 @@ final class AppModel {
         }
         let grid = clip.grid.flatMap { $0.trimmed(to: Double(to - from) / Double(n)) }
         replaceSample(track, with: SampleClip(left: l, right: r, grid: grid), start: defaultStart, end: defaultEnd,
-                      resume: states[track].isRunning, edit: "Trim", before: clip)
+                      resume: tracks[track].status.isRunning, edit: "Trim", before: clip)
     }
 
     /// Plays the sample backwards. The calipers are mirrored so they keep framing the same audio.
@@ -559,7 +562,7 @@ final class AppModel {
         guard canEditSample(track), let clip = core.copySample(track: track) else { return }
         let (a, b) = caliperRange(track)
         replaceSample(track, with: SampleClip(left: clip.left.reversed(), right: clip.right.reversed(), grid: clip.grid),
-                      start: 1 - b, end: 1 - a, resume: states[track].isRunning, edit: "Reverse", before: clip)
+                      start: 1 - b, end: 1 - a, resume: tracks[track].status.isRunning, edit: "Reverse", before: clip)
     }
 
     /// Peak level normalizing aims for: 1 dB below full scale, leaving headroom for the effects.
@@ -575,7 +578,7 @@ final class AppModel {
         let (a, b) = caliperRange(track)
         replaceSample(track, with: SampleClip(left: clip.left.map { $0 * g }, right: clip.right.map { $0 * g },
                                               grid: clip.grid),
-                      start: a, end: b, resume: states[track].isRunning, edit: "Normalize", before: clip)
+                      start: a, end: b, resume: tracks[track].status.isRunning, edit: "Normalize", before: clip)
     }
 
     private var defaultStart: Float { ParamSpec(SC_P_START).defaultValue }
@@ -608,10 +611,10 @@ final class AppModel {
     }
 
     /// A first take still open (not yet told to stop): PLAY closes it rather than pausing.
-    var hasOpenTake: Bool { states.contains { $0.status == SC_TRACK_RECORDING && !$0.isFinishing } }
+    var hasOpenTake: Bool { tracks.contains { $0.status.status == SC_TRACK_RECORDING && !$0.status.isFinishing } }
 
     /// What PLAY does now: pause everything that runs, unless a first take is open (then PLAY closes it).
-    var playPauses: Bool { !hasOpenTake && states.contains { $0.isRunning } }
+    var playPauses: Bool { !hasOpenTake && tracks.contains { $0.status.isRunning } }
 
     /// The PLAY / PAUSE button.
     func playPressed() {
@@ -621,7 +624,7 @@ final class AppModel {
     /// PLAY: close every open first take into playback and start every stopped track. A track already cued stays
     /// cued, one counting in to an overdub stays armed, and one finishing its take on the bar line is left to it.
     func playAll() {
-        for (t, st) in states.enumerated() where !st.isCued && !st.isCountingIn && !st.isFinishing
+        for (t, st) in tracks.map(\.status).enumerated() where !st.isCued && !st.isCountingIn && !st.isFinishing
             && (st.status == SC_TRACK_STOPPED || st.status == SC_TRACK_RECORDING) {
             transport(SC_CMD_PLAY, track: t)
         }
@@ -629,18 +632,20 @@ final class AppModel {
 
     /// Tapping the selected track's pad: play or pause it (a recording take closes into playback, as PLAY does).
     func playPauseTrack(_ t: Int) {
-        guard states.indices.contains(t), !states[t].isEmpty, !states[t].isCountingIn, !states[t].isFinishing else { return }
+        guard tracks.indices.contains(t) else { return }
+        let st = tracks[t].status
+        guard !st.isEmpty, !st.isCountingIn, !st.isFinishing else { return }
         transport(SC_CMD_PLAY, track: t)
     }
 
     /// PAUSE: pause every running track where its tape head is.
     func pauseAll() {
-        for t in states.indices where states[t].isRunning { transport(SC_CMD_PLAY, track: t) }
+        for t in tracks.indices where tracks[t].status.isRunning { transport(SC_CMD_PLAY, track: t) }
     }
 
     /// Stop every track and send each back to its loop start, so PLAY starts them lined up.
     func stopAll() {
-        for t in states.indices where !states[t].isEmpty { transport(SC_CMD_STOP, track: t) }
+        for t in tracks.indices where !tracks[t].status.isEmpty { transport(SC_CMD_STOP, track: t) }
     }
 
     var mode: SCPlayMode { SCPlayMode(rawValue: UInt32(value(SC_P_MODE))) }
@@ -670,7 +675,7 @@ final class AppModel {
     func endScrub() {
         guard let t = scrubTrack else { return }
         scrubTrack = nil
-        core.scrub(track: t, active: false, position: states[t].playhead)
+        core.scrub(track: t, active: false, position: tracks[t].state.playhead)
     }
 
     // MARK: - Telemetry polling
@@ -711,22 +716,15 @@ final class AppModel {
         dropouts = 0
     }
 
-    /// Whether two arrays of plain C structs hold the same bytes (C structs aren't Equatable in Swift).
-    private static func sameBytes<T>(_ a: [T], _ b: [T]) -> Bool {
-        a.count == b.count && a.withUnsafeBytes { x in b.withUnsafeBytes { y in x.elementsEqual(y) } }
-    }
-
     /// Pulls the core's telemetry into the model (internal so tests can drive it after rendering).
     func tick() {
-        // Assigned only when they changed: every view that reads them redraws on an assignment (with nothing playing,
-        // nothing moves).
-        let newStates = (0..<CoreEngine.trackCount).map { core.state(track: $0) }
-        if !Self.sameBytes(newStates, states) { states = newStates }
-        let newEffective = (0..<CoreEngine.trackCount).map { core.effectiveParams(track: $0) }
-        if newEffective != effective { effective = newEffective }
+        // Each piece is assigned only when it changed (see TrackTelemetry): a view redraws only for what it shows.
+        for (t, track) in tracks.enumerated() {
+            track.update(state: core.state(track: t), effective: core.effectiveParams(track: t), scope: core.scope(track: t))
+        }
         // The tape changed under the undo (recorded over, overdubbed or cleared): it no longer applies.
         for t in undos.indices where undos[t] != nil {
-            let s = states[t].status
+            let s = tracks[t].status.status
             if s == SC_TRACK_EMPTY || s == SC_TRACK_RECORDING || s == SC_TRACK_OVERDUBBING { undos[t] = nil }
         }
         masterPeak = core.masterPeak
@@ -735,10 +733,6 @@ final class AppModel {
         if c.running != clock.running || c.clicking != clock.clicking || c.bar != clock.bar || c.beat != clock.beat
             || c.beatsPerBar != clock.beatsPerBar {
             clock = c // the phase alone doesn't redraw anything
-        }
-        for t in scopes.indices {
-            let s = core.scope(track: t)
-            if s != scopes[t] { scopes[t] = s }
         }
         if eqShown { refreshEQ() }
         if mixerShown { refreshMixSpectra() }
@@ -756,7 +750,7 @@ final class AppModel {
     /// Ages the grain lines by a tick and adds a line for each grain started since the last tick.
     private func updateGrainLines() {
         let t = selectedTrack
-        guard selectedState.mode == SC_MODE_GRAIN else {
+        guard selected.status.mode == SC_MODE_GRAIN else {
             grainTrack = nil
             if !grainLines.isEmpty { grainLines = [] }
             return
