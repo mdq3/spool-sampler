@@ -17,25 +17,12 @@
 // The mic comes out delayed by kB frames (1.3 ms at 48 kHz) while it is active; inactive, it passes straight through.
 // Real-time safe: everything is allocated in the constructor.
 
+#include "FFT.hpp"
+
 #include <atomic>
 #include <vector>
 
 namespace sc {
-
-/// In-place radix-2 complex FFT on split real/imaginary arrays.
-class FFT {
-public:
-    void init(int n); // allocates: not on the audio thread
-    void forward(float *re, float *im) const { run(re, im, false); }
-    /// Inverse, scaled by 1/n.
-    void inverse(float *re, float *im) const;
-
-private:
-    void run(float *re, float *im, bool inverse) const;
-    int n_ = 0;
-    std::vector<int> rev_;
-    std::vector<float> cos_, sin_;
-};
 
 class EchoCanceller {
 public:

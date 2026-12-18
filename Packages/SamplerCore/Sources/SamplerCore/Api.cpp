@@ -41,8 +41,8 @@ void sc_render(SCEngine *e, float *left, float *right, int32_t frames) {
     if (e) e->engine.render(left, right, frames);
 }
 
-void sc_send_command(SCEngine *e, int32_t track, SCCommand command) {
-    if (e && validTrack(track)) e->engine.sendCommand(track, command);
+int32_t sc_send_command(SCEngine *e, int32_t track, SCCommand command) {
+    return e && validTrack(track) && e->engine.sendCommand(track, command) ? 1 : 0;
 }
 
 float sc_set_param(SCEngine *e, int32_t track, SCParamID param, float value) {

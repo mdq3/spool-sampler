@@ -13,7 +13,8 @@ struct ProjectInfo: Identifiable, Hashable, Sendable {
 
 /// Everything a project holds except the audio: every parameter of every track and the globals.
 /// Params are stored by name (not by enum index), so projects survive params being added or
-/// reordered in the core; a param missing from the file loads at its default.
+/// reordered in the core; a param missing from the file loads at its default. Choices, and the insert chain, are
+/// stored by name too (beside their numbers, which older builds read), so they survive their options being reordered.
 struct ProjectData: Codable, Sendable, Equatable {
     static let currentVersion = 1
 
@@ -23,8 +24,12 @@ struct ProjectData: Codable, Sendable, Equatable {
         /// Each LFO slot's destination, by the destination param's name ("" in older projects: none, loads as the
         /// first destination with the LFO switched off).
         var modDestinations: [String]
-        /// The insert chain as SCInsert raw values, first effect first.
+        /// The insert chain as SCInsert raw values, first effect first (read only when `fxChain` is missing).
         var fxOrder: [Int]
+        /// The insert chain by `SCInsert.key`, first effect first (missing in older projects).
+        var fxChain: [String]? = nil
+        /// Choice params by label, by param name (missing in older projects; `params` has them as numbers).
+        var choices: [String: String]? = nil
         /// Whether a sample file was saved for this track.
         var hasSample: Bool
         /// The sample's tempo grid, if it has one (missing in older projects).
@@ -37,6 +42,8 @@ struct ProjectData: Codable, Sendable, Equatable {
     var tracks: [Track]
     /// Global params by name.
     var globals: [String: Float]
+    /// Global choices by label, by param name (missing in older projects).
+    var globalChoices: [String: String]? = nil
 }
 
 /// Projects on disk: one folder per project, named by its id, holding `project.json` and a
@@ -401,11 +408,47 @@ extension AppModel {
             sc_fx_order_decode(Int32(core.get(SC_P_FX_ORDER, track: t)), &order)
             let status = core.state(track: t).status
             return ProjectData.Track(params: params, modDestinations: dests, fxOrder: order.map { Int($0) },
+                                     fxChain: order.map { SCInsert(rawValue: UInt32($0)).key },
+                                     choices: choiceLabels(params),
                                      hasSample: status != SC_TRACK_EMPTY && core.copySampleFrames(track: t) > 0)
         }
         var globals: [String: Float] = [:]
         for i in CoreEngine.trackParamCount..<CoreEngine.paramCount { globals[specs[i].name] = core.get(specs[i].id, track: 0) }
-        return ProjectData(name: name, modified: Date(), tracks: tracks, globals: globals)
+        return ProjectData(name: name, modified: Date(), tracks: tracks, globals: globals,
+                           globalChoices: choiceLabels(globals))
+    }
+
+    /// The labels of the choices among `values` (by param name).
+    private func choiceLabels(_ values: [String: Float]) -> [String: String] {
+        var labels: [String: String] = [:]
+        for s in specs where s.hasUniqueLabels {
+            if let v = values[s.name], let label = s.choiceLabel(Int(v.rounded())) { labels[s.name] = label }
+        }
+        return labels
+    }
+
+    /// A saved value of param `s` (saved under `name`): by its label if the project has one that is still an option,
+    /// else as saved.
+    private static func saved(_ s: ParamSpec, named name: String, values: [String: Float],
+                              labels: [String: String]?) -> Float? {
+        if let label = labels?[name], let v = s.choiceValue(labelled: label) { return v }
+        return values[name]
+    }
+
+    /// The saved chain: by key, else by number (older projects); options it doesn't know are left out, and inserts it
+    /// doesn't hold (added since) join the end in their default place.
+    private static func savedChain(_ track: ProjectData.Track?) -> [Int32] {
+        var chain: [SCInsert] = []
+        if let keys = track?.fxChain {
+            for k in keys { if let fx = SCInsert.all.first(where: { $0.key == k }), !chain.contains(fx) { chain.append(fx) } }
+        } else {
+            for i in track?.fxOrder ?? [] where (0..<Int(SC_NUM_INSERTS)).contains(i) {
+                let fx = SCInsert(rawValue: UInt32(i))
+                if !chain.contains(fx) { chain.append(fx) }
+            }
+        }
+        for fx in SCInsert.all where !chain.contains(fx) { chain.append(fx) }
+        return chain.map { Int32($0.rawValue) }
     }
 
     // MARK: Apply
@@ -426,9 +469,11 @@ extension AppModel {
             }
             for i in 0..<CoreEngine.trackParamCount where Self.isPlainTrackParam(i) {
                 let s = specs[i]
+                let params = track?.params ?? [:], labels = track?.choices
                 // A param that was once global (BARS, SYNC) takes its old global value on every track.
-                let saved = track?.params[s.name] ?? Self.formerNames[i].flatMap { track?.params[$0] }
-                    ?? (track == nil ? nil : data.globals[s.name])
+                let saved = Self.saved(s, named: s.name, values: params, labels: labels)
+                    ?? Self.formerNames[i].flatMap { Self.saved(s, named: $0, values: params, labels: labels) }
+                    ?? (track == nil ? nil : Self.saved(s, named: s.name, values: data.globals, labels: data.globalChoices))
                 set(s.id, saved ?? s.defaultValue, track: t)
             }
             for slot in 0..<Int(SC_NUM_MODS) {
@@ -443,18 +488,15 @@ extension AppModel {
             }
             // Every LFO starts its cycle afresh, together (free-running ones would carry the old phase over).
             command(SC_CMD_RESET_LFOS, track: t)
-            var order = (track?.fxOrder ?? []).map { Int32($0) }
-            // Saved before the compressor: it joins the end of the chain.
-            if order.count == Int(SC_NUM_INSERTS) - 1 && !order.contains(Int32(SC_FX_COMP.rawValue)) {
-                order.append(Int32(SC_FX_COMP.rawValue))
-            }
-            let code = order.count == Int(SC_NUM_INSERTS) ? sc_fx_order_encode(order) : -1
-            set(SC_P_FX_ORDER, Float(max(0, code)), track: t)
+            // Saved before the compressor, a chain is one short: it joins the end.
+            set(SC_P_FX_ORDER, Float(max(0, sc_fx_order_encode(Self.savedChain(track)))), track: t)
             if let clip { pendingPastes.append((t, clip)) }
         }
         for i in CoreEngine.trackParamCount..<CoreEngine.paramCount {
             let s = specs[i]
-            set(s.id, data.globals[s.name] ?? Self.formerNames[i].flatMap { data.globals[$0] } ?? s.defaultValue)
+            let saved = Self.saved(s, named: s.name, values: data.globals, labels: data.globalChoices)
+                ?? Self.formerNames[i].flatMap { Self.saved(s, named: $0, values: data.globals, labels: data.globalChoices) }
+            set(s.id, saved ?? s.defaultValue)
         }
         pumpPastes()
         refreshWaveformNow()

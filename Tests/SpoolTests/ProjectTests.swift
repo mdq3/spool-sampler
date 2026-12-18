@@ -11,6 +11,17 @@ import Testing
             .appendingPathComponent("spool-projects-\(UUID().uuidString)", isDirectory: true))
     }
 
+    /// `data` as projects were saved before choices and the chain were saved by name too.
+    private static func older(_ data: ProjectData) -> ProjectData {
+        var d = data
+        d.globalChoices = nil
+        for t in d.tracks.indices {
+            d.tracks[t].choices = nil
+            d.tracks[t].fxChain = nil
+        }
+        return d
+    }
+
     /// Loads queue their pastes one at a time: render until all have landed.
     private func settleLoad(_ m: AppModel) {
         for _ in 0..<10 { m.settle() }
@@ -91,12 +102,15 @@ import Testing
         a.set(sc_mod_param(1, SC_MOD_DEPTH), 0.3, track: 1) // depth, but no destination: silent then
         try await a.saveProject(name: "Old", asNew: true)
 
-        // Rewrite the file as the older app saved it: no ON switches, "" for no destination.
+        // Rewrite the file as the older app saved it: no ON switches, "" for no destination (and nothing by label).
         let id = try #require(a.currentProject?.id)
         let url = store.directory.appendingPathComponent(id.uuidString).appendingPathComponent("project.json")
         var json = try #require(JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
+        json["globalChoices"] = nil
         var tracks = try #require(json["tracks"] as? [[String: Any]])
         for t in tracks.indices {
+            tracks[t]["choices"] = nil
+            tracks[t]["fxChain"] = nil
             var params = try #require(tracks[t]["params"] as? [String: Double])
             for key in params.keys where key.hasSuffix(" On") { params[key] = nil }
             tracks[t]["params"] = params
@@ -417,7 +431,7 @@ import Testing
     @Test func missingParamsLoadAtDefaults() async throws {
         let store = tempStore()
         let m = AppModel.offline(projectStore: store)
-        var data = m.snapshot(name: "Old")
+        var data = Self.older(m.snapshot(name: "Old"))
         data.tracks[0].params.removeValue(forKey: m.spec(SC_P_LEVEL).name)
         data.globals.removeValue(forKey: m.spec(SC_G_MASTER).name)
         let id = UUID()
@@ -433,7 +447,7 @@ import Testing
     @Test func olderChainGetsTheCompressorLast() async throws {
         let store = tempStore()
         let m = AppModel.offline(projectStore: store)
-        var data = m.snapshot(name: "Old")
+        var data = Self.older(m.snapshot(name: "Old"))
         data.tracks[0].fxOrder = [SC_FX_FILTER, SC_FX_CHORUS, SC_FX_PITCH, SC_FX_CRUSH, SC_FX_PHASER, SC_FX_RING]
             .map { Int($0.rawValue) }
         let id = UUID()
@@ -443,10 +457,37 @@ import Testing
         #expect(m.fxOrder == [SC_FX_FILTER, SC_FX_CHORUS, SC_FX_PITCH, SC_FX_CRUSH, SC_FX_PHASER, SC_FX_RING, SC_FX_COMP])
     }
 
+    /// Choices and the chain load by name: a project survives their options being reordered in a later build.
+    @Test func choicesAndChainLoadByName() async throws {
+        let store = tempStore()
+        let m = AppModel.offline(projectStore: store)
+        m.set(SC_P_MODE, Float(SC_MODE_GRAIN.rawValue), track: 1)
+        m.set(SC_G_METER, 2)
+        var data = m.snapshot(name: "Labels")
+        let mode = m.spec(SC_P_MODE), meter = m.spec(SC_G_METER)
+        #expect(data.tracks[1].choices?[mode.name] == mode.choiceLabel(Int(SC_MODE_GRAIN.rawValue)))
+        #expect(data.globalChoices?[meter.name] == meter.choiceLabel(2))
+        #expect(data.tracks[0].fxChain == SCInsert.all.map(\.key))
+        // As if the options had moved since: the numbers now point elsewhere, the labels still say what was meant.
+        data.tracks[1].params[mode.name] = Float(SC_MODE_LOOP.rawValue)
+        data.globals[meter.name] = 0
+        // A chain naming an effect this build doesn't have, and missing two it does.
+        data.tracks[2].fxChain = ["comp", "flanger", "filter", "crush", "ring", "pitch"]
+        data.tracks[2].fxOrder = [] // ignored when the chain is there
+        let id = UUID()
+        try store.save(data, samples: [nil, nil, nil, nil], sampleRate: m.core.sampleRate, id: id)
+        m.set(SC_P_MODE, Float(SC_MODE_CHOP.rawValue), track: 1)
+        try await m.loadProject(ProjectInfo(id: id, name: "Labels", modified: data.modified))
+        #expect(m.value(SC_P_MODE, track: 1) == Float(SC_MODE_GRAIN.rawValue))
+        #expect(m.value(SC_G_METER) == 2)
+        m.selectedTrack = 2
+        #expect(m.fxOrder == [SC_FX_COMP, SC_FX_FILTER, SC_FX_CRUSH, SC_FX_RING, SC_FX_PITCH, SC_FX_PHASER, SC_FX_CHORUS])
+    }
+
     @Test func renamedParamsLoadFromTheirFormerName() async throws {
         let store = tempStore()
         let m = AppModel.offline(projectStore: store)
-        var data = m.snapshot(name: "Old")
+        var data = Self.older(m.snapshot(name: "Old"))
         data.tracks[0].params.removeValue(forKey: m.spec(SC_P_ORDER).name)
         data.tracks[0].params["Order"] = 2
         data.tracks[0].params.removeValue(forKey: m.spec(SC_P_GRAIN_SPREAD).name)
@@ -474,7 +515,7 @@ import Testing
     @Test func formerGlobalsLoadOnEveryTrack() async throws {
         let store = tempStore()
         let m = AppModel.offline(projectStore: store)
-        var data = m.snapshot(name: "Old")
+        var data = Self.older(m.snapshot(name: "Old"))
         let bars = m.spec(SC_P_REC_BARS).name, sync = m.spec(SC_P_LAUNCH).name
         for t in data.tracks.indices {
             data.tracks[t].params.removeValue(forKey: bars)

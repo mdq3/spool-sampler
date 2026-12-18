@@ -42,6 +42,19 @@ struct ParamSpec: Identifiable, Sendable {
         sc_param_choice_label(id, Int32(index)).map { String(cString: $0) }
     }
 
+    /// A choice (or note value) whose every value has its own label: saved by that label, not by its place in the list.
+    var hasUniqueLabels: Bool {
+        guard unit == SC_UNIT_CHOICE || unit == SC_UNIT_NOTE, isDiscrete, maxValue >= minValue else { return false }
+        let labels = (Int(minValue)...Int(maxValue)).map { choiceLabel($0) }
+        return !labels.contains(nil) && Set(labels).count == labels.count
+    }
+
+    /// The value whose label is `label`, if there is one.
+    func choiceValue(labelled label: String) -> Float? {
+        guard unit == SC_UNIT_CHOICE || unit == SC_UNIT_NOTE, maxValue >= minValue else { return nil }
+        return (Int(minValue)...Int(maxValue)).first { choiceLabel($0) == label }.map(Float.init)
+    }
+
     /// A musical interval of `semitones` (0...12): "UNISON", "m3", "5th", "OCT".
     static func intervalName(_ semitones: Int) -> String {
         let names = ["UNISON", "m2", "M2", "m3", "M3", "4th", "TT", "5th", "m6", "M6", "m7", "M7", "OCT"]

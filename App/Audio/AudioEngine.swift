@@ -9,7 +9,19 @@ final class AudioEngine {
     enum Status: Equatable {
         case idle
         case running(inputEnabled: Bool)
+        /// A call, Siri or another app's audio has the session: nothing renders until it ends.
+        case interrupted
         case failed(String)
+
+        /// Whether the transport can act now. While interrupted or failed nothing renders, so a tap would only queue a
+        /// command to fire, out of the blue, once audio comes back. (Before the first start, and offline under tests,
+        /// commands are taken: they run at the first render.)
+        var takesCommands: Bool {
+            switch self {
+            case .idle, .running: true
+            case .interrupted, .failed: false
+            }
+        }
     }
 
     private(set) var status: Status = .idle
@@ -162,6 +174,7 @@ final class AudioEngine {
     private func interruption(began: Bool, shouldResume: Bool) {
         if began {
             finishTakes()
+            setStatus(.interrupted)
         } else if shouldResume || UIApplication.shared.applicationState == .active {
             restart()
         }

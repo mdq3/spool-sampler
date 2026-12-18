@@ -22,14 +22,25 @@ final class CoreEngine {
     static let paramCount = Int(SC_PARAM_COUNT.rawValue)
 
     let handle: OpaquePointer
-    var realtimeHandle: RealtimeHandle { RealtimeHandle(raw: handle) }
+    /// Set once the handle went to the audio graph's render blocks (see `deinit`).
+    private var handedToAudio = false
+
+    /// The handle for real-time render blocks. Once taken, the core is never destroyed: a render callback may still
+    /// be running while the app tears down.
+    var realtimeHandle: RealtimeHandle {
+        handedToAudio = true
+        return RealtimeHandle(raw: handle)
+    }
 
     init(sampleRate: Double = 48_000, maxSeconds: Double = 30) {
         handle = sc_create(sampleRate, maxSeconds)!
     }
 
-    // The engine lives for the whole app lifetime; it is intentionally never destroyed
-    // while audio might still be rendering.
+    /// Frees the core (its tapes are tens of MB) unless audio ever rendered from it: a model made offline (tests,
+    /// previews) gives it back; the app's lives as long as the app.
+    isolated deinit {
+        if !handedToAudio { sc_destroy(handle) }
+    }
 
     var sampleRate: Double { sc_sample_rate(handle) }
 
@@ -45,8 +56,10 @@ final class CoreEngine {
         sc_get_param(handle, Int32(track), param)
     }
 
-    func send(_ command: SCCommand, track: Int) {
-        sc_send_command(handle, Int32(track), command)
+    /// Queues the command for the next render; false if it wasn't (the queue is full: nothing is rendering).
+    @discardableResult
+    func send(_ command: SCCommand, track: Int) -> Bool {
+        sc_send_command(handle, Int32(track), command) != 0
     }
 
     /// Scrub: `position` is 0...1 of the whole recording, `velocity` in recordings per second.

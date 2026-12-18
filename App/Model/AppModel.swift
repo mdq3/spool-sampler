@@ -454,6 +454,13 @@ final class AppModel {
         core.send(c, track: track ?? selectedTrack)
     }
 
+    /// A transport button or tap: sent unless nothing is rendering (`AudioEngine.Status.takesCommands`), as it would
+    /// only take effect later, unexpectedly. (The model's own commands, e.g. a load's, go with their pastes in `command`.)
+    func transport(_ c: SCCommand, track: Int? = nil) {
+        guard audioStatus.takesCommands else { return }
+        command(c, track: track)
+    }
+
     /// Deletes the track's recording and puts its calipers back around the whole (next) recording.
     func clearTrack(_ track: Int? = nil) {
         let t = track ?? selectedTrack
@@ -612,24 +619,24 @@ final class AppModel {
     func playAll() {
         for (t, st) in states.enumerated() where !st.isCued && !st.isCountingIn && !st.isFinishing
             && (st.status == SC_TRACK_STOPPED || st.status == SC_TRACK_RECORDING) {
-            command(SC_CMD_PLAY, track: t)
+            transport(SC_CMD_PLAY, track: t)
         }
     }
 
     /// Tapping the selected track's pad: play or pause it (a recording take closes into playback, as PLAY does).
     func playPauseTrack(_ t: Int) {
         guard states.indices.contains(t), !states[t].isEmpty, !states[t].isCountingIn, !states[t].isFinishing else { return }
-        command(SC_CMD_PLAY, track: t)
+        transport(SC_CMD_PLAY, track: t)
     }
 
     /// PAUSE: pause every running track where its tape head is.
     func pauseAll() {
-        for t in states.indices where states[t].isRunning { command(SC_CMD_PLAY, track: t) }
+        for t in states.indices where states[t].isRunning { transport(SC_CMD_PLAY, track: t) }
     }
 
     /// Stop every track and send each back to its loop start, so PLAY starts them lined up.
     func stopAll() {
-        for t in states.indices where !states[t].isEmpty { command(SC_CMD_STOP, track: t) }
+        for t in states.indices where !states[t].isEmpty { transport(SC_CMD_STOP, track: t) }
     }
 
     var mode: SCPlayMode { SCPlayMode(rawValue: UInt32(value(SC_P_MODE))) }
@@ -668,7 +675,8 @@ final class AppModel {
         guard pollTask == nil else { return }
         pollTask = Task { [weak self] in
             while !Task.isCancelled {
-                self?.tick()
+                guard let self else { return } // the model is gone: stop polling
+                tick()
                 try? await Task.sleep(for: .milliseconds(33))
             }
         }

@@ -6,66 +6,6 @@
 
 namespace sc {
 
-// ---------------------------------------------------------------- FFT
-
-void FFT::init(int n) {
-    n_ = n;
-    rev_.assign((size_t)n, 0);
-    int bits = 0;
-    while ((1 << bits) < n) ++bits;
-    for (int i = 0; i < n; ++i) {
-        int r = 0;
-        for (int b = 0; b < bits; ++b)
-            if (i & (1 << b)) r |= 1 << (bits - 1 - b);
-        rev_[(size_t)i] = r;
-    }
-    cos_.resize((size_t)n / 2);
-    sin_.resize((size_t)n / 2);
-    for (int k = 0; k < n / 2; ++k) {
-        const double a = 2.0 * M_PI * k / n;
-        cos_[(size_t)k] = (float)std::cos(a);
-        sin_[(size_t)k] = (float)std::sin(a);
-    }
-}
-
-void FFT::run(float *re, float *im, bool inverse) const {
-    const int n = n_;
-    const int *rev = rev_.data();
-    for (int i = 0; i < n; ++i) {
-        const int j = rev[i];
-        if (j > i) {
-            std::swap(re[i], re[j]);
-            std::swap(im[i], im[j]);
-        }
-    }
-    const float *cs = cos_.data(), *sn = sin_.data();
-    const float sign = inverse ? 1.0f : -1.0f;
-    for (int len = 2; len <= n; len <<= 1) {
-        const int half = len / 2, step = n / len;
-        for (int i = 0; i < n; i += len) {
-            for (int j = 0; j < half; ++j) {
-                const float wr = cs[j * step], wi = sign * sn[j * step];
-                const int a = i + j, b = a + half;
-                const float tr = re[b] * wr - im[b] * wi;
-                const float ti = re[b] * wi + im[b] * wr;
-                re[b] = re[a] - tr;
-                im[b] = im[a] - ti;
-                re[a] += tr;
-                im[a] += ti;
-            }
-        }
-    }
-}
-
-void FFT::inverse(float *re, float *im) const {
-    run(re, im, true);
-    const float s = 1.0f / (float)n_;
-    for (int i = 0; i < n_; ++i) {
-        re[i] *= s;
-        im[i] *= s;
-    }
-}
-
 // ---------------------------------------------------------------- echo canceller
 
 namespace {

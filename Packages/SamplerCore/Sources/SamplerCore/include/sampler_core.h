@@ -384,7 +384,9 @@ void sc_process_input(SCEngine *engine, const float *left, const float *right /*
 void sc_render(SCEngine *engine, float *left, float *right /* nullable */, int32_t frames);
 
 /* control */
-void sc_send_command(SCEngine *engine, int32_t track, SCCommand command);
+/* Queues a command for the next render. Returns 1, or 0 if it was not queued: an invalid track, or the queue full
+   (255 commands not yet rendered: the audio isn't running). */
+int32_t sc_send_command(SCEngine *engine, int32_t track, SCCommand command);
 float sc_set_param(SCEngine *engine, int32_t track, SCParamID param, float value); /* returns clamped value */
 float sc_get_param(const SCEngine *engine, int32_t track, SCParamID param);
 /* Scrub (only while SC_P_SCRUB is on, any mode). While active, the tape head follows `position`

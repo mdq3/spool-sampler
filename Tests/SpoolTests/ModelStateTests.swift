@@ -18,6 +18,26 @@ import Testing
         return m
     }
 
+    @Test func aModelLetGoFreesItsCore() {
+        weak var model: AppModel?
+        weak var core: CoreEngine?
+        do {
+            let m = AppModel.offline()
+            m.recordSine(track: 0, seconds: 0.2)
+            model = m
+            core = m.core
+        }
+        #expect(model == nil)
+        #expect(core == nil) // its deinit destroyed the engine (audio never rendered from it)
+    }
+
+    @Test func transportWaitsForAudioThatIsRunning() {
+        #expect(AudioEngine.Status.idle.takesCommands)
+        #expect(AudioEngine.Status.running(inputEnabled: true).takesCommands)
+        #expect(!AudioEngine.Status.interrupted.takesCommands)
+        #expect(!AudioEngine.Status.failed("x").takesCommands)
+    }
+
     @Test func playAllStartsStoppedTracksAndClosesOpenTakes() {
         let m = mixedTracks()
         m.playAll()

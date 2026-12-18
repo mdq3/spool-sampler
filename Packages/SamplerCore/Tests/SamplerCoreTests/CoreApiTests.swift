@@ -64,6 +64,19 @@ private func allBounded(_ x: [Float], limit: Float = 1) -> Bool {
     }
 }
 
+@Suite struct CommandQueueTests {
+    @Test func aFullQueueSaysSoAndFreesUpOnRender() {
+        let h = Harness()
+        // Nothing renders: the queue takes 255 commands, then refuses (instead of dropping them unsaid).
+        var taken = 0
+        for _ in 0..<300 where sc_send_command(h.engine, 0, SC_CMD_RETRIGGER) == 1 { taken += 1 }
+        #expect(taken == 255)
+        #expect(sc_send_command(h.engine, 7, SC_CMD_PLAY) == 0) // an invalid track
+        h.run(seconds: 0.01)
+        #expect(sc_send_command(h.engine, 0, SC_CMD_RETRIGGER) == 1)
+    }
+}
+
 @Suite struct WaveformTests {
     @Test func emptyTrackHasNoBins() {
         let h = Harness()

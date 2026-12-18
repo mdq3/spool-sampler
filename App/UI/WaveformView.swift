@@ -222,7 +222,7 @@ struct WaveformView: View {
                 drag = nil
                 touchStart = nil
                 model.endScrub()
-                if wasTap { model.command(SC_CMD_PLAY) }
+                if wasTap { model.transport(SC_CMD_PLAY) }
             }
     }
 }

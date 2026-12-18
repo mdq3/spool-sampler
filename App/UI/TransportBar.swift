@@ -13,7 +13,7 @@ struct TransportBar: View {
         HStack(spacing: 8) {
             PadButton(title: recordTitle(st), systemImage: "circle.fill",
                       tint: Theme.record, lit: (st.isWriting || st.isCountingIn) && !st.isFinishing, height: 64) {
-                model.command(SC_CMD_RECORD)
+                model.transport(SC_CMD_RECORD)
             }
             .disabled(st.isFinishing) // finishing the bar: greyed until it stops on the bar line
             // PLAY / STOP drive every track at once; solo or mute to hear one alone.

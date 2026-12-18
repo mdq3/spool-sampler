@@ -28,7 +28,8 @@
 // deal with the click), and learnt from after it, once the loops' echo is out too. Sample-by-sample subtraction: no
 // added latency. Real-time safe once prepared.
 
-#include "EchoCanceller.hpp" // FFT
+#include "EchoCanceller.hpp" // kB, the delay it adds
+#include "FFT.hpp"
 
 #include <atomic>
 #include <cstdint>

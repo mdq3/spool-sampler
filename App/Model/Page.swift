@@ -150,6 +150,8 @@ extension SCInsert: @retroactive Identifiable {
     /// Everything the UI knows about an effect, in one place: a new insert needs its own case here (an unknown one
     /// stops the app rather than passing for another).
     private struct Info {
+        /// What projects save it as in the chain: never changes, unlike the title.
+        let key: String
         let title: String
         /// The effect's own settings; MIX is apart.
         let params: [SCParamID]
@@ -160,24 +162,24 @@ extension SCInsert: @retroactive Identifiable {
     private var info: Info {
         switch self {
         case SC_FX_CRUSH:
-            Info(title: "BITCRUSH", params: [SC_P_CRUSH_BITS, SC_P_CRUSH_RATE], on: SC_P_CRUSH_ON, mix: SC_P_CRUSH_MIX)
+            Info(key: "crush", title: "BITCRUSH", params: [SC_P_CRUSH_BITS, SC_P_CRUSH_RATE], on: SC_P_CRUSH_ON, mix: SC_P_CRUSH_MIX)
         case SC_FX_RING:
-            Info(title: "RINGMOD", params: [SC_P_RING_FREQ], on: SC_P_RING_ON, mix: SC_P_RING_MIX)
+            Info(key: "ring", title: "RINGMOD", params: [SC_P_RING_FREQ], on: SC_P_RING_ON, mix: SC_P_RING_MIX)
         case SC_FX_PITCH:
-            Info(title: "PITCH", params: [SC_P_PITCH_SHIFT, SC_P_PITCH_INTERVAL, SC_P_PITCH_DIRECTION, SC_P_PITCH_DOUBLE],
+            Info(key: "pitch", title: "PITCH", params: [SC_P_PITCH_SHIFT, SC_P_PITCH_INTERVAL, SC_P_PITCH_DIRECTION, SC_P_PITCH_DOUBLE],
                  on: SC_P_PITCH_ON, mix: SC_P_PITCH_MIX)
         case SC_FX_PHASER:
-            Info(title: "PHASER", params: [SC_P_PHASER_RATE, SC_P_PHASER_DEPTH, SC_P_PHASER_FEEDBACK],
+            Info(key: "phaser", title: "PHASER", params: [SC_P_PHASER_RATE, SC_P_PHASER_DEPTH, SC_P_PHASER_FEEDBACK],
                  on: SC_P_PHASER_ON, mix: SC_P_PHASER_MIX)
         case SC_FX_CHORUS:
-            Info(title: "CHORUS", params: [SC_P_CHORUS_RATE, SC_P_CHORUS_DEPTH], on: SC_P_CHORUS_ON, mix: SC_P_CHORUS_MIX)
+            Info(key: "chorus", title: "CHORUS", params: [SC_P_CHORUS_RATE, SC_P_CHORUS_DEPTH], on: SC_P_CHORUS_ON, mix: SC_P_CHORUS_MIX)
         case SC_FX_FILTER:
             // KEY's control also sets ROOT (`KeySelector`).
-            Info(title: "FILTER", params: [SC_P_FILTER_TYPE, SC_P_FILTER, SC_P_RESONANCE, SC_P_FILTER_KEY],
+            Info(key: "filter", title: "FILTER", params: [SC_P_FILTER_TYPE, SC_P_FILTER, SC_P_RESONANCE, SC_P_FILTER_KEY],
                  on: SC_P_FILTER_ON, mix: SC_P_FILTER_MIX)
         case SC_FX_COMP:
             // What it listens to and, keyed by the clock, how often; then the curve, its speeds and MAKEUP (MIX beside it).
-            Info(title: "COMPRESSOR", params: [SC_P_COMP_KEY, SC_P_COMP_NOTE, SC_P_COMP_THRESH, SC_P_COMP_RATIO,
+            Info(key: "comp", title: "COMPRESSOR", params: [SC_P_COMP_KEY, SC_P_COMP_NOTE, SC_P_COMP_THRESH, SC_P_COMP_RATIO,
                                                SC_P_COMP_ATTACK, SC_P_COMP_RELEASE, SC_P_COMP_MAKEUP],
                  on: SC_P_COMP_ON, mix: SC_P_COMP_MIX)
         default:
@@ -186,6 +188,9 @@ extension SCInsert: @retroactive Identifiable {
     }
 
     var title: String { info.title }
+
+    /// Its name in a saved project's chain (`ProjectData.Track.fxChain`).
+    var key: String { info.key }
 
     /// The name on its rail block, where a long one wouldn't fit beside OFF.
     var shortTitle: String { self == SC_FX_COMP ? "COMP" : title }
