@@ -104,7 +104,7 @@ Design pillars
     - [x] Overdubs on a stretched track (the input pitched to the tape before it is written)
   - [ ] Grain delay
   - [ ] Resonator
-  - [ ] Compressor (can it replace normalize?)
+  - [x] Compressor (can it replace normalize?)
   - [x] EQ: per track, after the drive: high pass, three bands (bell / shelf), low pass; a graph with draggable nodes over a live pre/post spectrum, opened from the mixer strip's EQ button
   - [ ] Allow disabling of all fx on track
 
