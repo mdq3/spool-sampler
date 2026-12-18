@@ -39,6 +39,9 @@ public:
     void process(const float *inL, const float *inR, float *outL, float *outR, int n, float transpose);
     /// Forgets everything (both stretchers silent): the next use must `restart()`.
     void reset();
+    /// Starts over from silence, no pre-roll (cheap): output is the input `lookahead()` frames late, the first
+    /// `lookahead()` frames made from the silence before it. For input whose first frames don't matter (faded in).
+    void startCold(float transpose);
 
     static constexpr float kBlockSeconds = 0.08f, kIntervalSeconds = 0.02f; // 100 ms lookahead
     static constexpr int kFade = 480; // frames the old output fades out over at a restart (10 ms at 48 kHz)

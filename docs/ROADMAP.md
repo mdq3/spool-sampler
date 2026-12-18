@@ -95,7 +95,7 @@ Design pillars
         keep PITCH), "Stretch to …x" on the pad menu when off the clock
     - [x] Chop mode: slice-based (slices at their own pitch, cut short or stopping at their end)
     - [ ] Chop with Signalsmith (smooth on sustained sounds; needs slice choices made a lookahead early)
-    - [ ] Overdubs on a stretched track (pitch the input to the tape before writing it)
+    - [x] Overdubs on a stretched track (the input pitched to the tape before it is written)
   - [ ] Grain delay
   - [ ] Resonator
   - [ ] Compressor (can it replace normalize?)

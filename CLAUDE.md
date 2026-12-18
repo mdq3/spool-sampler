@@ -73,7 +73,9 @@ ahead along the head's planned path (window wraps, BOUNCE, BRAKE's ramp), so the
 with the head; the head itself (overdubs, LFOs, playhead) is untouched. Jumps of the path (retrigger, launch, PLAY /
 STOP, a SPEED set at once…) restart the stretcher from a pre-rolled read (`outputSeek`, a burst of FFTs; at most
 `Engine::kStretchRestarts` a render, the rest wait a render). BRAKE, scrubbing and wow/flutter still bend the pitch.
-Overdubs at SPEED ≠ 1 are still written at tape pitch. Tune against `KeepPitchTests`.
+Overdubs (any mode, mic or resample) go through a second `TapeStretch`, `dubShift_`, pitching the input up by |SPEED|
+so the tape holds it as if recorded at 1x; its fade is applied before the shift and it is written `lookahead()` plus
+the input's round trip behind the head, at the head's recorded position then (`posHist_`). Tune against `KeepPitchTests`.
 Third-party licences are shown in iOS Settings (`App/Resources/Settings.bundle/Acknowledgements.plist`); no in-app
 screen.
 

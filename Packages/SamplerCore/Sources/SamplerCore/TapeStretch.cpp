@@ -44,6 +44,14 @@ void TapeStretch::reset() {
     impl_->primed = false;
 }
 
+void TapeStretch::startCold(float transpose) {
+    Impl &m = *impl_;
+    m.s[m.cur].reset();
+    m.s[m.cur].setTransposeFactor(transpose);
+    m.fadeLeft = 0;
+    m.primed = true;
+}
+
 void TapeStretch::restart(const float *l, const float *r, float transpose) {
     Impl &m = *impl_;
     const int next = 1 - m.cur;

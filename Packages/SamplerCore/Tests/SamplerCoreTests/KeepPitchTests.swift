@@ -204,6 +204,68 @@ import Testing
         #expect(bandPower(second, 880, sr) > 50 * bandPower(second, 440, sr))
     }
 
+    /// Overdubs a 0.2 s burst of 440 Hz onto a silent 2 s tape playing at `speed` (a pass every 2/|speed| s) as soon
+    /// as the overdub starts, and returns what plays from the end of the overdub on, and when the burst started.
+    private func overdubBurst(_ h: Harness, speed: Float, keepPitch: Bool, mode: SCPlayMode = SC_MODE_LOOP)
+        -> (out: [Float], burstAt: Double) {
+        tape(h, seconds: 2) { _ in 0 }
+        h.setMode(mode)
+        h.set(SC_P_SPEED, speed)
+        h.set(SC_P_KEEP_PITCH, keepPitch ? 1 : 0)
+        h.set(SC_P_DUB_FEEDBACK, 1)
+        h.command(SC_CMD_PLAY)
+        h.run(seconds: 0.2)
+        h.command(SC_CMD_RECORD) // overdub
+        let from = h.frame, burst = Int(0.2 * sr) // run's input is indexed by the harness's frame count
+        h.run(seconds: 0.4) { [sr] i in
+            i - from < burst ? 0.5 * Float(sin(2 * .pi * 440 * Double(i - from) / sr)) : 0
+        }
+        h.command(SC_CMD_RECORD)
+        let out = h.run(seconds: 2 / Double(abs(speed)) + 0.2).l
+        return (out, 2 / Double(abs(speed)) - 0.4) // a pass after it started, from 0.4 s after that
+    }
+
+    @Test(arguments: [1.5, 0.75] as [Float])
+    func overdubsPlayBackInTheirOwnKeyWhereTheyWerePlayed(speed: Float) {
+        let h = Harness()
+        let (out, at) = overdubBurst(h, speed: speed, keepPitch: true)
+        let env = envelope(out) // 5 ms windows
+        let start = Int(at / 0.005)
+        #expect(env[..<(start - 2)].allSatisfy { $0 < 0.01 }) // nothing before it
+        #expect(env[(start + 3)..<(start + 38)].allSatisfy { $0 > 0.1 }, "the burst comes back in time, whole")
+        #expect(env[(start + 48)...].allSatisfy { $0 < 0.01 }) // and ends when it ended (a few ms of smear)
+        let burst = Array(out[Int((at + 0.03) * sr)..<Int((at + 0.17) * sr)])
+        #expect(bandPower(burst, 440, sr) > 50 * bandPower(burst, 440 / Double(speed), sr))
+    }
+
+    @Test func overdubsAllowForTheInputsRoundTrip() {
+        // Input arriving 20 ms after it was played (the device's round trip) lands 20 ms earlier on the tape.
+        let h = Harness()
+        sc_set_io_latency(h.engine, 960)
+        let (out, at) = overdubBurst(h, speed: 1.5, keepPitch: true)
+        let env = envelope(out)
+        let onset = env.firstIndex { $0 > 0.05 }!
+        #expect(abs(Double(onset) * 0.005 - (at - 0.02)) < 0.008, "came back at \(Double(onset) * 0.005) s")
+    }
+
+    @Test func withoutItAnOverdubPlaysAtThePitchItWasPlayed() {
+        // The plain tape: written and played at the same speed, it's at the pitch it was played at, as before.
+        let h = Harness()
+        let (out, at) = overdubBurst(h, speed: 1.5, keepPitch: false)
+        let burst = Array(out[Int((at + 0.03) * sr)..<Int((at + 0.17) * sr)])
+        #expect(bandPower(burst, 440, sr) > 50 * bandPower(burst, 293.3, sr))
+    }
+
+    @Test(arguments: [SC_MODE_CHOP, SC_MODE_GRAIN]) func overdubsKeepTheirKeyInEveryMode(mode: SCPlayMode) {
+        let h = Harness()
+        if mode == SC_MODE_GRAIN {
+            h.set(SC_P_GRAIN_SPRAY, 0)
+            h.set(SC_P_GRAIN_POS, 0.23) // the burst: written from about 0.16 to 0.31 of the window
+        }
+        let (out, _) = overdubBurst(h, speed: 1.5, keepPitch: true, mode: mode)
+        #expect(bandPower(out, 440, sr) > 50 * bandPower(out, 293.3, sr))
+    }
+
     @Test func grainsKeepTheirPitch() {
         let h = Harness()
         tape(h, seconds: 2, sine(440))
@@ -233,8 +295,8 @@ import Testing
         #expect(worst < 0.08)
     }
 
-    /// Four looping tracks with KEEP PITCH, all retriggered together over and over (each restart primes a stretcher
-    /// at once, two per buffer at most): the worst 5 ms buffer must leave plenty of room.
+    /// Four looping tracks with KEEP PITCH, all overdubbing, all retriggered together over and over (each restart primes
+    /// a stretcher at once, two per buffer at most): the worst 5 ms buffer must leave plenty of room.
     @Test func restartsOnEveryTrackFitInABuffer() {
         let h = Harness(maxSeconds: 10)
         for t: Int32 in 0..<Int32(SC_NUM_TRACKS) {
@@ -246,13 +308,16 @@ import Testing
             h.command(SC_CMD_PLAY, track: t)
         }
         h.run(seconds: 0.5)
+        for t: Int32 in 0..<Int32(SC_NUM_TRACKS) { h.command(SC_CMD_RECORD, track: t) } // overdubbing, pitched to the tape
+        h.run(seconds: 0.1)
+        #expect((0..<Int32(SC_NUM_TRACKS)).allSatisfy { h.state($0).status == SC_TRACK_OVERDUBBING })
         var worst = 0.0, worstPlain = 0.0, total = 0.0
         let buffer = 240 // 5 ms
         for k in 0..<400 {
             let restart = k % 20 == 0
             if restart { for t: Int32 in 0..<Int32(SC_NUM_TRACKS) { h.command(SC_CMD_RETRIGGER, track: t) } }
             let start = DispatchTime.now().uptimeNanoseconds
-            h.run(seconds: Double(buffer) / sr, chunk: buffer)
+            h.run(seconds: Double(buffer) / sr, chunk: buffer, input: sine(330)) // something to overdub
             let ms = Double(DispatchTime.now().uptimeNanoseconds - start) / 1e6
             if restart { worst = max(worst, ms) } else { worstPlain = max(worstPlain, ms) }
             total += ms

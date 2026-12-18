@@ -127,6 +127,11 @@ void Track::prepare(float sampleRate, size_t capacityFrames, uint32_t seed, bool
     ghostPreL_.assign((size_t)stretch_.lookahead(), 0.0f);
     ghostPreR_.assign((size_t)stretch_.lookahead(), 0.0f);
     ghostRatio_.assign((size_t)(stretch_.inputLatency() / kBlock + 1), 1.0f);
+    dubShift_.prepare(sr_);
+    dubGainHist_.assign((size_t)dubShift_.lookahead(), 0.0f);
+    posHist_.assign((size_t)(kMaxLatency + dubShift_.lookahead() + 1), 0.0);
+    histN_ = 0;
+    dubShifting_ = false;
     ghostRatioAt_ = 0;
     if (resetParams) {
         for (int p = 0; p < SC_TRACK_PARAM_COUNT; ++p) params[p].store(paramDef(p).defaultValue);
@@ -899,14 +904,17 @@ void Track::applyHiss(float &l, float &r) {
 }
 
 void Track::writeOverdub(float inL, float inR, float feedback) {
-    const int64_t L = (int64_t)len_;
     // Where the head was when what is coming in now was played (the input's round trip behind it).
     double at = pos_;
     if (inLatency_ > 0) at -= (double)inLatency_ * (double)lastSpd_ * (double)dir_;
+    writeTape(at, inL * dubGain_, inR * dubGain_, 1.0f - dubGain_ * (1.0f - feedback));
+}
+
+// Adds `il`/`ir` to the tape at `at`, what is there kept by `f`; filling the cells skipped since the last write.
+void Track::writeTape(double at, float il, float ir, float f) {
+    const int64_t L = (int64_t)len_;
     int64_t idx = (int64_t)std::floor(at);
     idx = ((idx % L) + L) % L;
-    const float f = 1.0f - dubGain_ * (1.0f - feedback);
-    const float il = inL * dubGain_, ir = inR * dubGain_;
     auto write = [&](int64_t k) {
         k = ((k % L) + L) % L;
         bufL_[(size_t)k] = bufL_[(size_t)k] * f + il;
@@ -1399,6 +1407,35 @@ void Track::process(const float *inL, const float *inR, const float *rsL, const 
         const float dubStep = 1.0f / (0.01f * sr_);
         const float feedback = base_[SC_P_DUB_FEEDBACK];
 
+        // KEEP PITCH overdubs (see dubShifting_): decided as an overdub fades in. The fade is applied to the input
+        // here, ahead of the shift; what comes out of it is written lookahead() frames (plus the input's round trip)
+        // behind the head, where the head was when it was played.
+        const int dubLag = dubShift_.lookahead();
+        if (!dubShifting_ && dubTarget > 0.0f && dubGain_ <= 0.0f && base_[SC_P_KEEP_PITCH] > 0.5f) {
+            dubShift_.startCold(1.0f);
+            std::fill(dubGainHist_.begin(), dubGainHist_.end(), 0.0f);
+            dubShifting_ = true;
+            dubDrain_ = dubLag;
+            lastWrite_ = -1;
+        }
+        float dubL[kBlock], dubR[kBlock], dubWas[kBlock];
+        if (dubShifting_) {
+            float gainedL[kBlock], gainedR[kBlock];
+            for (int i = 0; i < n; ++i) {
+                dubGain_ = dubTarget > dubGain_ ? std::min(dubTarget, dubGain_ + dubStep)
+                                                : std::max(dubTarget, dubGain_ - dubStep);
+                gainedL[i] = srcL[i] * dubGain_;
+                gainedR[i] = srcR[i] * dubGain_;
+                // The gain the frame now coming out of the shift was faded by (for the feedback).
+                float &slot = dubGainHist_[(size_t)((histN_ + i) % dubLag)];
+                dubWas[i] = slot;
+                slot = dubGain_;
+            }
+            // Pitched up by |SPEED|: written at SPEED, it is then the tape's own pitch (BRAKE's slowing is left).
+            const float up = std::clamp(std::fabs(eff_[SC_P_SPEED]), kKeepPitchMinTranspose, kKeepPitchMaxTranspose);
+            dubShift_.process(gainedL, gainedR, dubL, dubR, n, up);
+        }
+
         // Tempo sync: a grain every note value (grains a second as that comes to, for the grain level).
         const bool grainSync = base_[SC_P_GRAIN_SYNC] > 0.5f;
         const double noteQ = (double)noteQuarters(SC_P_GRAIN_NOTE, eff_[SC_P_GRAIN_NOTE]);
@@ -1482,9 +1519,25 @@ void Track::process(const float *inL, const float *inR, const float *rsL, const 
                 if (!scrubbing_ && scrubGain_ <= 0.0f) chopTape_ = false;
             }
 
-            dubGain_ = dubTarget > dubGain_ ? std::min(dubTarget, dubGain_ + dubStep) : std::max(dubTarget, dubGain_ - dubStep);
-            if (dubGain_ > 0.0f) writeOverdub(srcL[i], srcR[i], feedback);
-            else lastWrite_ = -1;
+            posHist_[(size_t)(histN_ % (int64_t)posHist_.size())] = pos_;
+            if (dubShifting_) {
+                if (dubWas[i] > 0.0f) {
+                    const int64_t back = std::min<int64_t>(histN_, (int64_t)inLatency_ + dubLag);
+                    writeTape(posHist_[(size_t)((histN_ - back) % (int64_t)posHist_.size())], dubL[i], dubR[i],
+                              1.0f - dubWas[i] * (1.0f - feedback));
+                } else {
+                    lastWrite_ = -1;
+                }
+                // Done once the fade out has come all the way through the shift.
+                if (dubGain_ <= 0.0f && dubWas[i] <= 0.0f && --dubDrain_ <= 0) dubShifting_ = false;
+                else if (dubGain_ > 0.0f) dubDrain_ = dubLag;
+            } else {
+                dubGain_ = dubTarget > dubGain_ ? std::min(dubTarget, dubGain_ + dubStep)
+                                                : std::max(dubTarget, dubGain_ - dubStep);
+                if (dubGain_ > 0.0f) writeOverdub(srcL[i], srcR[i], feedback);
+                else lastWrite_ = -1;
+            }
+            ++histN_;
 
             stepWindow();
             if (scrubbing_) {

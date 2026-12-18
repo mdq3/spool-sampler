@@ -74,7 +74,8 @@ typedef enum {
     SC_P_SCRUB,         /* 0/1: enables sc_scrub (UI: waveform SCRUB button, locks the calipers) */
     SC_P_KEEP_PITCH,    /* 0/1: SPEED changes the tape's timing only, not its pitch (Loop: time-stretched, Grain: grains
                            keep PITCH, Chop: slices at their own pitch, cut short by the next one or stopping at their
-                           own end). BRAKE, scrubbing and wow/flutter still bend the pitch like tape.
+                           own end). BRAKE, scrubbing and wow/flutter still bend the pitch like tape. Overdubs are
+                           pitched to the tape as they are written, so they play back in the key they were played in.
                            Loop mode runs the tape read sc_keep_pitch_lookahead() frames ahead to cover the stretch. */
     /* loop (Loop mode only) */
     SC_P_WOW,           /* slow tape pitch drift, 0..1 */

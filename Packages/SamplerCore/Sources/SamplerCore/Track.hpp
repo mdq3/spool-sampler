@@ -177,6 +177,7 @@ private:
     void updateLoopBlock(int mode, float spd, int frames);
     void applyHiss(float &l, float &r);
     void writeOverdub(float inL, float inR, float feedback);
+    void writeTape(double at, float il, float ir, float f);
     void checkSliceTrigger(float spd);
     void triggerSlice(int slices, float spd);
     void renderChop(float &l, float &r, float rate, bool keepPitch);
@@ -268,6 +269,17 @@ private:
         Tail tail;
     } ghost_;
     std::vector<float> ghostPreL_, ghostPreR_; // restart input: the next lookahead frames of the ghost's path
+
+    // KEEP PITCH overdubs: the input is pitched up by |SPEED| (dubShift_, lookahead() frames late) before it is written,
+    // so the tape holds it as if recorded at 1x and it plays back in its own key. Its fade in / out (dubGain_) is
+    // applied before the shift, delayed alongside it for the feedback (dubGainHist_), and it is written where the head
+    // was when it was played (posHist_: the head's position, every frame).
+    TapeStretch dubShift_;
+    bool dubShifting_ = false;
+    int dubDrain_ = 0;                // frames the shift still owes after the fade out ended
+    std::vector<float> dubGainHist_;  // lookahead() frames
+    std::vector<double> posHist_;     // kMaxLatency + lookahead() + 1 frames
+    int64_t histN_ = 0;               // frames recorded into posHist_ (and dubGainHist_ while shifting)
 
     // loop mode
     int dir_ = 1;          // BOUNCE: the head's direction relative to the tape speed
