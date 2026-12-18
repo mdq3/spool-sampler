@@ -1,10 +1,12 @@
 #pragma once
 // Small real-time-safe DSP building blocks shared by the core.
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <vector>
 
 namespace sc {
 
@@ -127,6 +129,40 @@ struct Ramp {
         cur += step;
         return cur;
     }
+};
+
+/// A delay line: a power-of-two ring with one write head, read back at a fractional delay (linear interpolation).
+/// A delay of d reads the sample written d samples before the one at the write head; the head moves on only with
+/// `advance`, so a caller can read before or after writing the current sample, whichever its effect needs.
+/// Allocates in `prepare` only.
+class DelayLine {
+public:
+    /// At least `minLength` samples long, cleared.
+    void prepare(size_t minLength) {
+        buf_.assign(nextPow2(minLength), 0.0f);
+        mask_ = buf_.size() - 1;
+        w_ = 0;
+    }
+    void clear() {
+        std::fill(buf_.begin(), buf_.end(), 0.0f);
+        w_ = 0;
+    }
+    size_t size() const { return mask_ + 1; }
+    /// Writes the sample at the write head.
+    void write(float x) { buf_[w_] = x; }
+    void advance() { w_ = (w_ + 1) & mask_; }
+    /// The signal `delay` samples back from the write head (0 ≤ delay < size - 1).
+    float read(double delay) const {
+        const double rp = (double)w_ + (double)size() - delay;
+        const size_t i = (size_t)rp;
+        const float f = (float)(rp - (double)i);
+        const float a = buf_[i & mask_], b = buf_[(i + 1) & mask_];
+        return a + (b - a) * f;
+    }
+
+private:
+    std::vector<float> buf_;
+    size_t mask_ = 0, w_ = 0;
 };
 
 } // namespace sc

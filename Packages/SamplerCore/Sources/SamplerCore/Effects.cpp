@@ -12,11 +12,8 @@ namespace sc {
 void PingPongDelay::prepare(float sr) {
     sr_ = sr;
     // Reverse heads read up to twice the delay time back.
-    size_ = nextPow2((size_t)((2.0f * kMaxTimeMs * 0.001f + 0.2f) * sr));
-    mask_ = size_ - 1;
-    l_.assign(size_, 0.0f);
-    r_.assign(size_, 0.0f);
-    w_ = 0;
+    l_.prepare((size_t)((2.0f * kMaxTimeMs * 0.001f + 0.2f) * sr));
+    r_.prepare(l_.size());
     cur_ = 0.375f * sr;
     lpL_ = lpR_ = 0;
     revPhase_ = 0;
@@ -24,31 +21,23 @@ void PingPongDelay::prepare(float sr) {
     revMix_ = 0;
 }
 
-float PingPongDelay::read(const std::vector<float> &buf, float delay) const {
-    const double rp = (double)w_ + (double)size_ - (double)delay;
-    const size_t i = (size_t)rp;
-    const float f = (float)(rp - (double)i);
-    const float a = buf[i & mask_], b = buf[(i + 1) & mask_];
-    return a + (b - a) * f;
-}
-
 void PingPongDelay::process(const float *inL, const float *inR, float *outL, float *outR, int n, float timeMs,
                             float feedback, float tone, bool reverse, float width) {
-    const float target = clampf(timeMs * 0.001f * sr_, 16.0f, (float)(size_ - 8));
+    const float target = clampf(timeMs * 0.001f * sr_, 16.0f, (float)(l_.size() - 8));
     const float glide = 1.0f - std::exp(-1.0f / (0.12f * sr_));
     const float cutoff = 300.0f * std::pow(50.0f, clampf(tone, 0, 1));
     const float c = 1.0f - std::exp(-kTwoPi * cutoff / sr_);
     const float fb = clampf(feedback, 0.0f, 1.0f);
     const float revTarget = reverse ? 1.0f : 0.0f;
     const float revGlide = 1.0f - std::exp(-1.0f / (0.015f * sr_));
-    const float maxRev = (float)(size_ - 8);
+    const float maxRev = (float)(l_.size() - 8);
     // Width is smoothed per block (linear ramp) so a knob move doesn't step the routing.
     const float w0 = width_, w1 = clampf(width, 0.0f, 1.0f);
     width_ = w1;
     for (int i = 0; i < n; ++i) {
         cur_ += glide * (target - cur_);
-        float yL = read(l_, cur_);
-        float yR = read(r_, cur_);
+        float yL = l_.read(cur_);
+        float yR = r_.read(cur_);
 
         // The heads keep running while reverse is off, so switching it on lands mid-chunk without a jump.
         revPhase_ += 1.0f / cur_;
@@ -66,8 +55,8 @@ void PingPongDelay::process(const float *inL, const float *inR, float *outL, flo
             const float dB = clampf(2.0f * phB * revLen_[1], 1.0f, maxRev);
             const float sA = std::sin(kPi * revPhase_);
             const float gA = sA * sA, gB = 1.0f - gA;
-            const float rL = gA * read(l_, dA) + gB * read(l_, dB);
-            const float rR = gA * read(r_, dA) + gB * read(r_, dB);
+            const float rL = gA * l_.read(dA) + gB * l_.read(dB);
+            const float rR = gA * r_.read(dA) + gB * r_.read(dB);
             yL += revMix_ * (rL - yL);
             yR += revMix_ * (rR - yR);
         }
@@ -75,9 +64,10 @@ void PingPongDelay::process(const float *inL, const float *inR, float *outL, flo
         lpR_ += c * (yR - lpR_);
         const float in = 0.5f * (inL[i] + inR[i]);
         const float w = w0 + (w1 - w0) * (float)(i + 1) / (float)n;
-        l_[w_] = softSat(in + fb * (w * lpR_ + (1.0f - w) * lpL_));
-        r_[w_] = softSat((1.0f - w) * in + fb * (w * lpL_ + (1.0f - w) * lpR_));
-        w_ = (w_ + 1) & mask_;
+        l_.write(softSat(in + fb * (w * lpR_ + (1.0f - w) * lpL_)));
+        r_.write(softSat((1.0f - w) * in + fb * (w * lpL_ + (1.0f - w) * lpR_)));
+        l_.advance();
+        r_.advance();
         outL[i] = yL;
         outR[i] = yR;
     }
@@ -87,31 +77,20 @@ void PingPongDelay::process(const float *inL, const float *inR, float *outL, flo
 
 void OctaveShifter::prepare(float sr) {
     window_ = 0.05f * sr;
-    const size_t size = nextPow2((size_t)(window_ * 2.0f + 16.0f));
-    buf_.assign(size, 0.0f);
-    mask_ = size - 1;
-    w_ = 0;
+    buf_.prepare((size_t)(window_ * 2.0f + 16.0f));
     phase_ = 0;
 }
 
-float OctaveShifter::read(float delay) const {
-    const double rp = (double)w_ + (double)(mask_ + 1) - (double)delay;
-    const size_t i = (size_t)rp;
-    const float f = (float)(rp - (double)i);
-    const float a = buf_[i & mask_], b = buf_[(i + 1) & mask_];
-    return a + (b - a) * f;
-}
-
 float OctaveShifter::process(float x) {
-    buf_[w_] = x;
+    buf_.write(x);
     // ratio 2: the tap delay shrinks by 1 sample per sample, so the read head moves at 2x.
     phase_ += 1.0f / window_;
     if (phase_ >= 1.0f) phase_ -= 1.0f;
     float p2 = phase_ + 0.5f;
     if (p2 >= 1.0f) p2 -= 1.0f;
-    const float y = read((1.0f - phase_) * window_ + 2.0f) * std::sin(kPi * phase_) +
-                    read((1.0f - p2) * window_ + 2.0f) * std::sin(kPi * p2);
-    w_ = (w_ + 1) & mask_;
+    const float y = buf_.read((1.0f - phase_) * window_ + 2.0f) * std::sin(kPi * phase_) +
+                    buf_.read((1.0f - p2) * window_ + 2.0f) * std::sin(kPi * p2);
+    buf_.advance();
     return y;
 }
 
@@ -124,28 +103,17 @@ constexpr float kChorusSwingMs = 8.0f; // sweep width at full depth
 
 void Chorus::prepare(float sr) {
     sr_ = sr;
-    const size_t size = nextPow2((size_t)((kChorusBaseMs + kChorusSwingMs) * 0.001f * sr) + 8);
-    l_.assign(size, 0.0f);
-    r_.assign(size, 0.0f);
-    mask_ = size - 1;
+    l_.prepare((size_t)((kChorusBaseMs + kChorusSwingMs) * 0.001f * sr) + 8);
+    r_.prepare(l_.size());
     reset();
 }
 
 void Chorus::reset() {
-    std::fill(l_.begin(), l_.end(), 0.0f);
-    std::fill(r_.begin(), r_.end(), 0.0f);
-    w_ = 0;
+    l_.clear();
+    r_.clear();
     phase_ = 0;
     delay_[0] = delay_[1] = kChorusBaseMs * 0.001f * sr_;
     mix_.set(0);
-}
-
-float Chorus::read(const std::vector<float> &buf, float delay) const {
-    const double rp = (double)w_ + (double)(mask_ + 1) - (double)delay;
-    const size_t i = (size_t)rp;
-    const float f = (float)(rp - (double)i);
-    const float a = buf[i & mask_], b = buf[(i + 1) & mask_];
-    return a + (b - a) * f;
 }
 
 void Chorus::process(float *l, float *r, int n, float rateHz, float depth, float mix) {
@@ -163,16 +131,17 @@ void Chorus::process(float *l, float *r, int n, float rateHz, float depth, float
     const bool active = mix > 0.0f || mix_.cur > 0.0f;
     // The delay line is always written, so turning the mix up never replays stale audio.
     for (int i = 0; i < n; ++i) {
-        l_[w_] = l[i];
-        r_[w_] = r[i];
+        l_.write(l[i]);
+        r_.write(r[i]);
         delay_[0] += step[0];
         delay_[1] += step[1];
         if (active) {
             const float m = mix_.next();
-            l[i] += m * (read(l_, delay_[0]) - l[i]);
-            r[i] += m * (read(r_, delay_[1]) - r[i]);
+            l[i] += m * (l_.read(delay_[0]) - l[i]);
+            r[i] += m * (r_.read(delay_[1]) - r[i]);
         }
-        w_ = (w_ + 1) & mask_;
+        l_.advance();
+        r_.advance();
     }
     if (mix <= 0.0f && mix_.cur < 1e-6f) mix_.set(0); // ramp rounding: really off
 }
@@ -190,17 +159,14 @@ constexpr float kShiftedGlideMs = 15.0f;   // crossfade between dry and pitched 
 void PitchShifter::prepare(float sr) {
     sr_ = sr;
     window_ = kPitchWindowMs * 0.001f * sr;
-    const size_t size = nextPow2((size_t)(window_ + kPitchMinDelay) + 8);
-    l_.assign(size, 0.0f);
-    r_.assign(size, 0.0f);
-    mask_ = size - 1;
+    l_.prepare((size_t)(window_ + kPitchMinDelay) + 8);
+    r_.prepare(l_.size());
     reset();
 }
 
 void PitchShifter::reset() {
-    std::fill(l_.begin(), l_.end(), 0.0f);
-    std::fill(r_.begin(), r_.end(), 0.0f);
-    w_ = 0;
+    l_.clear();
+    r_.clear();
     mainPhase_ = 0;
     // Heads spread apart, so their splices don't land together.
     dblPhase_[0][0] = 0;
@@ -213,20 +179,12 @@ void PitchShifter::reset() {
     dbl_[1].set(0);
 }
 
-float PitchShifter::read(const std::vector<float> &buf, float delay) const {
-    const double rp = (double)w_ + (double)(mask_ + 1) - (double)delay;
-    const size_t i = (size_t)rp;
-    const float f = (float)(rp - (double)i);
-    const float a = buf[i & mask_], b = buf[(i + 1) & mask_];
-    return a + (b - a) * f;
-}
-
-float PitchShifter::voice(const std::vector<float> &buf, float phase) const {
+float PitchShifter::voice(const DelayLine &line, float phase) const {
     float pb = phase + 0.5f;
     if (pb >= 1.0f) pb -= 1.0f;
     // hann(p) is 0 where a tap's delay wraps (p = 0 / 1), and hann(p) + hann(p + 0.5) = 1.
     const float wa = hann(phase);
-    return wa * read(buf, kPitchMinDelay + phase * window_) + (1.0f - wa) * read(buf, kPitchMinDelay + pb * window_);
+    return wa * line.read(kPitchMinDelay + phase * window_) + (1.0f - wa) * line.read(kPitchMinDelay + pb * window_);
 }
 
 namespace {
@@ -252,9 +210,10 @@ void PitchShifter::process(float *l, float *r, int n, float semis, float interva
     if (!active) {
         // Keep the delay line current, so turning the mix up never replays stale audio.
         for (int i = 0; i < n; ++i) {
-            l_[w_] = l[i];
-            r_[w_] = r[i];
-            w_ = (w_ + 1) & mask_;
+            l_.write(l[i]);
+            r_.write(r[i]);
+            l_.advance();
+            r_.advance();
         }
         return;
     }
@@ -274,8 +233,8 @@ void PitchShifter::process(float *l, float *r, int n, float semis, float interva
     dbl_[1].target(direction != 0 ? level : 0.0f, n);
 
     for (int i = 0; i < n; ++i) {
-        l_[w_] = l[i];
-        r_[w_] = r[i];
+        l_.write(l[i]);
+        r_.write(r[i]);
         const float m = mix_.next();
         const float d[2] = {dbl_[0].next(), dbl_[1].next()};
 
@@ -306,7 +265,8 @@ void PitchShifter::process(float *l, float *r, int n, float semis, float interva
 
         l[i] += m * (wetL - l[i]);
         r[i] += m * (wetR - r[i]);
-        w_ = (w_ + 1) & mask_;
+        l_.advance();
+        r_.advance();
     }
     if (mix <= 0.0f && mix_.cur < 1e-6f) mix_.set(0); // ramp rounding: really off
 }

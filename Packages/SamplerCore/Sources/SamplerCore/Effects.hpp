@@ -21,9 +21,7 @@ public:
                  float tone, bool reverse, float width);
 
 private:
-    float read(const std::vector<float> &buf, float delay) const;
-    std::vector<float> l_, r_;
-    size_t size_ = 0, mask_ = 0, w_ = 0;
+    DelayLine l_, r_;
     float sr_ = 48000, cur_ = 0, lpL_ = 0, lpR_ = 0, width_ = 1;
     // Reverse heads: a shared phase (head B runs half a cycle after head A); each head latches its chunk
     // length when its phase wraps. revMix_ crossfades between the forward tap and the reverse heads.
@@ -37,9 +35,7 @@ public:
     float process(float x);
 
 private:
-    float read(float delay) const;
-    std::vector<float> buf_;
-    size_t mask_ = 0, w_ = 0;
+    DelayLine buf_;
     float window_ = 2048, phase_ = 0;
 };
 
@@ -53,9 +49,7 @@ public:
     void process(float *l, float *r, int n, float rateHz, float depth, float mix);
 
 private:
-    float read(const std::vector<float> &buf, float delay) const;
-    std::vector<float> l_, r_;
-    size_t mask_ = 0, w_ = 0;
+    DelayLine l_, r_;
     float sr_ = 48000;
     double phase_ = 0;
     float delay_[2] = {}; // current tap delays in samples, ramped toward a per-block target
@@ -77,11 +71,9 @@ public:
                  float mix);
 
 private:
-    float read(const std::vector<float> &buf, float delay) const;
     /// The two-tap read of one voice at `phase` (advanced by the caller).
-    float voice(const std::vector<float> &buf, float phase) const;
-    std::vector<float> l_, r_;
-    size_t mask_ = 0, w_ = 0;
+    float voice(const DelayLine &line, float phase) const;
+    DelayLine l_, r_;
     float sr_ = 48000, window_ = 2160;
     float mainPhase_ = 0;
     float dblPhase_[2][2] = {}; // [up, down][L, R]
