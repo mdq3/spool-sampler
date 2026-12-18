@@ -207,6 +207,12 @@ struct HeaderBar: View {
     @State private var micAlert = false
     @Environment(\.openURL) private var openURL
     @Environment(\.scenePhase) private var scenePhase
+    /// Room taken by an iPad window's controls at the header's leading end (0 elsewhere).
+    @State private var corner = CornerInset()
+
+    /// The header is never narrower than this with the wordmark showing: an iPhone SE's (375 pt less the screen's
+    /// side padding). Where a window's controls leave less, the wordmark goes and the reel stays.
+    private static let wordmarkWidth: CGFloat = 347
 
     private struct ErrorWatch: Equatable {
         let status: AudioEngine.Status
@@ -218,9 +224,11 @@ struct HeaderBar: View {
             HStack(spacing: 7) {
                 SpoolLogo()
                     .frame(height: 15)
-                Text("SPOOL")
-                    .font(Theme.mono(18, weight: .bold))
-                    .tracking(4)
+                if corner.width - corner.leading >= Self.wordmarkWidth || corner.leading == 0 {
+                    Text("SPOOL")
+                        .font(Theme.mono(18, weight: .bold))
+                        .tracking(4)
+                }
             }
             .fixedSize()
             // Each alert on its own view: two on one view don't both work.
@@ -241,6 +249,10 @@ struct HeaderBar: View {
             ProjectButton()
             TempoPad()
         }
+        // Clear of an iPad window's controls, which sit over the header's leading end when the window is narrower
+        // than the content column. The reader is outside this padding, so it measures the header's whole width.
+        .padding(.leading, corner.leading)
+        .background(CornerInsetReader { corner = $0 })
         .task(id: ErrorWatch(status: model.audioStatus, active: scenePhase == .active)) {
             // A failure pops up only once the app is in the foreground and it has lasted a moment: coming back from
             // the background, the engine fails until iOS hands the mic back, and recovers a moment later. A recovery
