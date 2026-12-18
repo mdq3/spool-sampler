@@ -140,16 +140,31 @@ final class AudioEngine {
     /// playback only, so the mic is released (playback continues).
     private func enterBackground() {
         inBackground = true
-        // Finish any recording/overdub (from either source): a new recording becomes a playing loop, an
-        // overdub drops back to playing.
+        finishTakes()
+        guard sinkNode != nil || AVAudioSession.sharedInstance().category == .playAndRecord else { return }
+        restart(reconfigure: true)
+    }
+
+    /// Finishes any recording/overdub (from either source): a new recording becomes a playing loop, an overdub drops
+    /// back to playing. While audio is stopped the command waits for the next render, which ends the take where it was.
+    private func finishTakes() {
         for t in 0..<CoreEngine.trackCount {
             let status = core.state(track: t).status
             if status == SC_TRACK_RECORDING || status == SC_TRACK_OVERDUBBING {
                 core.send(SC_CMD_RECORD, track: t)
             }
         }
-        guard sinkNode != nil || AVAudioSession.sharedInstance().category == .playAndRecord else { return }
-        restart(reconfigure: true)
+    }
+
+    /// An interruption (a call, Siri, another app's audio) stopped the engine: end the takes there rather than carry
+    /// on across the gap. When it ends, restart if iOS says to or the app is in front (in the background, without
+    /// that, coming back to the app does).
+    private func interruption(began: Bool, shouldResume: Bool) {
+        if began {
+            finishTakes()
+        } else if shouldResume || UIApplication.shared.applicationState == .active {
+            restart()
+        }
     }
 
     /// On the built-in speaker the mic hears the playback: a mic recording would pick up the other tracks, and an
@@ -177,9 +192,13 @@ final class AudioEngine {
             Task { @MainActor in self?.restart() }
         })
         observers.append(center.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: .main) { [weak self] note in
-            let raw = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt
-            guard raw == AVAudioSession.InterruptionType.ended.rawValue else { return }
-            Task { @MainActor in self?.restart() }
+            guard let raw = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt,
+                  let type = AVAudioSession.InterruptionType(rawValue: raw) else { return }
+            let options = AVAudioSession.InterruptionOptions(
+                rawValue: note.userInfo?[AVAudioSessionInterruptionOptionKey] as? UInt ?? 0)
+            MainActor.assumeIsolated {
+                self?.interruption(began: type == .began, shouldResume: options.contains(.shouldResume))
+            }
         })
         observers.append(center.addObserver(forName: AVAudioSession.routeChangeNotification, object: nil, queue: .main) { [weak self] _ in
             Task { @MainActor in self?.updateSpeakerMute() }
@@ -246,9 +265,9 @@ final class AudioEngine {
                             s[0], s[1], s[2] * 100, s[3] * 100, s[4], s[5], s[6], s[7], s[10], s[11], s[8], Double(s[9]) * 64 / core.sampleRate))
         }
         let c = core.clickCancelStats()
-        if c.count == 7 {
-            Self.log(String(format: "Click cancel: learnt %.0f/%.0f/%.0f (down/group/beat) | resets %.0f | last click: band %.0f dB over before, residue %.0f dB vs echo | skipped %.0f",
-                            c[0], c[1], c[2], c[3], c[4], c[5], c[6]))
+        if c.count == 8 {
+            Self.log(String(format: "Click cancel: learnt %.0f/%.0f/%.0f (down/group/beat) | resets %.0f | last click: band %.0f dB over before, residue %.0f dB vs echo, played on it %.0f dB | skipped %.0f",
+                            c[0], c[1], c[2], c[3], c[4], c[5], c[7], c[6]))
         }
     }
     #endif

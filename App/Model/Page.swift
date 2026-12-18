@@ -147,36 +147,51 @@ extension SCInsert: @retroactive Identifiable {
 
     public var id: UInt32 { rawValue }
 
-    var title: String {
+    /// Everything the UI knows about an effect, in one place: a new insert needs its own case here (an unknown one
+    /// stops the app rather than passing for another).
+    private struct Info {
+        let title: String
+        /// The effect's own settings; MIX is apart.
+        let params: [SCParamID]
+        let on: SCParamID
+        let mix: SCParamID
+    }
+
+    private var info: Info {
         switch self {
-        case SC_FX_CRUSH: "BITCRUSH"
-        case SC_FX_RING: "RINGMOD"
-        case SC_FX_PITCH: "PITCH"
-        case SC_FX_PHASER: "PHASER"
-        case SC_FX_CHORUS: "CHORUS"
-        case SC_FX_COMP: "COMPRESSOR"
-        default: "FILTER"
+        case SC_FX_CRUSH:
+            Info(title: "BITCRUSH", params: [SC_P_CRUSH_BITS, SC_P_CRUSH_RATE], on: SC_P_CRUSH_ON, mix: SC_P_CRUSH_MIX)
+        case SC_FX_RING:
+            Info(title: "RINGMOD", params: [SC_P_RING_FREQ], on: SC_P_RING_ON, mix: SC_P_RING_MIX)
+        case SC_FX_PITCH:
+            Info(title: "PITCH", params: [SC_P_PITCH_SHIFT, SC_P_PITCH_INTERVAL, SC_P_PITCH_DIRECTION, SC_P_PITCH_DOUBLE],
+                 on: SC_P_PITCH_ON, mix: SC_P_PITCH_MIX)
+        case SC_FX_PHASER:
+            Info(title: "PHASER", params: [SC_P_PHASER_RATE, SC_P_PHASER_DEPTH, SC_P_PHASER_FEEDBACK],
+                 on: SC_P_PHASER_ON, mix: SC_P_PHASER_MIX)
+        case SC_FX_CHORUS:
+            Info(title: "CHORUS", params: [SC_P_CHORUS_RATE, SC_P_CHORUS_DEPTH], on: SC_P_CHORUS_ON, mix: SC_P_CHORUS_MIX)
+        case SC_FX_FILTER:
+            // KEY's control also sets ROOT (`KeySelector`).
+            Info(title: "FILTER", params: [SC_P_FILTER_TYPE, SC_P_FILTER, SC_P_RESONANCE, SC_P_FILTER_KEY],
+                 on: SC_P_FILTER_ON, mix: SC_P_FILTER_MIX)
+        case SC_FX_COMP:
+            // What it listens to and, keyed by the clock, how often; then the curve, its speeds and MAKEUP (MIX beside it).
+            Info(title: "COMPRESSOR", params: [SC_P_COMP_KEY, SC_P_COMP_NOTE, SC_P_COMP_THRESH, SC_P_COMP_RATIO,
+                                               SC_P_COMP_ATTACK, SC_P_COMP_RELEASE, SC_P_COMP_MAKEUP],
+                 on: SC_P_COMP_ON, mix: SC_P_COMP_MIX)
+        default:
+            preconditionFailure("SCInsert \(rawValue) has no entry in SCInsert.info")
         }
     }
+
+    var title: String { info.title }
 
     /// The name on its rail block, where a long one wouldn't fit beside OFF.
     var shortTitle: String { self == SC_FX_COMP ? "COMP" : title }
 
     /// The effect's own settings; every effect also has a MIX (`mixParam`), shown apart.
-    var params: [SCParamID] {
-        switch self {
-        case SC_FX_CRUSH: [SC_P_CRUSH_BITS, SC_P_CRUSH_RATE]
-        case SC_FX_RING: [SC_P_RING_FREQ]
-        case SC_FX_PITCH: [SC_P_PITCH_SHIFT, SC_P_PITCH_INTERVAL, SC_P_PITCH_DIRECTION, SC_P_PITCH_DOUBLE]
-        case SC_FX_PHASER: [SC_P_PHASER_RATE, SC_P_PHASER_DEPTH, SC_P_PHASER_FEEDBACK]
-        case SC_FX_CHORUS: [SC_P_CHORUS_RATE, SC_P_CHORUS_DEPTH]
-        // What it listens to and, keyed by the clock, how often; then the curve, its speeds and MAKEUP (MIX beside it).
-        case SC_FX_COMP: [SC_P_COMP_KEY, SC_P_COMP_NOTE, SC_P_COMP_THRESH, SC_P_COMP_RATIO, SC_P_COMP_ATTACK,
-                          SC_P_COMP_RELEASE, SC_P_COMP_MAKEUP]
-        // KEY's control also sets ROOT (`KeySelector`).
-        default: [SC_P_FILTER_TYPE, SC_P_FILTER, SC_P_RESONANCE, SC_P_FILTER_KEY]
-        }
-    }
+    var params: [SCParamID] { info.params }
 
     /// The FX panel's grid with three or more settings: settings then MIX, two to a row, except that a
     /// wide control (`Page.columnSpan` > 1) takes a row of its own.
@@ -197,17 +212,7 @@ extension SCInsert: @retroactive Identifiable {
     }
 
     /// Bypasses the effect without touching its settings.
-    var onParam: SCParamID {
-        switch self {
-        case SC_FX_CRUSH: SC_P_CRUSH_ON
-        case SC_FX_RING: SC_P_RING_ON
-        case SC_FX_PITCH: SC_P_PITCH_ON
-        case SC_FX_PHASER: SC_P_PHASER_ON
-        case SC_FX_CHORUS: SC_P_CHORUS_ON
-        case SC_FX_COMP: SC_P_COMP_ON
-        default: SC_P_FILTER_ON
-        }
-    }
+    var onParam: SCParamID { info.on }
 
     /// The effect a param belongs to (its ON switch, a setting, MIX, or the comb's ROOT).
     static func containing(_ p: SCParamID) -> SCInsert? {
@@ -216,17 +221,7 @@ extension SCInsert: @retroactive Identifiable {
     }
 
     /// Dry → wet.
-    var mixParam: SCParamID {
-        switch self {
-        case SC_FX_CRUSH: SC_P_CRUSH_MIX
-        case SC_FX_RING: SC_P_RING_MIX
-        case SC_FX_PITCH: SC_P_PITCH_MIX
-        case SC_FX_PHASER: SC_P_PHASER_MIX
-        case SC_FX_CHORUS: SC_P_CHORUS_MIX
-        case SC_FX_COMP: SC_P_COMP_MIX
-        default: SC_P_FILTER_MIX
-        }
-    }
+    var mixParam: SCParamID { info.mix }
 }
 
 struct ParamSection: Identifiable {

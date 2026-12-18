@@ -39,7 +39,7 @@ final class Harness {
         }
     }
 
-    /// Changes the engine's rate (clears the loops), as the app does while audio is stopped.
+    /// Changes the engine's rate (resampling the loops), as the app does while audio is stopped.
     func setSampleRate(_ sr: Double) {
         sc_set_sample_rate(engine, sr)
         sampleRate = sr
@@ -119,6 +119,19 @@ func rms<C: Collection>(_ x: C) -> Float where C.Element == Float {
 }
 
 func param(_ i: Int) -> SCParamID { SCParamID(rawValue: UInt32(i)) }
+
+/// A seeded generator (SplitMix64), so a test that draws random values fails the same way every run.
+struct SeededGenerator: RandomNumberGenerator {
+    private var state: UInt64
+    init(seed: UInt64) { state = seed }
+    mutating func next() -> UInt64 {
+        state &+= 0x9E37_79B9_7F4A_7C15
+        var z = state
+        z = (z ^ (z >> 30)) &* 0xBF58_476D_1CE4_E5B9
+        z = (z ^ (z >> 27)) &* 0x94D0_49BB_1331_11EB
+        return z ^ (z >> 31)
+    }
+}
 
 func destIndex(of p: SCParamID) -> Float {
     for i in 1...sc_mod_dest_count() where sc_mod_dest_param(i) == p { return Float(i) }
@@ -261,6 +274,25 @@ func destIndex(of p: SCParamID) -> Float {
         h.run(seconds: 0.01)
         let p = h.state().playhead
         #expect(p >= 0.5 && p < 0.53)
+    }
+
+    @Test(arguments: [0, 2]) // bars 0: closed by RECORD; 2: in whole bars, finishing on the bar line by itself
+    func newTakeLoopsBetweenCalipersSetBeforeIt(bars: Int) {
+        // Calipers left from an earlier take (CLEAR keeps the params): the new take plays inside them from the start.
+        let h = Harness()
+        h.set(SC_P_START, 0.5)
+        h.set(SC_P_END, 0.75)
+        h.set(SC_P_REC_BARS, Float(bars))
+        h.command(SC_CMD_RECORD)
+        h.run(seconds: bars == 0 ? 1.0 : 6.0, input: h.sine(440, 0.5))
+        if bars == 0 { h.command(SC_CMD_RECORD) }
+        h.run(seconds: 0.01)
+        #expect(h.state().status == SC_TRACK_PLAYING)
+        for _ in 0..<30 {
+            h.run(seconds: 0.02)
+            let ph = h.state().playhead
+            #expect(ph >= 0.499 && ph <= 0.751)
+        }
     }
 
     @Test func pasteClipsToCapacityAndIgnoresTinySamples() {
@@ -1478,7 +1510,7 @@ func destIndex(of p: SCParamID) -> Float {
     @Test func randomParameterStormStaysBounded() {
         let h = Harness()
         for t: Int32 in 0..<4 { h.recordSine(seconds: 0.3 + Double(t) * 0.1, track: t) }
-        var rng = SystemRandomNumberGenerator()
+        var rng = SeededGenerator(seed: 0x5B00_1)
         for _ in 0..<100 {
             for t: Int32 in 0..<4 {
                 for _ in 0..<6 {

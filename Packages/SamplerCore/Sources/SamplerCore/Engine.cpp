@@ -51,8 +51,42 @@ Engine::Engine(double sampleRate, double maxSeconds) : sr_(sampleRate), maxSecon
 }
 
 void Engine::setSampleRate(double sampleRate) {
+    if (sampleRate <= 0) return;
+    // Keep the loops: copy each finished tape out, then resample it into the new buffers (the calipers are fractions
+    // of the tape and the take's grid is in beats, so both still hold). A track playing before plays on from its loop
+    // start; one mid-recording has no loop yet and is lost.
+    struct Kept {
+        std::vector<float> l, r;
+        SCTake take{};
+        bool playing = false;
+    };
+    std::array<Kept, SC_NUM_TRACKS> kept;
+    for (int t = 0; t < SC_NUM_TRACKS; ++t) {
+        const Track &tr = tracks_[t];
+        const size_t len = tr.lengthOut.load(std::memory_order_acquire);
+        if (len == 0 || tr.status() == SC_TRACK_RECORDING) continue;
+        kept[t].l.assign(tr.dataL(), tr.dataL() + len);
+        kept[t].r.assign(tr.dataR(), tr.dataR() + len);
+        kept[t].take = tr.take();
+        kept[t].playing = tr.status() == SC_TRACK_PLAYING || tr.status() == SC_TRACK_OVERDUBBING;
+    }
+    const double ratio = sampleRate / sr_;
     sr_ = sampleRate;
     prepare(false);
+    const size_t cap = (size_t)(maxSeconds_ * sr_);
+    for (int t = 0; t < SC_NUM_TRACKS; ++t) {
+        Kept &k = kept[t];
+        if (k.l.empty()) continue;
+        const size_t n = std::min(cap, (size_t)std::llround((double)k.l.size() * ratio));
+        std::vector<float> l(cap, 0.0f), r(cap, 0.0f);
+        for (size_t i = 0; i < n; ++i) {
+            const double p = (double)i / ratio;
+            l[i] = readHermite(k.l.data(), k.l.size(), p);
+            r[i] = readHermite(k.r.data(), k.r.size(), p);
+        }
+        tracks_[t].swapIn(l, r, n, k.take);
+        if (k.playing) tracks_[t].handleCommand(SC_CMD_PLAY);
+    }
 }
 
 void Engine::prepare(bool resetParams) {

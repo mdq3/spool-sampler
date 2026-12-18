@@ -217,6 +217,59 @@ import Testing
         #expect(listed.modified == Date(timeIntervalSince1970: 1_767_323_045))
     }
 
+    @Test func damagedProjectIsListedAndCanBeDeleted() async throws {
+        let store = tempStore()
+        let m = AppModel.offline(projectStore: store)
+        try await m.saveProject(name: "Broken", asNew: true)
+        let id = try #require(m.currentProject?.id)
+        let folder = store.directory.appendingPathComponent(id.uuidString)
+        try Data("{ not json".utf8).write(to: folder.appendingPathComponent("project.json"))
+
+        m.refreshProjects()
+        let listed = try #require(m.projects.first)
+        #expect(m.projects.count == 1)
+        #expect(listed.id == id)
+        #expect(listed.name == ProjectStore.unreadableName)
+        #expect(listed.size > 0)
+        await #expect(throws: ProjectError.self) { try await m.loadProject(listed) }
+
+        try m.deleteProject(listed)
+        #expect(m.projects.isEmpty)
+        #expect(!FileManager.default.fileExists(atPath: folder.path))
+    }
+
+    @Test func projectFromANewerVersionIsNotLoaded() async throws {
+        let store = tempStore()
+        let m = AppModel.offline(projectStore: store)
+        m.set(SC_P_LEVEL, 0.2, track: 0)
+        try await m.saveProject(name: "Future", asNew: true)
+        let id = try #require(m.currentProject?.id)
+        let file = store.directory.appendingPathComponent(id.uuidString).appendingPathComponent("project.json")
+        var json = try #require(try JSONSerialization.jsonObject(with: Data(contentsOf: file)) as? [String: Any])
+        json["version"] = ProjectData.currentVersion + 1
+        try JSONSerialization.data(withJSONObject: json).write(to: file)
+
+        m.set(SC_P_LEVEL, 0.9, track: 0)
+        let listed = try #require(store.list().first)
+        #expect(listed.name == "Future")
+        await #expect(throws: ProjectError.newerVersion) { try await m.loadProject(listed) }
+        #expect(approxEqual(m.value(SC_P_LEVEL, track: 0), 0.9)) // nothing was applied
+    }
+
+    @Test func listingClearsAwayAnAbandonedSave() throws {
+        let store = tempStore()
+        let fm = FileManager.default
+        let old = store.directory.appendingPathComponent(".saving-\(UUID().uuidString)", isDirectory: true)
+        let fresh = store.directory.appendingPathComponent(".saving-\(UUID().uuidString)", isDirectory: true)
+        try fm.createDirectory(at: old, withIntermediateDirectories: true)
+        try fm.createDirectory(at: fresh, withIntermediateDirectories: true)
+        try fm.setAttributes([.modificationDate: Date().addingTimeInterval(-7200)], ofItemAtPath: old.path)
+
+        #expect(store.list().isEmpty)
+        #expect(!fm.fileExists(atPath: old.path))
+        #expect(fm.fileExists(atPath: fresh.path)) // may be a save still being written
+    }
+
     @Test func savingOnlyOverwritesTheLoadedProject() async throws {
         let m = AppModel.offline(projectStore: tempStore())
         m.recordSine(track: 0)

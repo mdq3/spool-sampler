@@ -30,6 +30,7 @@
 
 #include "EchoCanceller.hpp" // FFT
 
+#include <atomic>
 #include <cstdint>
 #include <vector>
 
@@ -70,9 +71,10 @@ public:
     /// Clicks of `accent` learnt from on channel `ch` since the templates last started over (tests).
     int learnt(int ch, int accent) const { return count_[ch][accent]; }
     int resets() const { return resets_; }
-    /// Diagnostics (audio-thread values, read racily): [clicks learnt per accent on channel 0 (3), resets, last
-    /// click's band level after vs before it (dB), last residue vs expected echo (dB), clicks skipped, what started on
-    /// the last click and stayed vs its window (dB)].
+    /// Diagnostics, any thread (published by the audio thread after each observe()): [clicks learnt per accent on
+    /// channel 0 (3), resets, last click's band level after vs before it (dB), last residue vs expected echo (dB),
+    /// clicks skipped, what started on the last click and stayed vs its window (dB)].
+    static constexpr int kStats = 8;
     int stats(float *out, int maxCount) const;
 
 private:
@@ -135,6 +137,8 @@ private:
     float bandEnergy_[kAccents] = {}, predEnergy_[kAccents] = {}; // their smoothed energies
     float lastCleanDb_ = 0, lastResDb_ = 0, lastOnsetDb_ = -140;
     int skipped_ = 0;
+    std::atomic<float> statsOut_[kStats] = {};
+    void publishStats();
 };
 
 } // namespace sc

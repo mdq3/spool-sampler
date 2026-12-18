@@ -53,6 +53,7 @@ void ClickCanceller::prepare(float sr, const Clock &clock) {
     active_ = false;
     retune(clock);
     resets_ = 0;
+    publishStats();
 }
 
 void ClickCanceller::retune(const Clock &clock) {
@@ -122,6 +123,7 @@ void ClickCanceller::reset() {
     for (float &v : predEnergy_) v = 0;
     for (float &g : cutGain_) g = 0;
     for (float &f : resFrac_) f = 1;
+    publishStats();
 }
 
 void ClickCanceller::addClick(int64_t frame, int accent, float amp) {
@@ -201,10 +203,10 @@ void ClickCanceller::observe(float *l, float *r, int n, int64_t frame) {
             tmpl_[1][e.accent] = tmpl_[0][e.accent]; // same size: no allocation
             count_[1][e.accent] = count_[0][e.accent];
         }
-        e.learnt = true;
     }
 
     suppress(chans, n, first);
+    publishStats();
 }
 
 void ClickCanceller::suppress(float **chans, int n, int64_t first) {
@@ -274,11 +276,15 @@ bool ClickCanceller::echoing(int64_t frame, int n) const {
     return false;
 }
 
+void ClickCanceller::publishStats() {
+    const float v[kStats] = {(float)count_[0][0], (float)count_[0][1], (float)count_[0][2], (float)resets_,
+                             lastCleanDb_,        lastResDb_,          (float)skipped_,     lastOnsetDb_};
+    for (int i = 0; i < kStats; ++i) statsOut_[i].store(v[i], std::memory_order_relaxed);
+}
+
 int ClickCanceller::stats(float *out, int maxCount) const {
-    const float v[] = {(float)count_[0][0], (float)count_[0][1], (float)count_[0][2], (float)resets_, lastCleanDb_,
-                       lastResDb_, (float)skipped_, lastOnsetDb_};
-    const int n = std::min(maxCount, (int)(sizeof(v) / sizeof(v[0])));
-    for (int i = 0; i < n; ++i) out[i] = v[i];
+    const int n = std::min(maxCount, kStats);
+    for (int i = 0; i < n; ++i) out[i] = statsOut_[i].load(std::memory_order_relaxed);
     return n;
 }
 

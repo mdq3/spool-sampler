@@ -54,17 +54,48 @@ struct ProjectStore: Sendable {
 
     private func folder(_ id: UUID) -> URL { directory.appendingPathComponent(id.uuidString, isDirectory: true) }
 
-    /// Saved projects, most recently saved first. Unreadable folders are skipped.
+    /// Name listed for a project folder whose data can't be read (damaged): still listed, so it can be deleted;
+    /// opening it says why it can't be. (One saved by a newer version of the app is listed by its name.)
+    static let unreadableName = "Unreadable project"
+
+    /// Saved projects, most recently saved first. Also clears away what a save cut short (by the app being closed
+    /// during it) left behind.
     func list() -> [ProjectInfo] {
         let fm = FileManager.default
-        guard let items = try? fm.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil) else { return [] }
+        let keys: Set<URLResourceKey> = [.contentModificationDateKey]
+        guard let items = try? fm.contentsOfDirectory(at: directory, includingPropertiesForKeys: Array(keys)) else {
+            return []
+        }
         return items.compactMap { url -> ProjectInfo? in
-            guard let id = UUID(uuidString: url.lastPathComponent),
-                  let json = try? Data(contentsOf: url.appendingPathComponent(Self.dataFile)),
-                  let data = try? Self.decoder.decode(ProjectData.self, from: json) else { return nil }
-            return ProjectInfo(id: id, name: data.name, modified: data.modified, size: Self.storageSize(of: url))
+            let modified = (try? url.resourceValues(forKeys: keys))?.contentModificationDate ?? .distantPast
+            if url.lastPathComponent.hasPrefix(Self.stagingPrefix) {
+                // An hour old: no save takes that long, so it isn't one still being written.
+                if modified < Date().addingTimeInterval(-3600) { try? fm.removeItem(at: url) }
+                return nil
+            }
+            guard let id = UUID(uuidString: url.lastPathComponent) else { return nil }
+            let size = Self.storageSize(of: url)
+            guard let json = try? Data(contentsOf: url.appendingPathComponent(Self.dataFile)),
+                  let data = try? Self.decoder.decode(ProjectData.self, from: json) else {
+                return ProjectInfo(id: id, name: Self.unreadableName, modified: modified, size: size)
+            }
+            return ProjectInfo(id: id, name: data.name, modified: data.modified, size: size)
         }
         .sorted { $0.modified > $1.modified }
+    }
+
+    private static let stagingPrefix = ".saving-"
+
+    /// The project data in `json`; throws for data from a newer version of the app (which this one would misread).
+    private static func decode(_ json: Data) throws -> ProjectData {
+        let data: ProjectData
+        do {
+            data = try decoder.decode(ProjectData.self, from: json)
+        } catch {
+            throw ProjectError.unreadable
+        }
+        guard data.version <= ProjectData.currentVersion else { throw ProjectError.newerVersion }
+        return data
     }
 
     /// Bytes the files in a folder take up on disk (their allocated size, else their length).
@@ -84,7 +115,7 @@ struct ProjectStore: Sendable {
     func save(_ data: ProjectData, samples: [SampleClip?], sampleRate: Double, id: UUID) throws {
         let fm = FileManager.default
         try fm.createDirectory(at: directory, withIntermediateDirectories: true)
-        let staging = directory.appendingPathComponent(".saving-\(UUID().uuidString)", isDirectory: true)
+        let staging = directory.appendingPathComponent(Self.stagingPrefix + UUID().uuidString, isDirectory: true)
         try fm.createDirectory(at: staging, withIntermediateDirectories: true)
         do {
             for (t, clip) in samples.enumerated() {
@@ -107,7 +138,7 @@ struct ProjectStore: Sendable {
     /// The project's data and its samples, each with the sample rate it was saved at.
     func load(_ id: UUID) throws -> (ProjectData, [(clip: SampleClip, sampleRate: Double)?]) {
         let dir = folder(id)
-        let data = try Self.decoder.decode(ProjectData.self, from: Data(contentsOf: dir.appendingPathComponent(Self.dataFile)))
+        let data = try Self.decode(Data(contentsOf: dir.appendingPathComponent(Self.dataFile)))
         let samples = try data.tracks.indices.map { t -> (clip: SampleClip, sampleRate: Double)? in
             guard data.tracks[t].hasSample else { return nil }
             return try Self.read(dir.appendingPathComponent(Self.sampleFile(t)))
@@ -198,10 +229,14 @@ struct ProjectStore: Sendable {
 
 enum ProjectError: LocalizedError {
     case audio
+    case unreadable
+    case newerVersion
 
     var errorDescription: String? {
         switch self {
         case .audio: "A track's audio couldn't be read or written."
+        case .unreadable: "The project's settings are damaged and can't be read."
+        case .newerVersion: "The project was saved by a newer version of Spool. Update the app to open it."
         }
     }
 }

@@ -78,8 +78,10 @@ struct EQGraph: View {
     /// Room above and below ±18 dB, so a node there stays inside the graph.
     private static let inset: CGFloat = 16
 
-    /// A node being dragged: which, and its settings when the touch began.
+    /// A node being dragged: which, and its settings when the touch began (`origin`: where, so a drag that was
+    /// cancelled without ending, e.g. taken over by the pinch, isn't mistaken for the next one).
     private struct Grab {
+        let origin: CGPoint
         let band: EQBand
         let freq: Float
         let gain: Float   // a band's gain; a pass's node level (its gain at the cutoff, set by its Q)
@@ -88,7 +90,8 @@ struct EQGraph: View {
 
     @State private var grab: Grab?
     @State private var lastTap: (band: EQBand, at: Date)?
-    @State private var pinchQ: Float?
+    /// The picked band's Q when the pinch began (a gesture state, so a cancelled pinch doesn't leave it behind).
+    @GestureState private var pinchQ: Float?
 
     var body: some View {
         GeometryReader { geo in
@@ -271,10 +274,11 @@ struct EQGraph: View {
     private func drag(in size: CGSize, _ curves: Curves) -> some Gesture {
         DragGesture(minimumDistance: 0)
             .onChanged { g in
-                if grab == nil {
+                if grab?.origin != g.startLocation {
+                    grab = nil
                     guard let band = nearest(g.startLocation, size, curves) else { return }
                     model.eqBand = band
-                    grab = Grab(band: band, freq: model.value(band.freqParam),
+                    grab = Grab(origin: g.startLocation, band: band, freq: model.value(band.freqParam),
                                 gain: band.gainParam.map { model.value($0) }
                                     ?? Self.passDB(q: model.value(band.qParam!)), start: Date())
                 }
@@ -310,12 +314,11 @@ struct EQGraph: View {
     /// Pinch: the picked band's Q (spread the fingers for a wider band).
     private var pinch: some Gesture {
         MagnifyGesture()
-            .onChanged { g in
+            .updating($pinchQ) { g, start, _ in
                 guard let q = model.eqBand.qParam else { return }
-                if pinchQ == nil { pinchQ = model.value(q) }
-                model.set(q, (pinchQ ?? 1) / Float(g.magnification))
+                if start == nil { start = model.value(q) }
+                model.set(q, (start ?? 1) / Float(g.magnification))
             }
-            .onEnded { _ in pinchQ = nil }
     }
 
     private func reset(_ band: EQBand) {

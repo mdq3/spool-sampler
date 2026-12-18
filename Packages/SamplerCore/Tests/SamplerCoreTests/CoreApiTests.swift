@@ -11,33 +11,45 @@ private func allBounded(_ x: [Float], limit: Float = 1) -> Bool {
 
 @Suite struct SampleRateTests {
     @Test(arguments: [44_100.0, 96_000.0])
-    func changingRateClearsLoopsAndKeepsWorking(sr: Double) {
+    func changingRateKeepsLoopsAndKeepsWorking(sr: Double) {
         let h = Harness()
         h.dryOnly()
+        h.dryOnly(track: 1)
         h.recordSine(seconds: 0.5)
+        h.recordSine(seconds: 0.5, track: 2)
+        h.command(SC_CMD_STOP, track: 2)
         h.run(seconds: 0.1)
         #expect(h.state().status == SC_TRACK_PLAYING)
 
         h.setSampleRate(sr)
         #expect(sc_sample_rate(h.engine) == sr)
-        for t: Int32 in 0..<Int32(SC_NUM_TRACKS) {
-            #expect(h.state(t).status == SC_TRACK_EMPTY)
-            #expect(sc_sample_frames(h.engine, t) == 0)
+        // The loops are resampled: the same length in seconds, still playing (or stopped) as they were, same pitch.
+        #expect(h.state(0).status == SC_TRACK_PLAYING)
+        #expect(h.state(2).status == SC_TRACK_STOPPED)
+        for t: Int32 in [0, 2] {
+            #expect(abs(Double(sc_sample_frames(h.engine, t)) - sr / 2) < 2)
+            #expect(abs(h.state(t).lengthSeconds - 0.5) < 0.001)
         }
+        #expect(h.state(1).status == SC_TRACK_EMPTY)
+        #expect(h.state(3).status == SC_TRACK_EMPTY)
         // Params survive the change.
         #expect(sc_get_param(h.engine, 0, SC_P_SEND_REVERB) == 0)
 
-        let silent = h.run(seconds: 0.2)
-        #expect(allBounded(silent.l) && allBounded(silent.r))
-        #expect(rms(silent.l) < 1e-4)
+        let kept = h.run(seconds: 0.3)
+        #expect(allBounded(kept.l) && allBounded(kept.r))
+        let keptTail = Array(kept.l.suffix(Int(sr / 10)))
+        #expect(rms(keptTail) > 0.05)
+        #expect(power(keptTail, 440, sr) > 50 * power(keptTail, 600, sr))
 
         // Record → loop at the new rate: one second is one second, and the pitch is right.
-        h.recordSine(seconds: 1.0)
+        h.command(SC_CMD_STOP, track: 0)
+        h.run(seconds: 0.3)
+        h.recordSine(seconds: 1.0, track: 1)
         let out = h.run(seconds: 0.5)
-        let st = h.state()
+        let st = h.state(1)
         #expect(st.status == SC_TRACK_PLAYING)
         #expect(abs(st.lengthSeconds - 1.0) < 0.01)
-        #expect(abs(Double(sc_sample_frames(h.engine, 0)) - sr) < sr * 0.01)
+        #expect(abs(Double(sc_sample_frames(h.engine, 1)) - sr) < sr * 0.01)
         #expect(allBounded(out.l) && allBounded(out.r))
         #expect(rms(out.l) > 0.05)
         let tail = Array(out.l.suffix(Int(sr / 10)))

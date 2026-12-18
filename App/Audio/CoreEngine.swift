@@ -33,7 +33,7 @@ final class CoreEngine {
 
     var sampleRate: Double { sc_sample_rate(handle) }
 
-    /// Reallocates buffers (clears loops). Only call while audio is stopped.
+    /// Reallocates buffers, resampling the loops (a recording in progress is lost). Only call while audio is stopped.
     func setSampleRate(_ rate: Double) { sc_set_sample_rate(handle, rate) }
 
     @discardableResult

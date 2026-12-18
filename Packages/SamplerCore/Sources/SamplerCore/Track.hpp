@@ -206,6 +206,9 @@ private:
     double plannedTravel(int frames, float speed, float *transportThen = nullptr) const;
     void readGhost(float &l, float &r, double travel, double offset, double vel);
     void restartStretch(float speed, double travel, float transpose);
+    /// Puts the head `rel` frames into the loop window (wrapped into it), with no crossfade: for a take that just
+    /// finished, whose head isn't sounding yet.
+    void seatHead(double rel);
     double phaseOf(double rel) const { return dir_ > 0 ? rel / winLen_ : 1.0 - rel / winLen_; }
     void readTape(float &l, float &r, double at, double offset);
     void readHead2(float &l, float &r, double offset, double v);

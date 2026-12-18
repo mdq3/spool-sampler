@@ -268,7 +268,6 @@ void Track::finishRecording() {
         bufL_[len_ - 1 - i] *= g;
         bufR_[len_ - 1 - i] *= g;
     }
-    pos_ = prevRel_ = tapePhase_ = 0;
     loopCount_ = 0;
     resyncClock_ = true;
     snapWindow_ = true;
@@ -282,6 +281,7 @@ void Track::finishRecording() {
     lastTrigger_ = INT64_MIN;
     stretchRestart_ = true;
     updateWindow(1);
+    seatHead(0); // at the loop start: the calipers may have been set before the take
     lengthOut.store(len_);
 }
 
@@ -375,6 +375,13 @@ void Track::launch(int cmd, int offset, double grid) {
     statusOut.store(status_);
 }
 
+void Track::seatHead(double rel) {
+    rel = wrapd(rel, std::max(1.0, winLen_));
+    pos_ = wrapd(winStart_ + rel, (double)len_);
+    prevRel_ = rel;
+    tapePhase_ = phaseOf(rel);
+}
+
 void Track::finishTake(size_t length, bool stop) {
     if (status_ != SC_TRACK_RECORDING) return;
     const size_t taken = recIdx_;
@@ -390,9 +397,7 @@ void Track::finishTake(size_t length, bool stop) {
         playing_ = false;
         transport_ = 0;
     } else if (taken > length) {
-        const double rel = (double)((taken - length) % length);
-        pos_ = prevRel_ = rel;
-        tapePhase_ = phaseOf(rel);
+        seatHead((double)((taken - length) % length));
     }
     statusOut.store(status_);
 }
@@ -1447,9 +1452,7 @@ void Track::process(const float *inL, const float *inR, const float *rsL, const 
             const bool stop = recTarget_ > 0 && recStopAfter_;
             finishTake(recIdx_, stop);
             if (!stop && status_ == SC_TRACK_PLAYING && len_ > 0) {
-                const double rel = (double)((size_t)(n - i) % len_);
-                pos_ = prevRel_ = rel;
-                tapePhase_ = phaseOf(rel);
+                seatHead((double)((size_t)(n - i) % len_));
                 stretchRestart_ = true;
             }
         }

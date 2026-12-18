@@ -699,10 +699,19 @@ final class AppModel {
         dropouts = 0
     }
 
+    /// Whether two arrays of plain C structs hold the same bytes (C structs aren't Equatable in Swift).
+    private static func sameBytes<T>(_ a: [T], _ b: [T]) -> Bool {
+        a.count == b.count && a.withUnsafeBytes { x in b.withUnsafeBytes { y in x.elementsEqual(y) } }
+    }
+
     /// Pulls the core's telemetry into the model (internal so tests can drive it after rendering).
     func tick() {
-        states = (0..<CoreEngine.trackCount).map { core.state(track: $0) }
-        effective = (0..<CoreEngine.trackCount).map { core.effectiveParams(track: $0) }
+        // Assigned only when they changed: every view that reads them redraws on an assignment (with nothing playing,
+        // nothing moves).
+        let newStates = (0..<CoreEngine.trackCount).map { core.state(track: $0) }
+        if !Self.sameBytes(newStates, states) { states = newStates }
+        let newEffective = (0..<CoreEngine.trackCount).map { core.effectiveParams(track: $0) }
+        if newEffective != effective { effective = newEffective }
         // The tape changed under the undo (recorded over, overdubbed or cleared): it no longer applies.
         for t in undos.indices where undos[t] != nil {
             let s = states[t].status

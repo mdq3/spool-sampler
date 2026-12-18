@@ -376,7 +376,7 @@ typedef struct {
 /* lifecycle */
 SCEngine *sc_create(double sampleRate, double maxSecondsPerTrack);
 void sc_destroy(SCEngine *engine);
-void sc_set_sample_rate(SCEngine *engine, double sampleRate); /* clears loops */
+void sc_set_sample_rate(SCEngine *engine, double sampleRate); /* resamples the loops (a recording in progress is lost) */
 double sc_sample_rate(const SCEngine *engine);
 
 /* audio thread */

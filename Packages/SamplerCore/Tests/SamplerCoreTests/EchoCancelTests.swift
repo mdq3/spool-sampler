@@ -18,7 +18,7 @@ final class EchoRoom {
     let distortion: Float
     /// Played into the mic all the time (by room frame), on top of any `nearEnd`: e.g. a note held from before a take.
     var background: ((Int) -> Float)?
-    private var rng = SystemRandomNumberGenerator()
+    private var rng = SeededGenerator(seed: 0xEC40)
 
     /// The direct path after `delay` frames, then reflections over the next ~60 ms.
     init(delay: Int = 600, gain: Float = 0.5, distortion: Float = 0, twoSpeakers: Bool = false) {

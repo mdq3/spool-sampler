@@ -247,7 +247,9 @@ struct Fader: View {
     let accent: Color
     let onChange: (Float) -> Void
 
-    @State private var dragStartNorm: Float?
+    /// Normalized value when the current drag began; a gesture state so a cancelled drag (taken over by a scroll)
+    /// doesn't leave it behind for the next one, as in `Knob`.
+    @GestureState private var dragStartNorm: Float?
 
     var body: some View {
         let norm = CGFloat(spec.toNorm(value))
@@ -273,12 +275,11 @@ struct Fader: View {
             // High priority so a drag on the fader moves it instead of scrolling the page.
             .highPriorityGesture(
                 DragGesture(minimumDistance: 2)
-                    .onChanged { g in
-                        if dragStartNorm == nil { dragStartNorm = Float(norm) }
-                        let n = (dragStartNorm ?? Float(norm)) - Float(g.translation.height / max(1, travel))
+                    .updating($dragStartNorm) { g, start, _ in
+                        if start == nil { start = Float(norm) }
+                        let n = (start ?? Float(norm)) - Float(g.translation.height / max(1, travel))
                         onChange(spec.fromNorm(min(1, max(0, n))))
                     }
-                    .onEnded { _ in dragStartNorm = nil }
             )
             .onTapGesture(count: 2) { onChange(spec.defaultValue) }
         }
