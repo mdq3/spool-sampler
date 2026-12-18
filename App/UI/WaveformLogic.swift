@@ -239,3 +239,57 @@ struct EnvThreshold: Equatable {
     static let labelHeight: CGFloat = 12
     static func labelBelow(lineY: CGFloat) -> Bool { lineY - 3 - labelHeight < statusBand }
 }
+
+/// What VoiceOver reads and does on the waveform: the take, its loop window and head, spoken; and a caliper moved a
+/// step at a time (the drag's counterpart).
+enum WaveformAccessibility {
+    /// A free (unsnapped) VoiceOver step of a caliper, as a fraction of the recording.
+    static let freeStep: Float = 0.02
+
+    /// The waveform's spoken value: what the track holds and what it is doing. `bars` is the bar count while it
+    /// records in whole bars (`AppModel.recordingBars`).
+    static func summary(_ st: TrackStatus, lengthSeconds: Float, start: Float, end: Float, playhead: Float,
+                        bars: String?) -> String {
+        if st.isCountingIn { return "Counting in, \(st.countIn)" }
+        if st.isEmpty { return "Empty" }
+        if st.status == SC_TRACK_RECORDING {
+            return "Recording, " + (bars.map { $0.lowercased() } ?? seconds(lengthSeconds))
+        }
+        let state = switch st.status {
+        case SC_TRACK_PLAYING: "Playing"
+        case SC_TRACK_OVERDUBBING: "Overdubbing"
+        default: st.isPaused ? "Paused" : "Stopped"
+        }
+        let (a, b) = (min(start, end), max(start, end))
+        var parts = [state, seconds(lengthSeconds)]
+        if a > 0.0005 || b < 0.9995 { parts.append("loop \(seconds(a * lengthSeconds, unit: false)) to \(seconds(b * lengthSeconds))") }
+        parts.append("head at \(seconds(playhead * lengthSeconds))")
+        return parts.joined(separator: ", ")
+    }
+
+    /// "2.5 seconds" (or just "2.5").
+    static func seconds(_ s: Float, unit: Bool = true) -> String {
+        let n = String(format: "%.1f", s)
+        return unit ? "\(n) second\(n == "1.0" ? "" : "s")" : n
+    }
+
+    /// The calipers after one VoiceOver swipe on an edge: to the next beat line that way with a `snap` step
+    /// (`CaliperGesture.snapStep`), else `freeStep`; never closer to the other edge than `CaliperGesture.minGap`, nor
+    /// past either end of the recording.
+    static func nudge(_ target: CaliperGesture.Target, up: Bool, start: Float, end: Float,
+                      snap: Float?) -> (start: Float, end: Float) {
+        let gap = CaliperGesture.minGap
+        func moved(_ x: Float) -> Float {
+            guard let step = snap, step > 0 else { return x + (up ? freeStep : -freeStep) }
+            let k = x / step
+            // The next line strictly beyond x (x on a line moves a whole step).
+            let line = up ? ((k + 1e-4).rounded(.down) + 1) * step : ((k - 1e-4).rounded(.up) - 1) * step
+            return up && line > 1 ? 1 : line // the recording's end counts as a line
+        }
+        switch target {
+        case .start: return (min(max(0, moved(start)), end - gap), end)
+        case .end: return (start, max(min(1, moved(end)), start + gap))
+        case .window: return (start, end)
+        }
+    }
+}

@@ -256,3 +256,57 @@ private func overlay(_ st: SCTrackState, scrubMode: Bool = false, scrubbing: Boo
         #expect(BeatGrid(lengthSeconds: 0, beatSeconds: 0.5, beatsPerBar: 4, width: 400) == BeatGrid(lengthSeconds: 0, beatSeconds: 0, beatsPerBar: 0, width: 0))
     }
 }
+
+@Suite struct WaveformAccessibilityTests {
+    private func status(_ s: SCTrackStatus, countIn: Int32 = 0, paused: Bool = false) -> TrackStatus {
+        var st = SCTrackState()
+        st.status = s
+        st.countIn = countIn
+        st.paused = paused ? 1 : 0
+        return TrackStatus(st)
+    }
+
+    @Test func summaryReadsWhatTheTrackHoldsAndDoes() {
+        let empty = WaveformAccessibility.summary(status(SC_TRACK_EMPTY), lengthSeconds: 0, start: 0, end: 1, playhead: 0, bars: nil)
+        #expect(empty == "Empty")
+        let countIn = WaveformAccessibility.summary(status(SC_TRACK_EMPTY, countIn: 3), lengthSeconds: 0, start: 0, end: 1,
+                                                    playhead: 0, bars: nil)
+        #expect(countIn == "Counting in, 3")
+        #expect(WaveformAccessibility.summary(status(SC_TRACK_RECORDING), lengthSeconds: 2.44, start: 0, end: 1, playhead: 0,
+                                              bars: nil) == "Recording, 2.4 seconds")
+        #expect(WaveformAccessibility.summary(status(SC_TRACK_RECORDING), lengthSeconds: 2.44, start: 0, end: 1, playhead: 0,
+                                              bars: "BAR 2/4") == "Recording, bar 2/4")
+        // The whole recording loops: no window to read out.
+        #expect(WaveformAccessibility.summary(status(SC_TRACK_PLAYING), lengthSeconds: 4, start: 0, end: 1, playhead: 0.5,
+                                              bars: nil) == "Playing, 4.0 seconds, head at 2.0 seconds")
+        // A window (calipers crossed read in order), paused.
+        #expect(WaveformAccessibility.summary(status(SC_TRACK_STOPPED, paused: true), lengthSeconds: 4, start: 0.75, end: 0.25,
+                                              playhead: 0.25, bars: nil)
+                == "Paused, 4.0 seconds, loop 1.0 to 3.0 seconds, head at 1.0 second")
+        #expect(WaveformAccessibility.summary(status(SC_TRACK_STOPPED), lengthSeconds: 4, start: 0, end: 1, playhead: 0,
+                                              bars: nil).hasPrefix("Stopped"))
+    }
+
+    @Test func nudgeMovesAnEdgeAFreeStep() {
+        let up = WaveformAccessibility.nudge(.start, up: true, start: 0.2, end: 0.8, snap: nil)
+        #expect(abs(up.start - 0.22) < 1e-6 && up.end == 0.8)
+        let down = WaveformAccessibility.nudge(.end, up: false, start: 0.2, end: 0.8, snap: nil)
+        #expect(down.start == 0.2 && abs(down.end - 0.78) < 1e-6)
+        // Held inside the recording and apart from the other edge.
+        #expect(WaveformAccessibility.nudge(.start, up: false, start: 0.01, end: 0.8, snap: nil).start == 0)
+        #expect(WaveformAccessibility.nudge(.end, up: true, start: 0.2, end: 0.99, snap: nil).end == 1)
+        let squeezed = WaveformAccessibility.nudge(.start, up: true, start: 0.5, end: 0.51, snap: nil)
+        #expect(abs(squeezed.start - (0.51 - CaliperGesture.minGap)) < 1e-6)
+    }
+
+    @Test func nudgeWithSnapStepsBeatLineToBeatLine() {
+        let step: Float = 0.125
+        // On a line: a whole step. Between lines: to the next one that way.
+        #expect(WaveformAccessibility.nudge(.start, up: true, start: 0.25, end: 1, snap: step).start == 0.375)
+        #expect(WaveformAccessibility.nudge(.start, up: true, start: 0.3, end: 1, snap: step).start == 0.375)
+        #expect(WaveformAccessibility.nudge(.start, up: false, start: 0.3, end: 1, snap: step).start == 0.25)
+        #expect(WaveformAccessibility.nudge(.end, up: false, start: 0, end: 1, snap: step).end == 0.875)
+        // A grid that doesn't divide the recording: the end of the recording is the last line.
+        #expect(WaveformAccessibility.nudge(.end, up: true, start: 0, end: 0.9, snap: 0.3).end == 1)
+    }
+}

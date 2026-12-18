@@ -142,6 +142,26 @@ struct WaveformView: View {
             }
             .contentShape(Rectangle())
             .gesture(dragGesture(width: geo.size.width, enabled: !st.isEmpty && st.status != SC_TRACK_RECORDING))
+            .accessibilityElement()
+            .accessibilityLabel("Track \(model.selectedTrack + 1) waveform")
+            .accessibilityValue(WaveformAccessibility.summary(
+                TrackStatus(st), lengthSeconds: st.lengthSeconds, start: calStart, end: calEnd, playhead: st.playhead,
+                bars: model.recordingBars(st)))
+            .accessibilityHint(st.isEmpty || st.status == SC_TRACK_RECORDING ? "" : "Double-tap to play or pause")
+            .accessibilityAction {
+                guard !st.isEmpty, st.status != SC_TRACK_RECORDING else { return }
+                model.transport(SC_CMD_PLAY)
+            }
+            // Only a button while a tap plays or pauses it.
+            .accessibilityRemoveTraits(st.isEmpty || st.status == SC_TRACK_RECORDING ? .isButton : [])
+            .accessibilitySortPriority(3)
+            .overlay {
+                // VoiceOver's calipers: one adjustable element on each (drawn by the canvas; touches go to it).
+                if !st.isEmpty && st.status != SC_TRACK_RECORDING && !scrubMode {
+                    caliperElement(isStart: true, at: calStart, lengthSeconds: st.lengthSeconds, size: geo.size)
+                    caliperElement(isStart: false, at: calEnd, lengthSeconds: st.lengthSeconds, size: geo.size)
+                }
+            }
         }
         .overlay(alignment: .topTrailing) {
             HStack(spacing: 8) {
@@ -159,7 +179,31 @@ struct WaveformView: View {
             }
             .padding(6)
         }
+        // Its own group for VoiceOver, read in this order: the waveform, its calipers, then SCRUB.
+        .accessibilityElement(children: .contain)
         .onDisappear { model.endScrub() }
+    }
+
+    /// An invisible element over a caliper, for VoiceOver: its position spoken in seconds, swiped up or down a step
+    /// (to the next beat line with SNAP CALIPER on).
+    private func caliperElement(isStart: Bool, at f: Float, lengthSeconds: Float, size: CGSize) -> some View {
+        Color.clear
+            .frame(width: CaliperGesture.grabRadius, height: size.height)
+            .position(x: CGFloat(f) * size.width, y: size.height / 2)
+            .allowsHitTesting(false)
+            .accessibilityElement()
+            .accessibilityLabel(isStart ? "Loop start" : "Loop end")
+            .accessibilityAdjustableAction { direction in
+                let snap = CaliperGesture.snapStep(on: model.value(SC_P_SNAP_CALIPER) > 0.5, lengthSeconds: lengthSeconds,
+                                                   beatSeconds: model.beatSeconds)
+                let s = model.value(SC_P_START), e = model.value(SC_P_END)
+                let next = WaveformAccessibility.nudge(isStart ? .start : .end, up: direction == .increment,
+                                                       start: s, end: e, snap: snap)
+                if next.start != s { model.set(SC_P_START, next.start) }
+                if next.end != e { model.set(SC_P_END, next.end) }
+            }
+            .accessibilityValue(WaveformAccessibility.seconds(f * lengthSeconds))
+            .accessibilitySortPriority(isStart ? 2 : 1)
     }
 
     private func isActive(_ isStart: Bool) -> Bool {
