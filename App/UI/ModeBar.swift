@@ -16,7 +16,7 @@ struct ModeBar: View {
                             .scaledToFit()
                             .frame(width: 16, height: 16)
                         Text(mode.title)
-                            .font(Theme.mono(10, weight: .semibold))
+                            .font(Theme.Fonts.button)
                     }
                 }
                 .frame(height: 34)

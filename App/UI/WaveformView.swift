@@ -35,11 +35,11 @@ struct WaveformView: View {
         GeometryReader { geo in
             Canvas { ctx, size in
                 let w = size.width, h = size.height
-                ctx.fill(Path(roundedRect: CGRect(origin: .zero, size: size), cornerRadius: 10), with: .color(Theme.panel))
+                ctx.fill(Path(roundedRect: CGRect(origin: .zero, size: size), cornerRadius: Theme.Radius.panel), with: .color(Theme.panel))
 
                 guard !st.isEmpty else {
                     if st.isCountingIn {
-                        ctx.draw(Text("COUNT-IN · \(st.countIn)").font(Theme.mono(13, weight: .bold))
+                        ctx.draw(Text("COUNT-IN · \(st.countIn)").font(Theme.Fonts.title)
                                     .foregroundStyle(Theme.record),
                                  at: CGPoint(x: w / 2, y: h / 2))
                     } else {
@@ -105,7 +105,7 @@ struct WaveformView: View {
                     ctx.stroke(p, with: .color(color), style: StrokeStyle(lineWidth: 1.5, dash: [6, 4]))
                     let below = EnvThreshold.labelBelow(lineY: y)
                     ctx.draw(Text(EnvThreshold.label(slot: t.slot, among: thresholds.count))
-                                .font(Theme.mono(9, weight: .bold)).foregroundStyle(color),
+                                .font(Theme.Fonts.strong).foregroundStyle(color),
                              at: CGPoint(x: 10, y: below ? y + 3 : y - 3), anchor: below ? .topLeading : .bottomLeading)
                 }
 
@@ -130,14 +130,14 @@ struct WaveformView: View {
                     }
                     if drag != nil {
                         let secs = (calEnd - calStart) * st.lengthSeconds
-                        ctx.draw(Text(String(format: "%.2fs", secs)).font(Theme.mono(10)).foregroundStyle(Theme.text),
+                        ctx.draw(Text(String(format: "%.2fs", secs)).font(Theme.Fonts.value).foregroundStyle(Theme.text),
                                  at: CGPoint(x: CGFloat(calStart + calEnd) / 2 * w, y: h - 10))
                     }
                 }
 
                 let label = recording ? model.recordingBars(st).map { "● REC \($0)" } ?? String(format: "● REC %.1fs", st.lengthSeconds)
                                       : String(format: "%.2fs · %@", st.lengthSeconds, st.statusLabel)
-                ctx.draw(Text(label).font(Theme.mono(10)).foregroundStyle(recording ? Theme.record : Theme.dim),
+                ctx.draw(Text(label).font(Theme.Fonts.value).foregroundStyle(recording ? Theme.record : Theme.dim),
                          at: CGPoint(x: 10, y: 12), anchor: .leading)
             }
             .contentShape(Rectangle())

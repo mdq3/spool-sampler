@@ -32,7 +32,7 @@ private struct MasterStrip: View {
         let color = Theme.global
         VStack(spacing: 14) {
             Text("M")
-                .font(Theme.mono(13, weight: .bold))
+                .font(Theme.Fonts.title)
                 .foregroundStyle(Theme.dim)
                 .frame(maxWidth: .infinity, minHeight: 20)
                 .accessibilityLabel("Master")
@@ -49,7 +49,7 @@ private struct MasterStrip: View {
             .frame(height: 120)
             .accessibilityElement(children: .contain)
             Text(model.display(SC_G_MASTER, model.value(SC_G_MASTER)))
-                .font(Theme.mono(9))
+                .font(Theme.Fonts.small)
                 .foregroundStyle(Theme.dim)
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
@@ -73,7 +73,7 @@ private struct MixerStrip: View {
         let color = silenced ? Theme.dim : Theme.tracks[track]
         VStack(spacing: 14) {
             Text("T\(track + 1)")
-                .font(Theme.mono(13, weight: .bold))
+                .font(Theme.Fonts.title)
                 .foregroundStyle(model.selectedTrack == track ? Theme.ui : Theme.dim)
                 .frame(maxWidth: .infinity, minHeight: 20)
                 .accessibilityLabel("Track \(track + 1)")
@@ -93,7 +93,7 @@ private struct MixerStrip: View {
             .opacity(silenced ? 0.15 : 1)
             .accessibilityElement(children: .contain)
             Text(model.display(SC_P_LEVEL, model.value(SC_P_LEVEL, track: track)))
-                .font(Theme.mono(9))
+                .font(Theme.Fonts.small)
                 .foregroundStyle(Theme.dim)
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
@@ -126,11 +126,11 @@ private struct MuteSoloButtons: View {
 
     private func button(_ p: SCParamID, _ title: String, lit: Color, onLit: Color) -> some View {
         let on = model.value(p, track: track) > 0.5
-        return SegmentButton(selected: on, fill: lit, onFill: onLit, cornerRadius: 5) {
+        return SegmentButton(selected: on, fill: lit, onFill: onLit, cornerRadius: Theme.Radius.small) {
             if p == SC_P_SOLO { model.toggleSolo(track: track) } else { model.toggleMute(track: track) }
         } label: {
             Text(title)
-                .font(Theme.mono(11, weight: .bold))
+                .font(Theme.Fonts.tab)
         }
         .accessibilityLabel("Track \(track + 1) \(model.spec(p).name)")
     }
@@ -191,15 +191,15 @@ private struct EQButton: View {
                                style: StrokeStyle(lineWidth: on ? 1.5 : 1, lineCap: .round, lineJoin: .round))
                 }
                 Text("EQ")
-                    .font(Theme.mono(8, weight: .bold))
+                    .font(Theme.Fonts.tag)
                     .foregroundStyle(on ? Theme.onAccent : Theme.dim)
                     .padding(.horizontal, 3)
-                    .background(on ? color : .clear, in: RoundedRectangle(cornerRadius: 3))
+                    .background(on ? color : .clear, in: RoundedRectangle(cornerRadius: Theme.Radius.tag))
                     .padding(3)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(Theme.panel, in: RoundedRectangle(cornerRadius: 5))
-            .clipShape(RoundedRectangle(cornerRadius: 5))
+            .background(Theme.panel, in: RoundedRectangle(cornerRadius: Theme.Radius.small))
+            .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.small))
         }
         .buttonStyle(.plain)
         .frame(height: Self.height)
@@ -235,7 +235,7 @@ struct Fader: View {
                 // The fill shows what's heard (moved by LFOs); the thumb stays at the setting.
                 Capsule().fill(accent).frame(width: trackW, height: thumbH / 2 + travel * shown)
                 // Solid cap in the track colour with a dark grip line across its centre.
-                RoundedRectangle(cornerRadius: 3)
+                RoundedRectangle(cornerRadius: Theme.Radius.tag)
                     .fill(accent)
                     .frame(width: w, height: thumbH)
                     .overlay(Rectangle().fill(Color.black.opacity(0.45)).frame(width: w - 8, height: 2))

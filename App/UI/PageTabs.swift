@@ -34,12 +34,12 @@ struct PageTabs: View {
             icon(page)
                 .frame(width: 24, height: 24)
             Text(page.title(mode: model.mode))
-                .font(Theme.mono(11, weight: .bold))
+                .font(Theme.Fonts.tab)
                 .tracking(1)
         }
         .frame(maxWidth: .infinity, minHeight: 60)
         .foregroundStyle(selected ? Theme.onTransportLit : Theme.dim)
-        .background(selected ? Theme.transportLit : Color.clear, in: RoundedRectangle(cornerRadius: 18))
+        .background(selected ? Theme.transportLit : Color.clear, in: RoundedRectangle(cornerRadius: Theme.Radius.pill))
         .contentShape(Rectangle())
     }
 

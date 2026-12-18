@@ -17,7 +17,7 @@ struct PageControls: View {
         let sections = model.nav.page == .mod ? model.modSections : model.nav.page.sections(mode: model.mode, modSlot: model.nav.modSlot)
         if sections.isEmpty && model.nav.page == .source {
             Text("Plays straight from the tape head.\nShape it on the TAPE page, or switch to CHOP or GRAIN above.")
-                .font(Theme.mono(10))
+                .font(Theme.Fonts.value)
                 .foregroundStyle(Theme.dim)
                 .multilineTextAlignment(.center)
                 .frame(maxWidth: .infinity)

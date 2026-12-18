@@ -21,7 +21,7 @@ struct ProjectButton: View {
             .foregroundStyle(Theme.ui)
             .padding(.horizontal, 10)
             .frame(height: 28)
-            .background(Theme.panel, in: RoundedRectangle(cornerRadius: 8))
+            .background(Theme.panel, in: RoundedRectangle(cornerRadius: Theme.Radius.block))
         }
         .buttonStyle(.plain)
         .accessibilityLabel("Projects")
@@ -66,10 +66,10 @@ struct ProjectsSheet: View {
 
                     VStack(alignment: .leading, spacing: 2) {
                         Text("PROJECTS")
-                            .font(Theme.mono(10, weight: .semibold))
+                            .font(Theme.Fonts.button)
                         if !model.projects.isEmpty {
                             Text("\(model.projectsTotalSize.formatted(.byteCount(style: .file))) used")
-                                .font(Theme.mono(10))
+                                .font(Theme.Fonts.value)
                         }
                     }
                     .foregroundStyle(Theme.dim)
@@ -82,7 +82,7 @@ struct ProjectsSheet: View {
                             .font(Theme.mono(12))
                             .foregroundStyle(Theme.dim)
                             .frame(maxWidth: .infinity, minHeight: 56)
-                            .background(Theme.panel, in: RoundedRectangle(cornerRadius: 14))
+                            .background(Theme.panel, in: RoundedRectangle(cornerRadius: Theme.Radius.card))
                     }
                     ForEach(model.projects) { p in
                         ProjectCard(project: p, isCurrent: p.id == model.currentProject?.id,
@@ -155,7 +155,7 @@ struct ProjectsSheet: View {
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
                 .frame(maxWidth: .infinity, minHeight: 56)
-                .background(Theme.panel, in: RoundedRectangle(cornerRadius: 14))
+                .background(Theme.panel, in: RoundedRectangle(cornerRadius: Theme.Radius.card))
         }
         .buttonStyle(.plain)
     }
@@ -227,7 +227,7 @@ struct ProjectCard: View {
                 case .saved:
                     VStack(spacing: 4) {
                         Image(systemName: "checkmark").font(.system(size: 15, weight: .semibold))
-                        Text("SAVED").font(Theme.mono(10, weight: .semibold))
+                        Text("SAVED").font(Theme.Fonts.button)
                     }
                     .foregroundStyle(Theme.ui)
                     .frame(maxWidth: .infinity, minHeight: 52)
@@ -245,7 +245,7 @@ struct ProjectCard: View {
             }
         }
         .padding(16)
-        .background(isCurrent ? Theme.selectedControl : Theme.panel, in: RoundedRectangle(cornerRadius: 14))
+        .background(isCurrent ? Theme.selectedControl : Theme.panel, in: RoundedRectangle(cornerRadius: Theme.Radius.card))
     }
 
     /// Keeps Load and Delete the same size and place on every card.
@@ -257,11 +257,11 @@ struct ProjectCard: View {
         Button(action: action) {
             VStack(spacing: 4) {
                 Image(systemName: icon).font(.system(size: 15, weight: .semibold))
-                Text(title).font(Theme.mono(10, weight: .semibold))
+                Text(title).font(Theme.Fonts.button)
             }
             .foregroundStyle(tint)
             .frame(maxWidth: .infinity, minHeight: 52)
-            .background(isCurrent ? Theme.panel : Theme.panelHi, in: RoundedRectangle(cornerRadius: 10))
+            .background(isCurrent ? Theme.panel : Theme.panelHi, in: RoundedRectangle(cornerRadius: Theme.Radius.panel))
         }
         .buttonStyle(.plain)
         .accessibilityLabel("\(title.capitalized) \(project.name)")

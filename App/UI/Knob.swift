@@ -40,7 +40,7 @@ struct Knob: View {
                 .compositingGroup()
                 .opacity(disabled ? 0.15 : 1)
                 Text(valueText)
-                    .font(Theme.mono(10))
+                    .font(Theme.Fonts.value)
                     .foregroundStyle(disabled ? Theme.dim : Color.primary)
                     .lineLimit(1)
                     .minimumScaleFactor(0.6)
@@ -54,7 +54,7 @@ struct Knob: View {
             .onTapGesture(count: 2) { onChange(spec.defaultValue) }
 
             Text(label)
-                .font(Theme.mono(9, weight: .semibold))
+                .font(Theme.Fonts.label)
                 .foregroundStyle(Theme.dim)
                 .lineLimit(1)
         }

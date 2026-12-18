@@ -47,7 +47,7 @@ struct ChoiceSelector: View {
             .disabled(disabled)
 
             Text(label)
-                .font(Theme.mono(9, weight: .semibold))
+                .font(Theme.Fonts.label)
                 .foregroundStyle(Theme.dim)
                 .lineLimit(1)
                 .minimumScaleFactor(0.75)
@@ -63,14 +63,14 @@ struct ChoiceSelector: View {
                     onChange(Float(i))
                 } label: {
                     Text(optionLabel(i).uppercased())
-                        .font(Theme.mono(10, weight: .semibold))
+                        .font(Theme.Fonts.button)
                         .lineLimit(1)
                         .minimumScaleFactor(0.7)
                 }
             }
         }
         .padding(2)
-        .background(Theme.panel, in: RoundedRectangle(cornerRadius: 8))
+        .background(Theme.panel, in: RoundedRectangle(cornerRadius: Theme.Radius.block))
     }
 
     private var dropdown: some View {
@@ -109,7 +109,7 @@ struct ChoiceSelector: View {
                         .frame(width: 18, height: 11)
                 }
                 Text(optionLabel(selected))
-                    .font(Theme.mono(10, weight: .semibold))
+                    .font(Theme.Fonts.button)
                     .lineLimit(3)
                     .minimumScaleFactor(0.7)
                     .multilineTextAlignment(.leading)
@@ -120,7 +120,7 @@ struct ChoiceSelector: View {
             .foregroundStyle(accent)
             .padding(.horizontal, 8)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(Theme.panel, in: RoundedRectangle(cornerRadius: 6))
+            .background(Theme.panel, in: RoundedRectangle(cornerRadius: Theme.Radius.control))
             .contentShape(Rectangle())
         }
         .menuOrder(.fixed) // keep option order when the menu opens upward
@@ -173,7 +173,7 @@ struct KeySelector: View {
             } label: {
                 HStack(spacing: 4) {
                     Text(summary)
-                        .font(Theme.mono(10, weight: .semibold))
+                        .font(Theme.Fonts.button)
                         .lineLimit(2)
                         .minimumScaleFactor(0.7)
                         .multilineTextAlignment(.leading)
@@ -184,7 +184,7 @@ struct KeySelector: View {
                 .foregroundStyle(accent)
                 .padding(.horizontal, 8)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .background(Theme.panel, in: RoundedRectangle(cornerRadius: 6))
+                .background(Theme.panel, in: RoundedRectangle(cornerRadius: Theme.Radius.control))
                 .contentShape(Rectangle())
             }
             .menuOrder(.fixed)
@@ -197,7 +197,7 @@ struct KeySelector: View {
             .disabled(disabled)
 
             Text(model.spec(SC_P_FILTER_KEY).shortName)
-                .font(Theme.mono(9, weight: .semibold))
+                .font(Theme.Fonts.label)
                 .foregroundStyle(Theme.dim)
                 .lineLimit(1)
         }

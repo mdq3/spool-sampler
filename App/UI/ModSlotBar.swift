@@ -16,11 +16,11 @@ struct ModSlotBar: View {
                 let flip = model.envTrigger(slot: slot) != nil && model.value(model.modDepthParam(slot: slot)) < 0
                 VStack(spacing: 4) {
                     Text("\(model.envTrigger(slot: slot) == nil ? "LFO" : "ENV") \(slot + 1)")
-                        .font(Theme.mono(10, weight: .semibold))
+                        .font(Theme.Fonts.button)
                     ModSlotLevel(track: model.selected, slot: slot, on: on, flip: flip, color: accent)
                         .frame(height: 4)
                     Text(model.modDestName(slot: slot))
-                        .font(Theme.mono(8))
+                        .font(Theme.Fonts.axis)
                         .lineLimit(1)
                         .minimumScaleFactor(0.7)
                         .foregroundStyle(Theme.dim)

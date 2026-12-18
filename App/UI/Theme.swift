@@ -71,6 +71,48 @@ enum Theme {
     static func mono(_ size: CGFloat, weight: Font.Weight = .medium) -> Font {
         .system(size: size, weight: weight, design: .monospaced)
     }
+
+    /// Corner radii by what is rounded, so blocks of the same kind match.
+    enum Radius {
+        /// Tiny badges and lit bits inside a control (tempo badge, mute fill, waveform markers).
+        static let tag: CGFloat = 3
+        /// The mixer strip's small buttons and meters.
+        static let small: CGFloat = 5
+        /// Segments and choice cells.
+        static let control: CGFloat = 6
+        /// Track pads, header pills, choice boxes.
+        static let block: CGFloat = 8
+        /// Large panels: the waveform, the EQ graph, transport buttons.
+        static let panel: CGFloat = 10
+        /// The projects sheet's cards.
+        static let card: CGFloat = 14
+        /// The shown page's tab.
+        static let pill: CGFloat = 18
+    }
+
+    /// Text styles by role (all monospaced but `icon`).
+    enum Fonts {
+        /// Segment and button titles.
+        static let button = mono(10, weight: .semibold)
+        /// The name under a knob, switch or choice.
+        static let label = mono(9, weight: .semibold)
+        /// Values and readouts: a knob's value, times on the waveform.
+        static let value = mono(10)
+        /// Track names and panel titles.
+        static let title = mono(13, weight: .bold)
+        /// Page tabs, EQ band names, mute / solo.
+        static let tab = mono(11, weight: .bold)
+        /// Effect names on the FX rail, waveform tags.
+        static let strong = mono(9, weight: .bold)
+        /// Secondary lines under a title.
+        static let small = mono(9)
+        /// Tiny badges: CPU, tempo, a mixer button's letter.
+        static let tag = mono(8, weight: .bold)
+        /// Graph axes and the smallest captions.
+        static let axis = mono(8)
+        /// Icons in transport and MIX buttons.
+        static let icon = Font.system(size: 14, weight: .semibold)
+    }
 }
 
 /// A thin dividing line, the same everywhere: a horizontal one fills the width, a vertical one the height.

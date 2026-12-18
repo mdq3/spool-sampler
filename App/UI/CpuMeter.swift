@@ -15,7 +15,7 @@ struct CpuMeter: View {
     var body: some View {
         VStack(spacing: 4) {
             Text("CPU")
-                .font(Theme.mono(8, weight: .bold))
+                .font(Theme.Fonts.tag)
                 .foregroundStyle(Theme.dim)
                 .lineLimit(1)
             bar
@@ -23,7 +23,7 @@ struct CpuMeter: View {
         .fixedSize()
         .padding(.horizontal, 7)
         .frame(height: 28)
-        .background(Theme.panel, in: RoundedRectangle(cornerRadius: 8))
+        .background(Theme.panel, in: RoundedRectangle(cornerRadius: Theme.Radius.block))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("CPU load \(model.cpu.load) percent")
     }

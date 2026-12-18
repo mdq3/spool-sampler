@@ -97,7 +97,7 @@ struct TempoPad: View {
                             Text("\(Int(model.value(SC_G_TEMPO).rounded())) · \(model.meterText)")
                                 .fixedSize()
                         }
-                        .font(Theme.mono(10, weight: .semibold))
+                        .font(Theme.Fonts.button)
                         .lineLimit(1)
                         .fixedSize()
                     BeatLights(count: beats, current: c.running != 0 ? Int(c.beat) : nil,
@@ -107,7 +107,7 @@ struct TempoPad: View {
             .foregroundStyle(Theme.global)
             .padding(.horizontal, 10)
             .frame(height: 28)
-            .background(Theme.panel, in: RoundedRectangle(cornerRadius: 8))
+            .background(Theme.panel, in: RoundedRectangle(cornerRadius: Theme.Radius.block))
         }
         .buttonStyle(.plain)
         .accessibilityLabel("Tempo \(Int(model.value(SC_G_TEMPO).rounded())) BPM, \(model.meterText)")

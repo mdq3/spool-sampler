@@ -15,7 +15,7 @@ struct EQPanel: View {
         VStack(alignment: .leading, spacing: 14) {
             VStack(alignment: .leading, spacing: 8) {
                 Text("Track \(track + 1) EQ")
-                    .font(Theme.mono(13, weight: .bold))
+                    .font(Theme.Fonts.title)
                     .foregroundStyle(Theme.text) // as on the track pads
                     .accessibilityAddTraits(.isHeader)
                     .frame(maxWidth: .infinity, minHeight: 26)
@@ -48,7 +48,7 @@ private struct EQBandPicker: View {
                     model.nav.eqBand = band
                 } label: {
                     Text(band.title)
-                        .font(Theme.mono(11, weight: .bold))
+                        .font(Theme.Fonts.tab)
                 }
                 .frame(height: 30)
                 .accessibilityLabel(EQGraph.accessibilityName(band))
@@ -103,8 +103,8 @@ struct EQGraph: View {
             .highPriorityGesture(drag(in: size, curves))
             .simultaneousGesture(pinch)
         }
-        .background(Theme.panel, in: RoundedRectangle(cornerRadius: 10))
-        .clipShape(RoundedRectangle(cornerRadius: 10))
+        .background(Theme.panel, in: RoundedRectangle(cornerRadius: Theme.Radius.panel))
+        .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.panel))
     }
 
     // MARK: - Geometry
@@ -170,11 +170,11 @@ struct EQGraph: View {
         }
         for (hz, label) in [(50, "50"), (100, "100"), (200, "200"), (500, "500"), (1000, "1k"), (2000, "2k"),
                             (5000, "5k"), (10000, "10k")] as [(Float, String)] {
-            ctx.draw(Text(label).font(Theme.mono(8)).foregroundStyle(Theme.dim),
+            ctx.draw(Text(label).font(Theme.Fonts.axis).foregroundStyle(Theme.dim),
                      at: CGPoint(x: x(hz, w) + 2, y: h - 4), anchor: .bottomLeading)
         }
         for db in [12, 6, -6, -12] as [Float] {
-            ctx.draw(Text(String(format: "%+.0f", db)).font(Theme.mono(8)).foregroundStyle(Theme.dim),
+            ctx.draw(Text(String(format: "%+.0f", db)).font(Theme.Fonts.axis).foregroundStyle(Theme.dim),
                      at: CGPoint(x: w - 4, y: y(db, h)), anchor: .trailing)
         }
 
@@ -228,7 +228,7 @@ struct EQGraph: View {
         let selected = model.nav.eqBand == band
         let p = position(band, size, curves)
         return Text(band.title)
-            .font(Theme.mono(band.title.count > 1 ? 9 : 11, weight: .bold))
+            .font(band.title.count > 1 ? Theme.Fonts.strong : Theme.Fonts.tab)
             .foregroundStyle(selected ? Theme.onAccent : Theme.text)
             .frame(width: Self.nodeSize, height: Self.nodeSize)
             .background(Circle().fill(selected ? (on ? accent : Theme.dim) : Theme.panelHi))

@@ -134,7 +134,7 @@ private struct FXRail: View {
         VStack(alignment: .leading, spacing: 7) {
             HStack(spacing: 4) {
                 Text(fx.shortTitle)
-                    .font(Theme.mono(9, weight: .bold))
+                    .font(Theme.Fonts.strong)
                     .foregroundStyle(on || selected ? Theme.text : Theme.dim)
                 Spacer(minLength: 0)
                 if !on {
@@ -348,14 +348,14 @@ private struct GainReductionMeter: View {
         let db = on ? track.compReduction : 0
         HStack(spacing: 8) {
             Text("GAIN REDUCTION")
-                .font(Theme.mono(9, weight: .bold))
+                .font(Theme.Fonts.strong)
                 .lineLimit(1)
                 .fixedSize()
                 .foregroundStyle(Theme.dim)
             BarMeter(fraction: Double(db / Self.range), fill: accent)
                 .frame(height: 6)
             Text(db >= 0.05 ? String(format: "−%.1f dB", db) : "0 dB")
-                .font(Theme.mono(9, weight: .semibold))
+                .font(Theme.Fonts.label)
                 .foregroundStyle(Theme.dim)
                 .monospacedDigit()
                 .frame(width: 52, alignment: .trailing)

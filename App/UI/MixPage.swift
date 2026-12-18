@@ -59,14 +59,14 @@ struct MixTabBar: View {
             ForEach([MixTab.mixer, .eq, .buses]) { tab in
                 SegmentButton(selected: model.nav.mixTab == tab) { model.nav.mixTab = tab } label: {
                     Text(tab.title)
-                        .font(Theme.mono(10, weight: .semibold))
+                        .font(Theme.Fonts.button)
                 }
                 .frame(maxWidth: tab == .eq ? 56 : .infinity)
                 .frame(height: 34)
             }
             SegmentButton(selected: model.nav.mixTab == .clock) { model.nav.mixTab = .clock } label: {
                 Image(systemName: "metronome")
-                    .font(.system(size: 14, weight: .semibold))
+                    .font(Theme.Fonts.icon)
             }
             .frame(width: 40, height: 34)
             .accessibilityLabel("Clock")

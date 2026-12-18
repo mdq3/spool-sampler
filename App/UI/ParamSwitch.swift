@@ -23,7 +23,7 @@ struct ParamSwitch: View {
                 .disabled(disabled)
 
             Text(label)
-                .font(Theme.mono(9, weight: .semibold))
+                .font(Theme.Fonts.label)
                 .foregroundStyle(Theme.dim)
                 .lineLimit(1)
                 .minimumScaleFactor(0.75)

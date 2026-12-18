@@ -62,13 +62,13 @@ struct PadButton: View {
     var body: some View {
         Button(action: action) {
             VStack(spacing: 4) {
-                Image(systemName: systemImage).font(.system(size: 14, weight: .semibold))
-                Text(title).font(Theme.mono(10, weight: .semibold))
+                Image(systemName: systemImage).font(Theme.Fonts.icon)
+                Text(title).font(Theme.Fonts.button)
             }
             .frame(maxWidth: .infinity, minHeight: height)
             .foregroundStyle(lit ? (litFill == nil ? Theme.onAccent : Theme.onTransportLit)
                              : (isEnabled ? tint : Theme.dim.opacity(0.5)))
-            .background(lit ? (litFill ?? tint) : Theme.panel, in: RoundedRectangle(cornerRadius: 10))
+            .background(lit ? (litFill ?? tint) : Theme.panel, in: RoundedRectangle(cornerRadius: Theme.Radius.panel))
         }
         .buttonStyle(.plain)
     }
@@ -86,10 +86,10 @@ struct ClearButton: View {
             confirming = true
         } label: {
             Image(systemName: "trash")
-                .font(.system(size: 14, weight: .semibold))
+                .font(Theme.Fonts.icon)
                 .frame(width: 56, height: 64)
                 .foregroundStyle(isEnabled ? Theme.record : Theme.dim.opacity(0.5))
-                .background(Theme.panel, in: RoundedRectangle(cornerRadius: 10))
+                .background(Theme.panel, in: RoundedRectangle(cornerRadius: Theme.Radius.panel))
         }
         .buttonStyle(.plain)
         .accessibilityLabel("Clear track \(trackNumber)")

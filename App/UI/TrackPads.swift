@@ -44,7 +44,7 @@ private struct SampleMenu: ViewModifier {
         let empty = menu.empty
         let number = track + 1
         content
-            .contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: 8))
+            .contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: Theme.Radius.block))
             .contextMenu {
                 Button(menu.muted ? "Unmute" : "Mute",
                        systemImage: menu.muted ? "speaker.wave.2" : "speaker.slash") { model.toggleMute(track: track) }
@@ -180,7 +180,7 @@ private struct TrackPad: View {
         VStack(alignment: .leading, spacing: 5) {
             HStack {
                 Text("Track \(index + 1)")
-                    .font(Theme.mono(13, weight: .bold))
+                    .font(Theme.Fonts.title)
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
                     .opacity(audible ? 1 : 0.4)
@@ -189,7 +189,7 @@ private struct TrackPad: View {
             }
             HStack(spacing: 3) {
                 Text(state.isEmpty ? "—" : modeLabel)
-                    .font(Theme.mono(9))
+                    .font(Theme.Fonts.small)
                     .foregroundStyle(Theme.dim)
                     .opacity(audible ? 1 : 0.4)
                 Spacer(minLength: 0)
@@ -209,7 +209,7 @@ private struct TrackPad: View {
         }
         .padding(8)
         .frame(maxWidth: .infinity)
-        .background(selected ? Theme.padSelected : Theme.panel, in: RoundedRectangle(cornerRadius: 8))
+        .background(selected ? Theme.padSelected : Theme.panel, in: RoundedRectangle(cornerRadius: Theme.Radius.block))
         .foregroundStyle(Theme.text)
         .accessibilityElement()
         .accessibilityLabel("Track \(index + 1), \(state.statusLabel)\(tempoLabel)\(soloed ? ", soloed" : "")\(muted ? ", muted" : "")\(audible ? "" : ", silent")")
@@ -239,23 +239,23 @@ private struct TrackPad: View {
             .foregroundStyle(off ? Theme.onSyncWarn : Theme.dim)
             .padding(.horizontal, off ? 3 : 0)
             .frame(height: 12)
-            .background(off ? Theme.syncWarn : .clear, in: RoundedRectangle(cornerRadius: 3))
+            .background(off ? Theme.syncWarn : .clear, in: RoundedRectangle(cornerRadius: Theme.Radius.tag))
             .opacity(audible ? 1 : 0.4)
     }
 
     /// MUTE / SOLO marker under the status icon, lit like the mixer's M / S buttons.
     private func badge(_ title: String, fill: Color, text: Color) -> some View {
         Text(title)
-            .font(Theme.mono(8, weight: .bold))
+            .font(Theme.Fonts.tag)
             .foregroundStyle(text)
             .frame(width: 12, height: 12)
-            .background(fill, in: RoundedRectangle(cornerRadius: 3))
+            .background(fill, in: RoundedRectangle(cornerRadius: Theme.Radius.tag))
     }
 
     @ViewBuilder private var statusDot: some View {
         if state.isCountingIn {
             Text("\(state.countIn)") // beats left of the count-in
-                .font(Theme.mono(11, weight: .bold))
+                .font(Theme.Fonts.tab)
                 .foregroundStyle(Theme.record)
                 .contentTransition(.numericText(countsDown: true))
         } else {
