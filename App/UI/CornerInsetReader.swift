@@ -7,8 +7,6 @@ struct CornerInset: Equatable {
     /// Room to leave at the leading edge, measured from the view's own edge. 0 where nothing is in the corner (iPhone, a
     /// full-screen iPad app, iPadOS before 26).
     var leading: CGFloat = 0
-    /// The view's width, so the caller can tell how much room is left after `leading`.
-    var width: CGFloat = 0
 }
 
 /// Reads `CornerInset` for the view it's the background of, and reports it whenever it changes (a window resized,
@@ -49,7 +47,7 @@ struct CornerInsetReader: UIViewRepresentable {
         }
 
         private func report() {
-            var inset = CornerInset(width: bounds.width)
+            var inset = CornerInset()
             if window != nil, #available(iOS 26.0, *) {
                 inset.leading = max(0, directionalEdgeInsets(for: .safeArea(cornerAdaptation: .horizontal)).leading)
             }

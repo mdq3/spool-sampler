@@ -14,7 +14,7 @@ ROOT = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)),
 GROUPS = {
     "phones": [
         ("se-3", "iPhone SE", 2),
-        ("13-mini", "13 mini", 3),
+        ("13-mini", "13 mini", 2.88),  # native scale: 1080 px wide for 375 pt
         ("17e", "iPhone 17e", 3),
         ("17", "iPhone 17", 3),
         ("15-pro-max", "15 Pro Max", 3),
@@ -51,7 +51,7 @@ def sheet(group, devices, screen, font):
         path = os.path.join(ROOT, folder, screen)
         if os.path.exists(path):
             im = Image.open(path).convert("RGB")
-            shots.append((im, f"{label} {im.width // scale}x{im.height // scale}", scale))
+            shots.append((im, f"{label} {round(im.width / scale)}x{round(im.height / scale)}", scale))
     if not shots:
         return
     tallest = max(im.height / scale for im, _, scale in shots)  # points

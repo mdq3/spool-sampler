@@ -58,8 +58,9 @@ Portrait on all four, landscape on the smallest and largest (rotate with the too
 On iPadOS 26 and later, Split View and Slide Over are window tiles: with **Windowed Apps** on, the window's controls
 (the three dots at its top left) hold a menu, opened by a long press on the green one: *Move & Resize* (left, right,
 top or bottom half), *Fill & Arrange* (fill, halves, thirds, quarters) and *Enter Slide Over*. Each tile is a fixed
-size, so the captures can be repeated. Turn on Windowed Apps once per simulator, in Settings → Multitasking & Gestures
-(it's kept). Stage Manager's freely sized windows land between these sizes; the bottom-right corner of a window
+size, so the captures can be repeated. Windowed Apps is on by default in new simulators (Settings → Multitasking &
+Gestures, if one isn't). *Left half* can tuck the window off the left edge, showing the home screen: tap the edge
+(x ≈ 20) to bring it back. Stage Manager's freely sized windows land between these sizes; the bottom-right corner of a window
 resizes it by dragging, for spot checks.
 
 | Folder | Device, tile | Window (pt, about) | Why |
@@ -94,13 +95,19 @@ The "Spool …" simulators aren't Xcode defaults; `scripts/layout/prepare.sh` cr
    ```bash
    scripts/layout/prepare.sh ipads
    ```
-3. On each device, launch Spool and screenshot the screens below, saving each one as
-   `build/screenshots/<folder>/<NN-name>.png`:
+3. On each full-screen device, capture the screens below into `build/screenshots/<folder>/<NN-name>.png`:
    ```bash
-   xcrun simctl io <udid> screenshot build/screenshots/<folder>/<NN-name>.png
+   scripts/layout/capture.sh <udid> <folder>
    ```
-   Drive the app with the iOS Simulator tool: attach, launch, tap, screenshot. Each simulator needs access granted
-   once in Desktop's simulator panel, and at most 4 panels can be attached at a time (detach the ones you're done with).
+   It relaunches Spool once per screen with `SPOOL_LAYOUT_SCREEN=<NN-name>` set, which opens that page in DEBUG builds
+   (`App/Model/LayoutScreen.swift`), then screenshots it. Pass `--display 1` (closed) or `--display 3` (open) on the
+   Duo, in the matching posture; the screen that's off comes out black. A few screens can be named after the folder to
+   redo just those.
+
+   **Windows can't be captured this way**: a relaunch drops a tile and Slide Over and comes back full screen. Set the
+   tile with the iOS Simulator tool, then move between the five *windows* screens by tapping the tabs, with
+   `xcrun simctl io <udid> screenshot build/screenshots/<folder>/<NN-name>.png` after each. Each simulator needs
+   access granted once in Desktop's simulator panel, and at most 4 panels can be attached at a time.
 4. Build the side-by-side sheets in `build/screenshots/compare/<group>/` (phones, duo, ipads, windows); each shot
    is scaled by its size in points, so the sheets show true relative sizes:
    ```bash
@@ -156,11 +163,24 @@ The reference device and the 18 Pro Max fit every screen. On smaller phones noth
   header row); now only their labels are clipped.
 - 13 mini: not captured yet (simulator access hadn't been granted).
 
-## Findings, 2026-12-18 (first iPad and Duo look; not a full pass)
+## Findings, 2026-12-18 (full pass: phones, Duo, iPads, windows)
 
+Fixed since the first look:
 - Tab bar: on iPad and the Duo it spanned the whole screen while the tray stopped at the column; it now lines up with
   the tray.
-- Window controls: in windowed mode (half tiles, narrow windows) the three dots covered the SPOOL logo. Fixed: the
-  header starts after them (`CornerInsetReader`, the corner-adapted safe area), and where that leaves the header
-  narrower than an iPhone SE's, the wordmark goes and the reel stays.
-- Pro 13 top half and Duo open: with a tray up, the waveform is a strip and only two rows of controls show.
+- Window controls: in narrow windows the three dots covered the SPOOL logo. Where they're over the header
+  (`CornerInsetReader`, the corner-adapted safe area), the logo is hidden and the dots take its place; the header keeps
+  clear of them, so the buttons on the right never slide under.
+
+Nothing overlaps anywhere and every screen is reachable. What doesn't fit without scrolling is all about **height**:
+- Short screens (SE 667, Duo open 669, Pro 13 top half 683, Duo closed 678, iPad mini landscape 744): with the tray up,
+  TAPE's RECORDING row, the mixer's PAN row and the EQ's band knobs sit below the fold. The Duo open and the top half
+  are the worst: wide enough for a lot more, but the waveform and tray split ~670 pt.
+  Accepted (2026-12-18): the panel scrolls, so this isn't treated as a bug.
+- 13 mini, 17e: the mixer's DRIVE labels are cut; otherwise like the 17.
+- Project name: "UNT…" or folder icon only below a Pro Max width, in narrow windows too.
+
+Width is fine at every size, from Slide Over (375) to the Pro 13 in landscape. On wide screens the 720 pt column leaves
+about a third of the screen empty (Pro 13 landscape, Duo open).
+
+The 13 mini renders at 375 × 812 pt, scaled down to its 1080 px screen; `compare.py` reads it at 2.88 px/pt.

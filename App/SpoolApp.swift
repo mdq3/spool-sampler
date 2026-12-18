@@ -15,6 +15,9 @@ struct SpoolApp: App {
                 .task {
                     // Unit tests run inside the app: leave the audio (and its mic prompt) off.
                     guard !Self.isRunningTests else { return }
+                    #if DEBUG
+                    if let screen = AppModel.layoutScreen { model.showLayoutScreen(screen) }
+                    #endif
                     await model.start()
                 }
         }

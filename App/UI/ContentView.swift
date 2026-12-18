@@ -210,10 +210,6 @@ struct HeaderBar: View {
     /// Room taken by an iPad window's controls at the header's leading end (0 elsewhere).
     @State private var corner = CornerInset()
 
-    /// The header is never narrower than this with the wordmark showing: an iPhone SE's (375 pt less the screen's
-    /// side padding). Where a window's controls leave less, the wordmark goes and the reel stays.
-    private static let wordmarkWidth: CGFloat = 347
-
     private struct ErrorWatch: Equatable {
         let status: AudioEngine.Status
         let active: Bool
@@ -222,9 +218,10 @@ struct HeaderBar: View {
     var body: some View {
         HStack(spacing: 10) {
             HStack(spacing: 7) {
-                SpoolLogo()
-                    .frame(height: 15)
-                if corner.width - corner.leading >= Self.wordmarkWidth || corner.leading == 0 {
+                // No logo where a window's controls sit over the header's leading end: they take its place.
+                if corner.leading == 0 {
+                    SpoolLogo()
+                        .frame(height: 15)
                     Text("SPOOL")
                         .font(Theme.mono(18, weight: .bold))
                         .tracking(4)
@@ -250,7 +247,7 @@ struct HeaderBar: View {
             TempoPad()
         }
         // Clear of an iPad window's controls, which sit over the header's leading end when the window is narrower
-        // than the content column. The reader is outside this padding, so it measures the header's whole width.
+        // than the content column, so the buttons on the right never slide under them.
         .padding(.leading, corner.leading)
         .background(CornerInsetReader { corner = $0 })
         .task(id: ErrorWatch(status: model.audioStatus, active: scenePhase == .active)) {
