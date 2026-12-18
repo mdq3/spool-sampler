@@ -111,7 +111,7 @@ public:
     /// Tempo-synced grains (SC_P_GRAIN_SYNC) land on the clock's grid: where the next process() begins in quarter notes
     /// (Clock::blockQuarters) and quarter notes a frame, or `running` false (they keep the tempo then, from `bpm`).
     void setClock(bool running, double quarters, double quartersPerFrame, float bpm) {
-        if (running && !clockRunning_) grainPrevQ_ = envPrevQ_ = -1.0; // the clock (re)started at 0: a grain on its first frame
+        if (running && !clockRunning_) grainPrevQ_ = envPrevQ_ = compPrevQ_ = -1.0; // the clock (re)started at 0: a grain on its first frame
         clockRunning_ = running;
         clockQ_ = quarters;
         clockQpf_ = quartersPerFrame;
@@ -123,6 +123,14 @@ public:
     /// Restarts of the stretcher left in this render (shared by the engine's tracks; each costs a burst of FFTs). A
     /// track over it restarts in a later render, its jump heard that much later. Null: no limit.
     void setStretchBudget(int *budget) { stretchBudget_ = budget; }
+    /// The compressor's track keys (SC_COMP_KEY_TRACK1…): each track's output peak over its last block, read while
+    /// this track renders (the engine's array, SC_NUM_TRACKS long), and which of them is this track's own.
+    void setKeyLevels(const float *levels, int self) {
+        keyLevels_ = levels;
+        self_ = self;
+    }
+    /// Audio thread: the output peak (after level and mute) of the last block, as a compressor key.
+    float blockPeak() const { return blockPeak_; }
     static constexpr int kMaxLatency = 8192;
 
     // ---- shared with UI thread ----
@@ -138,6 +146,7 @@ public:
     std::atomic<float> playheadOut{0}, chopPlayheadOut{-1}, grainCenterOut{0}, loopStartOut{0}, loopLengthOut{1}, peakOut{0};
     std::atomic<int> sliceOut{0}, numSlicesOut{8};
     std::atomic<float> head2PlayheadOut{-1};
+    std::atomic<float> compReductionOut{0}; // dB
     std::atomic<float> modOut[SC_NUM_MODS];
     std::atomic<int> grainCountOut{0};
     std::atomic<float> grainPosOut[SC_MAX_GRAINS];
@@ -213,6 +222,7 @@ private:
     void fxCrush(float *sigL, float *sigR, int n);
     void fxRing(float *sigL, float *sigR, int n);
     void fxFilter(float *sigL, float *sigR, int n);
+    void fxComp(float *sigL, float *sigR, int n);
     void fxComb(float *sigL, float *sigR, int n);
     void resetFilterState();
 
@@ -360,7 +370,7 @@ private:
     double ringPhase_ = 0;
     Ramp ringMix_, crushMix_, filterMix_;
     // chain order as applied (SC_P_FX_ORDER), and the duck that hides a change of order
-    int32_t order_[SC_NUM_INSERTS] = {SC_FX_CRUSH, SC_FX_RING, SC_FX_PITCH, SC_FX_PHASER, SC_FX_CHORUS, SC_FX_FILTER};
+    int32_t order_[SC_NUM_INSERTS] = {SC_FX_CRUSH, SC_FX_RING, SC_FX_PITCH, SC_FX_PHASER, SC_FX_CHORUS, SC_FX_FILTER, SC_FX_COMP};
     int orderCode_ = 0;
     float duckGain_ = 1;
     int duckHold_ = 0; // samples left at silence after a swap
@@ -371,6 +381,14 @@ private:
     static constexpr float kOrderHoldSeconds = 0.048f;
     Phaser phaser_;
     Chorus chorus_;
+    Compressor comp_;
+    // Its keys: the other tracks' output peaks (setKeyLevels), and the clock's hits (SC_COMP_KEY_CLOCK): the clock's
+    // position at the last frame (quarters, -1: just started) and frames left of the hit sounding.
+    const float *keyLevels_ = nullptr;
+    int self_ = -1;
+    float blockPeak_ = 0;
+    double compPrevQ_ = -1.0;
+    int compHitLeft_ = 0;
     Eq eq_;
     PitchShifter pitch_;
 

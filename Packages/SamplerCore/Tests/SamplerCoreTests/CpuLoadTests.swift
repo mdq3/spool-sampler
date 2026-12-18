@@ -33,7 +33,7 @@ import Testing
     }
 
     /// Everything at once: four tracks playing dense grain clouds through every insert (the pitch shifter with both
-    /// doublers, the comb filter), the EQ at 24 dB/oct, drive, all LFOs, both sends, the click, and both echo
+    /// doublers, the comb filter, the compressor keyed by another track or the clock), the EQ at 24 dB/oct, drive, all LFOs, both sends, the click, and both echo
     /// cancellers on the mic. Prints how many times faster than real time it renders and the worst buffer's load.
     /// Mostly meant to catch a change that makes rendering much costlier: a Mac is several times faster than a phone,
     /// so the numbers here are not the phone's. Meaningful in release builds: `swift test -c release --filter CpuLoad`.
@@ -63,7 +63,8 @@ import Testing
             h.set(SC_P_GRAIN_SIZE, maxOf(SC_P_GRAIN_SIZE), track: t)
             h.set(SC_P_GRAIN_SPRAY, 0.5, track: t)
             h.set(SC_P_GRAIN_SPREAD, 1, track: t)
-            for mix in [SC_P_CRUSH_MIX, SC_P_RING_MIX, SC_P_PITCH_MIX, SC_P_PHASER_MIX, SC_P_CHORUS_MIX, SC_P_FILTER_MIX] {
+            for mix in [SC_P_CRUSH_MIX, SC_P_RING_MIX, SC_P_PITCH_MIX, SC_P_PHASER_MIX, SC_P_CHORUS_MIX, SC_P_FILTER_MIX,
+                        SC_P_COMP_MIX] {
                 h.set(mix, 1, track: t)
             }
             h.set(SC_P_CRUSH_BITS, 8, track: t)
@@ -78,6 +79,8 @@ import Testing
             h.set(SC_P_RESONANCE, 0.8, track: t)
             h.set(SC_P_FILTER_KEY, 3, track: t)
             h.set(SC_P_DRIVE, 0.5, track: t)
+            // Each track's compressor keyed by the next track (the last by the clock).
+            h.set(SC_P_COMP_KEY, Float(t < 3 ? Int32(SC_COMP_KEY_TRACK1.rawValue) + t + 1 : Int32(SC_COMP_KEY_CLOCK.rawValue)), track: t)
             h.set(SC_P_EQ_ON, 1, track: t)
             h.set(SC_P_EQ_HP_FREQ, 80, track: t)
             h.set(SC_P_EQ_HP_SLOPE, 1, track: t)

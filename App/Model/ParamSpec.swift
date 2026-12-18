@@ -80,7 +80,9 @@ struct ParamSpec: Identifiable, Sendable {
             if isDiscrete { return String(format: "%+dst", Int(v.rounded())) }
             return String(format: "%+.1fst", v)
         case SC_UNIT_MS:
-            return v >= 1000 ? String(format: "%.2fs", v / 1000) : "\(Int(v.rounded()))ms"
+            if v >= 1000 { return String(format: "%.2fs", v / 1000) }
+            // Under 10 ms, a fraction shows (the compressor's ATTACK goes down to 0.5 ms).
+            return v < 9.95 && abs(v - v.rounded()) > 0.05 ? String(format: "%.1fms", v) : "\(Int(v.rounded()))ms"
         case SC_UNIT_SECONDS:
             return String(format: "%.2fs", v)
         case SC_UNIT_PER_SECOND:
@@ -114,6 +116,8 @@ struct ParamSpec: Identifiable, Sendable {
             // Boost / cut (EQ gains): signed, to a tenth.
             if isBipolar { return abs(v) < 0.05 ? "0dB" : String(format: "%+.1fdB", v) }
             return String(format: "%.0fdB", v)
+        case SC_UNIT_RATIO:
+            return v < 9.95 ? String(format: "%.1f:1", v) : String(format: "%.0f:1", v)
         case SC_UNIT_BPM:
             return "\(Int(v.rounded())) BPM"
         default:

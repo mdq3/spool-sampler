@@ -95,6 +95,8 @@ Design pillars
   - [x] Reverse delay
   - [x] Pitch shifter (with doubler)
   - [x] Comb filter
+  - [x] Compressor insert (soft knee, MAKEUP, MIX for parallel compression), keyed by itself, the clock (pumping on
+        a note value) or another track's output; gain reduction metered on its panel
   - [x] Time stretch: KEEP PITCH on the TAPE page (Loop: Signalsmith Stretch read ahead of the head; Grain: grains
         keep PITCH), "Stretch to …x" on the pad menu when off the clock
     - [x] Chop mode: slice-based (slices at their own pitch, cut short or stopping at their end)

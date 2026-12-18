@@ -53,7 +53,9 @@ inline bool isModNoteParam(int id) {
     return id >= SC_P_MOD1_SHAPE && id < SC_P_MOD1_SHAPE + SC_NUM_MODS * SC_MOD_FIELDS &&
            (id - SC_P_MOD1_SHAPE) % SC_MOD_FIELDS == SC_MOD_NOTE;
 }
-inline bool isNoteParam(int id) { return id == SC_P_GRAIN_NOTE || id == SC_G_DELAY_NOTE || isModNoteParam(id); }
+inline bool isNoteParam(int id) {
+    return id == SC_P_GRAIN_NOTE || id == SC_G_DELAY_NOTE || id == SC_P_COMP_NOTE || isModNoteParam(id);
+}
 inline int noteIndex(int id, float value) {
     int v = (int)(value + 0.5f);
     v = v < 0 ? 0 : v >= kNoteCount ? kNoteCount - 1 : v;

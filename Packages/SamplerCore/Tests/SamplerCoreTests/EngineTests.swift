@@ -23,7 +23,8 @@ final class Harness {
     func allSwitchesOn() {
         let inserts: [(SCParamID, SCParamID)] = [(SC_P_CRUSH_ON, SC_P_CRUSH_MIX), (SC_P_RING_ON, SC_P_RING_MIX),
                                                  (SC_P_PITCH_ON, SC_P_PITCH_MIX), (SC_P_PHASER_ON, SC_P_PHASER_MIX),
-                                                 (SC_P_CHORUS_ON, SC_P_CHORUS_MIX), (SC_P_FILTER_ON, SC_P_FILTER_MIX)]
+                                                 (SC_P_CHORUS_ON, SC_P_CHORUS_MIX), (SC_P_FILTER_ON, SC_P_FILTER_MIX),
+                                                 (SC_P_COMP_ON, SC_P_COMP_MIX)]
         for t: Int32 in 0..<Int32(SC_NUM_TRACKS) {
             for (on, mix) in inserts {
                 set(on, 1, track: t)
@@ -1082,7 +1083,8 @@ func destIndex(of p: SCParamID) -> Float {
         #expect(seen.count == Int(SC_FX_ORDER_COUNT))
         var first = [Int32](repeating: -1, count: Int(SC_NUM_INSERTS))
         sc_fx_order_decode(0, &first)
-        #expect(first == [SC_FX_CRUSH, SC_FX_RING, SC_FX_PITCH, SC_FX_PHASER, SC_FX_CHORUS, SC_FX_FILTER].map { Int32($0.rawValue) })
+        #expect(first == [SC_FX_CRUSH, SC_FX_RING, SC_FX_PITCH, SC_FX_PHASER, SC_FX_CHORUS, SC_FX_FILTER, SC_FX_COMP]
+            .map { Int32($0.rawValue) })
         #expect(sc_fx_order_encode([0, 0, 1, 2, 3]) == -1)
         #expect(sc_fx_order_encode([0, 1, 2, 3, 9]) == -1)
     }

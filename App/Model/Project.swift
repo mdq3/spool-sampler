@@ -408,7 +408,11 @@ extension AppModel {
             }
             // Every LFO starts its cycle afresh, together (free-running ones would carry the old phase over).
             command(SC_CMD_RESET_LFOS, track: t)
-            let order = (track?.fxOrder ?? []).map { Int32($0) }
+            var order = (track?.fxOrder ?? []).map { Int32($0) }
+            // Saved before the compressor: it joins the end of the chain.
+            if order.count == Int(SC_NUM_INSERTS) - 1 && !order.contains(Int32(SC_FX_COMP.rawValue)) {
+                order.append(Int32(SC_FX_COMP.rawValue))
+            }
             let code = order.count == Int(SC_NUM_INSERTS) ? sc_fx_order_encode(order) : -1
             set(SC_P_FX_ORDER, Float(max(0, code)), track: t)
             if let clip { pendingPastes.append((t, clip)) }

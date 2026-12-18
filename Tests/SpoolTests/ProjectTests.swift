@@ -376,6 +376,20 @@ import Testing
         #expect(m.value(SC_G_MASTER) == m.spec(SC_G_MASTER).defaultValue)
     }
 
+    /// A project saved before the compressor (a six-effect chain) loads its chain with the compressor at the end.
+    @Test func olderChainGetsTheCompressorLast() async throws {
+        let store = tempStore()
+        let m = AppModel.offline(projectStore: store)
+        var data = m.snapshot(name: "Old")
+        data.tracks[0].fxOrder = [SC_FX_FILTER, SC_FX_CHORUS, SC_FX_PITCH, SC_FX_CRUSH, SC_FX_PHASER, SC_FX_RING]
+            .map { Int($0.rawValue) }
+        let id = UUID()
+        try store.save(data, samples: [nil, nil, nil, nil], sampleRate: m.core.sampleRate, id: id)
+        try await m.loadProject(ProjectInfo(id: id, name: "Old", modified: data.modified))
+        m.selectedTrack = 0
+        #expect(m.fxOrder == [SC_FX_FILTER, SC_FX_CHORUS, SC_FX_PITCH, SC_FX_CRUSH, SC_FX_PHASER, SC_FX_RING, SC_FX_COMP])
+    }
+
     @Test func renamedParamsLoadFromTheirFormerName() async throws {
         let store = tempStore()
         let m = AppModel.offline(projectStore: store)

@@ -62,6 +62,7 @@ void Engine::prepare(bool resetParams) {
     for (int t = 0; t < SC_NUM_TRACKS; ++t) {
         tracks_[t].prepare(sr, cap, 0x1234u + 977u * (uint32_t)t, resetParams);
         tracks_[t].setStretchBudget(&stretchBudget_);
+        tracks_[t].setKeyLevels(keyLevels_, t);
     }
     stageL_.assign(cap, 0.0f);
     stageR_.assign(cap, 0.0f);
@@ -390,6 +391,7 @@ void Engine::processBlock(const float *inL, const float *inR, float *outL, float
         std::memcpy(beforeL, dryL, sizeof(float) * (size_t)n);
         std::memcpy(beforeR, dryR, sizeof(float) * (size_t)n);
         tracks_[t].process(inL, inR, rsL, rsR, bus, n);
+        keyLevels_[t] = tracks_[t].blockPeak();
         const int st = tracks_[t].status();
         const bool sounding = (st == SC_TRACK_PLAYING || st == SC_TRACK_OVERDUBBING) && tracks_[t].audible;
         if (sounding && !sounding_[t]) clickCancel_.playbackStarted(now_);

@@ -6,6 +6,7 @@ import Testing
     static let inserts: [(on: SCParamID, mix: SCParamID)] = [
         (SC_P_CRUSH_ON, SC_P_CRUSH_MIX), (SC_P_RING_ON, SC_P_RING_MIX), (SC_P_PITCH_ON, SC_P_PITCH_MIX),
         (SC_P_PHASER_ON, SC_P_PHASER_MIX), (SC_P_CHORUS_ON, SC_P_CHORUS_MIX), (SC_P_FILTER_ON, SC_P_FILTER_MIX),
+        (SC_P_COMP_ON, SC_P_COMP_MIX),
     ]
 
     /// Effects and LFOs start off, with an amount ready to hear; LFOs aim at the first destination.
@@ -45,7 +46,7 @@ import Testing
         #expect(zip(plain, fresh).allSatisfy { abs($0 - $1) < 1e-6 })
     }
 
-    @Test(arguments: 0..<6)
+    @Test(arguments: 0..<7)
     func offInsertIsBypassedAndKeepsItsMix(index: Int) {
         let (on, mix) = Self.inserts[index]
         func render(_ switchOn: Bool) -> [Float] {

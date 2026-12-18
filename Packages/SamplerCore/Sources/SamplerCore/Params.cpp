@@ -90,6 +90,16 @@ struct Table {
         set(SC_P_FILTER_TYPE, "Filter Type", "TYPE", 0, 1, 0, SC_UNIT_CHOICE, false, D);
         set(SC_P_FILTER_KEY, "Comb Key Snap", "KEY", 0, SC_SCALE_COUNT - 1, 0, SC_UNIT_CHOICE, false, D);
         set(SC_P_FILTER_ROOT, "Comb Key Root", "ROOT", 0, 11, 0, SC_UNIT_CHOICE, false, D);
+        set(SC_P_COMP_ON, "Compressor On", "ON", 0, 1, 0, SC_UNIT_CHOICE, false, D);
+        set(SC_P_COMP_KEY, "Comp Sidechain", "KEY", 0, SC_COMP_KEY_TRACK1 + SC_NUM_TRACKS - 1, SC_COMP_KEY_SELF,
+            SC_UNIT_CHOICE, false, D);
+        set(SC_P_COMP_NOTE, "Comp Note", "EVERY", 0, kNoteCount - 1, 10, SC_UNIT_NOTE, false, D); // 1/4
+        set(SC_P_COMP_THRESH, "Comp Threshold", "THRESH", -40, 0, -18, SC_UNIT_DB, M);
+        set(SC_P_COMP_RATIO, "Comp Ratio", "RATIO", 1, 20, 4, SC_UNIT_RATIO, M, false, kLogCurve);
+        set(SC_P_COMP_ATTACK, "Comp Attack", "ATTACK", 0.5f, 100, 10, SC_UNIT_MS, M, false, kLogCurve);
+        set(SC_P_COMP_RELEASE, "Comp Release", "RELEASE", 10, 1000, 150, SC_UNIT_MS, M, false, kLogCurve);
+        set(SC_P_COMP_MAKEUP, "Comp Makeup", "MAKEUP", 0, 24, 0, SC_UNIT_DB, M);
+        set(SC_P_COMP_MIX, "Comp Mix", "MIX", 0, 1, 1, SC_UNIT_PERCENT, M);
         set(SC_P_FX_ORDER, "FX Order", "ORDER", 0, SC_FX_ORDER_COUNT - 1, 0, SC_UNIT_INTEGER, false, D);
         set(SC_P_DRIVE, "Drive", "DRIVE", 0, 1, 0, SC_UNIT_PERCENT, M);
         // EQ frequencies and Qs on a log scale (kLogCurve), as on the EQ's graph, so LFOs sweep them evenly.
@@ -306,6 +316,7 @@ const char *choiceLabel(int id, int index) {
     static const char *noteValues[kNoteCount] = {"1/64", "1/32T", "1/32", "1/16T", "1/16", "1/8T", "1/16D", "1/8",
                                                  "1/4T", "1/8D", "1/4", "1/2T", "1/4D", "1/2", "1/2D", "1/1"};
     static const char *tempoSyncs[] = {"Free", "Tempo"};
+    static const char *compKeys[] = {"Self", "Clock", "T1", "T2", "T3", "T4"};
     static const char *notes[] = {"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"};
 
     auto pick = [index](const char *const *arr, int count) -> const char * {
@@ -322,6 +333,7 @@ const char *choiceLabel(int id, int index) {
     if (id == SC_P_EQ_HP_SLOPE || id == SC_P_EQ_LP_SLOPE) return pick(eqSlopes, 2);
     if (id == SC_P_FILTER_KEY) return pick(scales, SC_SCALE_COUNT);
     if (id == SC_P_FILTER_ROOT) return pick(notes, 12);
+    if (id == SC_P_COMP_KEY) return pick(compKeys, SC_COMP_KEY_TRACK1 + SC_NUM_TRACKS);
     if (id == SC_G_METER) return pick(meters, kMeterChoices);
     if (id == SC_G_CLICK) return pick(clicks, 3);
     if (id == SC_P_LAUNCH) return pick(launches, 3);
@@ -329,7 +341,7 @@ const char *choiceLabel(int id, int index) {
     if (id == SC_P_SCRUB || id == SC_P_KEEP_PITCH || id == SC_P_SNAP_CALIPER || id == SC_P_BOUNCE || id == SC_P_HEAD2 || id == SC_G_DELAY_REVERSE || id == SC_P_MUTE ||
         id == SC_P_SOLO || id == SC_G_REC_DUCK_ON || id == SC_G_REC_ECHO_CANCEL || id == SC_P_CRUSH_ON ||
         id == SC_P_RING_ON || id == SC_P_PITCH_ON || id == SC_P_PHASER_ON || id == SC_P_CHORUS_ON || id == SC_P_FILTER_ON ||
-        id == SC_P_EQ_ON || id == SC_P_EQ_B1_SHAPE || id == SC_P_EQ_B3_SHAPE) // SHELF: Off is a bell
+        id == SC_P_COMP_ON || id == SC_P_EQ_ON || id == SC_P_EQ_B1_SHAPE || id == SC_P_EQ_B3_SHAPE) // SHELF: Off is a bell
         return pick(offOn, 2);
     if (isModParam(id)) {
         static const char *types[] = {"LFO", "Envelope"};

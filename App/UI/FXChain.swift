@@ -35,10 +35,17 @@ struct FXChain: View {
                 .padding(.vertical, 4)
                 .padding(.leading, Self.ruleGap - Self.railInset)
                 .padding(.trailing, Self.ruleGap)
-            column(scrolls: $deviceScrolls) {
-                FXDevice(insert: model.fxSlot)
+            // The effect's header stays put (title, ON switch and its sticky extras); its controls scroll under it.
+            VStack(spacing: 0) {
+                FXDeviceHeader(insert: model.fxSlot)
                     .padding(.top, 4)
-                    .padding(.bottom, 12)
+                    .padding(.bottom, 14)
+                    .contentShape(Rectangle())
+                    .gesture(trayDrag)
+                column(scrolls: $deviceScrolls) {
+                    FXDevice(insert: model.fxSlot)
+                        .padding(.bottom, 12)
+                }
             }
         }
     }
@@ -126,7 +133,7 @@ private struct FXRail: View {
     private func content(_ fx: SCInsert, selected: Bool, mix: Float, on: Bool) -> some View {
         VStack(alignment: .leading, spacing: 7) {
             HStack(spacing: 4) {
-                Text(fx.title)
+                Text(fx.shortTitle)
                     .font(Theme.mono(9, weight: .bold))
                     .foregroundStyle(on || selected ? Theme.text : Theme.dim)
                 Spacer(minLength: 0)
@@ -255,7 +262,7 @@ private struct FlowArrow: Shape {
     }
 }
 
-/// The chosen effect's own controls (two columns, filled from the left) and its MIX dial, straight
+/// The chosen effect's own controls under its header (`FXDeviceHeader`; two columns, filled from the left) and its MIX dial, straight
 /// on the tray (unboxed). With one or two settings, MIX sits centred underneath them; with three or
 /// more, it takes the next cell of the grid (the fourth of a 2 × 2 one, next to the lower setting).
 /// A wide control (the pitch doubler's direction) takes a full row.
@@ -268,20 +275,7 @@ private struct FXDevice: View {
     var body: some View {
         let params = insert.params
         let columns = [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)]
-        let on = model.fxIsOn(insert)
         VStack(alignment: .leading, spacing: 14) {
-            // The title, centred, with the effect's ON switch at the right. The row is the switch's height (an
-            // overlay on the title alone would stick out above the scroll view and be clipped).
-            ZStack(alignment: .trailing) {
-                Text(insert.title)
-                    .font(Theme.mono(12, weight: .bold))
-                    .tracking(2)
-                    .foregroundStyle(on ? Theme.text : Theme.dim)
-                    .frame(maxWidth: .infinity)
-                Toggle(insert.title.capitalized, isOn: Binding(get: { on }, set: { model.set(insert.onParam, $0 ? 1 : 0) }))
-                    .toggleStyle(CellSwitchStyle(accent: Theme.tracks[model.selectedTrack]))
-                    .frame(width: 56, height: 34)
-            }
             if params.count >= 3 {
                 Grid(horizontalSpacing: 8, verticalSpacing: 14) {
                     ForEach(insert.rows, id: \.first!.rawValue) { row in
@@ -309,6 +303,77 @@ private struct FXDevice: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+/// The top of the chosen effect's panel, which stays put while its controls scroll: the title, centred, with the
+/// effect's ON switch at the right, then anything the effect wants always in view (`extras`).
+private struct FXDeviceHeader: View {
+    @Environment(AppModel.self) private var model
+    let insert: SCInsert
+
+    var body: some View {
+        let on = model.fxIsOn(insert)
+        VStack(alignment: .leading, spacing: 14) {
+            ZStack(alignment: .trailing) {
+                Text(insert.title)
+                    .font(Theme.mono(12, weight: .bold))
+                    .tracking(2)
+                    .foregroundStyle(on ? Theme.text : Theme.dim)
+                    .frame(maxWidth: .infinity)
+                Toggle(insert.title.capitalized, isOn: Binding(get: { on }, set: { model.set(insert.onParam, $0 ? 1 : 0) }))
+                    .toggleStyle(CellSwitchStyle(accent: Theme.tracks[model.selectedTrack]))
+                    .frame(width: 56, height: 34)
+            }
+            extras(on: on)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    /// Each effect's sticky items, under the title row (none for most).
+    @ViewBuilder private func extras(on: Bool) -> some View {
+        switch insert {
+        case SC_FX_COMP:
+            GainReductionMeter(db: on ? model.selectedState.compReduction : 0, accent: Theme.tracks[model.selectedTrack])
+        default:
+            EmptyView()
+        }
+    }
+}
+
+/// The compressor's gain reduction now: a bar that grows from the left as it takes more off (to 24 dB), and the
+/// amount.
+private struct GainReductionMeter: View {
+    let db: Float
+    let accent: Color
+
+    private static let range: Float = 24
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Text("GAIN REDUCTION")
+                .font(Theme.mono(9, weight: .bold))
+                .lineLimit(1)
+                .fixedSize()
+                .foregroundStyle(Theme.dim)
+            GeometryReader { geo in
+                ZStack(alignment: .leading) {
+                    Capsule().fill(Theme.line)
+                    Capsule()
+                        .fill(accent)
+                        .frame(width: geo.size.width * CGFloat(min(1, max(0, db) / Self.range)))
+                }
+            }
+            .frame(height: 6)
+            Text(db >= 0.05 ? String(format: "−%.1f dB", db) : "0 dB")
+                .font(Theme.mono(9, weight: .semibold))
+                .foregroundStyle(Theme.dim)
+                .monospacedDigit()
+                .frame(width: 52, alignment: .trailing)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Gain reduction")
+        .accessibilityValue(String(format: "%.1f decibels", db))
     }
 }
 

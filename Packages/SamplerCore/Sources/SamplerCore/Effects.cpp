@@ -607,4 +607,56 @@ void Eq::process(float *l, float *r, int n, const Settings &s, bool on) {
     for (int b = 0; b < kStages; ++b) cur_[b] = tgt[b]; // no drift from the per-sample steps
 }
 
+// ---------------------------------------------------------------- compressor
+
+void Compressor::prepare(float sr) {
+    sr_ = sr;
+    reset();
+}
+
+void Compressor::reset() {
+    grDb_ = 0;
+    active_ = false;
+    mix_.set(0);
+    makeup_.set(1);
+}
+
+float Compressor::staticReductionDb(float levelDb, float threshDb, float ratio) {
+    const float over = levelDb - threshDb;
+    const float slope = 1.0f - 1.0f / std::max(1.0f, ratio);
+    if (2.0f * over <= -kKneeDb) return 0.0f;
+    if (2.0f * over >= kKneeDb) return slope * over;
+    const float k = over + 0.5f * kKneeDb; // inside the knee: a quadratic from 0 to the slope
+    return slope * k * k / (2.0f * kKneeDb);
+}
+
+void Compressor::process(float *l, float *r, int n, const float *key, const Settings &s) {
+    const float mix = clampf(s.mix, 0, 1);
+    mix_.target(mix, n);
+    if (mix <= 0.0f && mix_.cur <= 0.0f) {
+        if (active_) reset();
+        return;
+    }
+    const float makeup = std::pow(10.0f, s.makeupDb / 20.0f);
+    if (!active_) {
+        makeup_.set(makeup);
+        active_ = true;
+    }
+    makeup_.target(makeup, n);
+    const float atk = std::exp(-1.0f / (std::max(0.05f, s.attackMs) * 0.001f * sr_));
+    const float rel = std::exp(-1.0f / (std::max(1.0f, s.releaseMs) * 0.001f * sr_));
+    constexpr float kFloor = 1e-5f; // -100 dB
+    for (int i = 0; i < n; ++i) {
+        const float x = key ? std::fabs(key[i]) : std::max(std::fabs(l[i]), std::fabs(r[i]));
+        const float levelDb = x > kFloor ? 20.0f * std::log10(x) : -100.0f;
+        const float target = staticReductionDb(levelDb, s.threshDb, s.ratio);
+        grDb_ = target + (target > grDb_ ? atk : rel) * (grDb_ - target);
+        const float gain = std::pow(10.0f, -grDb_ / 20.0f) * makeup_.next();
+        const float g = 1.0f + mix_.next() * (gain - 1.0f);
+        l[i] *= g;
+        r[i] *= g;
+    }
+    if (mix <= 0.0f && mix_.cur < 1e-6f) mix_.set(0); // ramp rounding: really off
+}
+
 } // namespace sc

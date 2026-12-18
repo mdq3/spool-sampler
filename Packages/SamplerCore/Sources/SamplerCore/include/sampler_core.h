@@ -23,8 +23,8 @@ extern "C" {
 #define SC_GRAIN_HISTORY 64 /* grain spawns kept per track, see sc_grain_spawns */
 #define SC_MOD_FIELDS 13
 #define SC_SCOPE_SAMPLES 2048 /* live output history per track, see sc_scope */
-#define SC_NUM_INSERTS 6       /* effects in each track's reorderable insert chain */
-#define SC_FX_ORDER_COUNT 720  /* SC_NUM_INSERTS! orders, see SC_P_FX_ORDER */
+#define SC_NUM_INSERTS 7       /* effects in each track's reorderable insert chain */
+#define SC_FX_ORDER_COUNT 5040 /* SC_NUM_INSERTS! orders, see SC_P_FX_ORDER */
 
 typedef struct SCEngine SCEngine;
 
@@ -49,7 +49,8 @@ typedef enum {
     SC_FX_PITCH,
     SC_FX_PHASER,
     SC_FX_CHORUS,
-    SC_FX_FILTER
+    SC_FX_FILTER,
+    SC_FX_COMP
 } SCInsert;
 
 typedef enum {
@@ -136,8 +137,18 @@ typedef enum {
     SC_P_FILTER_KEY,    /* comb type: snap the comb's pitch (after modulation) to the nearest note of a scale.
                            0 = off, 1 = chromatic, then the scales of SCCombScale */
     SC_P_FILTER_ROOT,   /* comb type: the key's root note, 0 = C … 11 = B (unused when off or chromatic) */
+    /* compressor: a stereo-linked peak compressor with a 6 dB soft knee. Its gain reduction is SCTrackState.compReduction. */
+    SC_P_COMP_ON,
+    SC_P_COMP_KEY,      /* what it listens to (SCCompKey): its own input, the clock, or another track's output */
+    SC_P_COMP_NOTE,     /* SC_COMP_KEY_CLOCK: a note value (SC_UNIT_NOTE, 0 = 1/64 … SC_NOTE_COUNT-1 = 1/1) */
+    SC_P_COMP_THRESH,   /* dB; with the clock key, how deep each duck goes (the key hits 0 dBFS) */
+    SC_P_COMP_RATIO,    /* 1..20 (SC_UNIT_RATIO) */
+    SC_P_COMP_ATTACK,   /* ms */
+    SC_P_COMP_RELEASE,  /* ms */
+    SC_P_COMP_MAKEUP,   /* dB of gain after compressing (the wet signal only) */
+    SC_P_COMP_MIX,      /* wet/dry crossfade (0 = dry; 1 = fully compressed; between: parallel compression) */
     SC_P_FX_ORDER,      /* order of the insert chain, 0..SC_FX_ORDER_COUNT-1: see sc_fx_order_decode.
-                           0 = crush → ring → pitch → phaser → chorus → filter. Changes duck the track briefly. */
+                           0 = crush → ring → pitch → phaser → chorus → filter → comp. Changes duck the track briefly. */
     SC_P_DRIVE,
     /* EQ: after the drive, before level/pan (not part of the reorderable insert chain). A high pass, three bands and
        a low pass; sc_eq_response gives its curve, sc_eq_scope the signal either side of it. */
@@ -232,7 +243,7 @@ int32_t sc_rec_bars_count(int32_t value);
 int32_t sc_meter_beats(int32_t value);
 int32_t sc_meter_unit(int32_t value);
 
-/* Note values (SC_UNIT_NOTE: SC_P_GRAIN_NOTE, SC_G_DELAY_NOTE, each SC_MOD_NOTE): straight, dotted (D) and triplet (T) from 1/64 to
+/* Note values (SC_UNIT_NOTE: SC_P_GRAIN_NOTE, SC_G_DELAY_NOTE, SC_P_COMP_NOTE, each SC_MOD_NOTE): straight, dotted (D) and triplet (T) from 1/64 to
    1/1, in order of length. */
 #define SC_NOTE_COUNT 16
 /* A note value param's value -> its length in quarter notes (SC_G_TEMPO's beat), e.g. 1/8D = 0.75; 0 if not one. */
@@ -273,6 +284,15 @@ typedef enum {
     SC_ENV_LOOP         /* the tape head wrapping to the loop start (or retriggered to it) */
 } SCEnvTrigger;
 
+/* The compressor's sidechain (SC_P_COMP_KEY). */
+typedef enum {
+    SC_COMP_KEY_SELF = 0,  /* the signal reaching the compressor in the insert chain */
+    SC_COMP_KEY_CLOCK,     /* a 0 dBFS hit each time the tempo clock crosses SC_P_COMP_NOTE (nothing while it is stopped):
+                              pumping. The hit lasts 3x ATTACK (at least 5 ms, at most half the note). */
+    SC_COMP_KEY_TRACK1     /* … SC_COMP_KEY_TRACK1 + SC_NUM_TRACKS - 1: that track's output (after its level and mute;
+                              one 32-frame block late if it renders after this one). A track keyed by itself hears nothing. */
+} SCCompKey;
+
 typedef enum {
     SC_UNIT_PLAIN = 0,
     SC_UNIT_PERCENT,
@@ -291,7 +311,8 @@ typedef enum {
     SC_UNIT_BITS,       /* bit depth; the max value means off */
     SC_UNIT_DB,         /* decibels */
     SC_UNIT_BPM,        /* beats per minute */
-    SC_UNIT_NOTE        /* a note value (1/16, 1/8D, 1/4T…), index into sc_note_quarters; text via sc_param_choice_label */
+    SC_UNIT_NOTE,       /* a note value (1/16, 1/8D, 1/4T…), index into sc_note_quarters; text via sc_param_choice_label */
+    SC_UNIT_RATIO       /* a compressor ratio, x:1 */
 } SCUnit;
 
 typedef struct {
@@ -335,6 +356,7 @@ typedef struct {
     int32_t cued;         /* 1 while PLAY or RETRIGGER waits for its beat or bar (SC_P_LAUNCH) */
     int32_t paused;       /* 1 while SC_TRACK_STOPPED by PLAY (paused where the head was); 0 once STOP sends it back */
     SCTake take;          /* the tape's grid (bpm 0: none), set once a take finishes; kept by overdubs, cleared by CLEAR */
+    float compReduction;  /* the compressor's gain reduction now, dB >= 0 (0 while it is off) */
 } SCTrackState;
 
 /* The shared tempo clock (SC_G_TEMPO, SC_G_METER). It runs while any track plays, records or overdubs, or while

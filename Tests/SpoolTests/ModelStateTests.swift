@@ -200,22 +200,49 @@ import Testing
 
     @Test func fxOrderRoundTripsAndRejectsBadChains() {
         let m = AppModel.offline()
-        #expect(m.fxOrder == [SC_FX_CRUSH, SC_FX_RING, SC_FX_PITCH, SC_FX_PHASER, SC_FX_CHORUS, SC_FX_FILTER])
-        let reordered = [SC_FX_FILTER, SC_FX_CHORUS, SC_FX_PITCH, SC_FX_CRUSH, SC_FX_PHASER, SC_FX_RING]
+        #expect(m.fxOrder == [SC_FX_CRUSH, SC_FX_RING, SC_FX_PITCH, SC_FX_PHASER, SC_FX_CHORUS, SC_FX_FILTER, SC_FX_COMP])
+        let reordered = [SC_FX_COMP, SC_FX_FILTER, SC_FX_CHORUS, SC_FX_PITCH, SC_FX_CRUSH, SC_FX_PHASER, SC_FX_RING]
         m.setFXOrder(reordered)
         #expect(m.fxOrder == reordered)
-        m.setFXOrder([SC_FX_CRUSH, SC_FX_CRUSH, SC_FX_PITCH, SC_FX_PHASER, SC_FX_CHORUS, SC_FX_FILTER])
+        m.setFXOrder([SC_FX_CRUSH, SC_FX_CRUSH, SC_FX_PITCH, SC_FX_PHASER, SC_FX_CHORUS, SC_FX_FILTER, SC_FX_COMP])
         #expect(m.fxOrder == reordered)
     }
 
     @Test func fxPageShowsTheTopEffectUntilOneIsPicked() {
         let m = AppModel.offline()
         #expect(m.fxSlot == SC_FX_CRUSH)
-        m.setFXOrder([SC_FX_PHASER, SC_FX_CHORUS, SC_FX_PITCH, SC_FX_CRUSH, SC_FX_FILTER, SC_FX_RING])
+        m.setFXOrder([SC_FX_PHASER, SC_FX_CHORUS, SC_FX_PITCH, SC_FX_CRUSH, SC_FX_FILTER, SC_FX_RING, SC_FX_COMP])
         #expect(m.fxSlot == SC_FX_PHASER)
         m.fxSlot = SC_FX_RING
-        m.setFXOrder([SC_FX_CRUSH, SC_FX_RING, SC_FX_PITCH, SC_FX_PHASER, SC_FX_CHORUS, SC_FX_FILTER])
+        m.setFXOrder([SC_FX_CRUSH, SC_FX_RING, SC_FX_PITCH, SC_FX_PHASER, SC_FX_CHORUS, SC_FX_FILTER, SC_FX_COMP])
         #expect(m.fxSlot == SC_FX_RING)
+    }
+
+    /// The compressor's KEY offers Self, Clock and the other tracks; its NOTE greys out unless it is keyed by the clock.
+    @Test func compressorKeyAndNote() {
+        let m = AppModel.offline()
+        m.selectedTrack = 1
+        let first = Int(SC_COMP_KEY_TRACK1.rawValue)
+        #expect(m.offeredChoices(SC_P_COMP_KEY) == [0, 1, first, first + 2, first + 3])
+        #expect((m.offeredChoices(SC_P_COMP_KEY) ?? []).map { m.display(SC_P_COMP_KEY, Float($0)) }
+            == ["Self", "Clock", "T1", "T3", "T4"])
+        #expect(m.isDisabled(SC_P_COMP_NOTE))
+        m.set(SC_P_COMP_KEY, Float(SC_COMP_KEY_CLOCK.rawValue))
+        #expect(!m.isDisabled(SC_P_COMP_NOTE))
+        #expect(m.display(SC_P_COMP_NOTE, m.value(SC_P_COMP_NOTE)) == "1/4")
+    }
+
+    /// The gain reduction reaches the model: a loud loop through the compressor reads some, switched off none.
+    @Test func compressorGainReductionIsPolled() {
+        let m = AppModel.offline()
+        m.recordSine(track: 0, seconds: 0.5)
+        m.set(SC_P_COMP_THRESH, -40)
+        m.set(SC_P_COMP_ON, 1)
+        m.render(seconds: 0.3)
+        #expect(m.selectedState.compReduction > 3)
+        m.set(SC_P_COMP_ON, 0)
+        m.render(seconds: 0.2)
+        #expect(m.selectedState.compReduction == 0)
     }
 
     @Test func effectsFollowTheirOnSwitchAndGreyTheirControlsWhenOff() {

@@ -109,6 +109,32 @@ private:
     Ramp mix_;
 };
 
+/// Stereo-linked peak compressor with a 6 dB soft knee. Attack and release smooth the gain reduction (in dB), so the
+/// detector follows peaks at once and the gain moves at the set speeds. The level it listens to is the input, or a
+/// key handed in per sample (a sidechain). MAKEUP gains the compressed signal only; MIX crossfades it with the dry one
+/// (parallel compression). In place; MIX 0 leaves the signal untouched.
+class Compressor {
+public:
+    struct Settings {
+        float threshDb = -18, ratio = 4, attackMs = 10, releaseMs = 150, makeupDb = 0, mix = 1;
+    };
+    static constexpr float kKneeDb = 6.0f;
+    void prepare(float sr);
+    void reset();
+    /// key: n linear levels to listen to instead of the input (nullptr: the input).
+    void process(float *l, float *r, int n, const float *key, const Settings &s);
+    /// The gain reduction now, dB >= 0.
+    float reductionDb() const { return grDb_; }
+    /// The steady gain reduction (dB >= 0) for a level (dBFS).
+    static float staticReductionDb(float levelDb, float threshDb, float ratio);
+
+private:
+    float sr_ = 48000;
+    float grDb_ = 0;
+    bool active_ = false;
+    Ramp mix_, makeup_;
+};
+
 /// 8-line feedback delay network reverb with input diffusion, modulation and shimmer feedback.
 class Reverb {
 public:

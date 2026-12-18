@@ -154,9 +154,13 @@ extension SCInsert: @retroactive Identifiable {
         case SC_FX_PITCH: "PITCH"
         case SC_FX_PHASER: "PHASER"
         case SC_FX_CHORUS: "CHORUS"
+        case SC_FX_COMP: "COMPRESSOR"
         default: "FILTER"
         }
     }
+
+    /// The name on its rail block, where a long one wouldn't fit beside OFF.
+    var shortTitle: String { self == SC_FX_COMP ? "COMP" : title }
 
     /// The effect's own settings; every effect also has a MIX (`mixParam`), shown apart.
     var params: [SCParamID] {
@@ -166,6 +170,9 @@ extension SCInsert: @retroactive Identifiable {
         case SC_FX_PITCH: [SC_P_PITCH_SHIFT, SC_P_PITCH_INTERVAL, SC_P_PITCH_DIRECTION, SC_P_PITCH_DOUBLE]
         case SC_FX_PHASER: [SC_P_PHASER_RATE, SC_P_PHASER_DEPTH, SC_P_PHASER_FEEDBACK]
         case SC_FX_CHORUS: [SC_P_CHORUS_RATE, SC_P_CHORUS_DEPTH]
+        // What it listens to and, keyed by the clock, how often; then the curve, its speeds and MAKEUP (MIX beside it).
+        case SC_FX_COMP: [SC_P_COMP_KEY, SC_P_COMP_NOTE, SC_P_COMP_THRESH, SC_P_COMP_RATIO, SC_P_COMP_ATTACK,
+                          SC_P_COMP_RELEASE, SC_P_COMP_MAKEUP]
         // KEY's control also sets ROOT (`KeySelector`).
         default: [SC_P_FILTER_TYPE, SC_P_FILTER, SC_P_RESONANCE, SC_P_FILTER_KEY]
         }
@@ -197,6 +204,7 @@ extension SCInsert: @retroactive Identifiable {
         case SC_FX_PITCH: SC_P_PITCH_ON
         case SC_FX_PHASER: SC_P_PHASER_ON
         case SC_FX_CHORUS: SC_P_CHORUS_ON
+        case SC_FX_COMP: SC_P_COMP_ON
         default: SC_P_FILTER_ON
         }
     }
@@ -215,6 +223,7 @@ extension SCInsert: @retroactive Identifiable {
         case SC_FX_PITCH: SC_P_PITCH_MIX
         case SC_FX_PHASER: SC_P_PHASER_MIX
         case SC_FX_CHORUS: SC_P_CHORUS_MIX
+        case SC_FX_COMP: SC_P_COMP_MIX
         default: SC_P_FILTER_MIX
         }
     }

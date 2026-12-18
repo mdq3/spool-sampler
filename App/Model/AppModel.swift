@@ -256,7 +256,7 @@ final class AppModel {
     }
 
     /// Whether a control is greyed out and ignores input because another setting makes it do nothing: DUCK AMOUNT
-    /// while DUCK is off; the comb's KEY while the filter is the DJ type, and its ROOT unless KEY is a scale.
+    /// while DUCK is off; the compressor's NOTE unless it is keyed by the clock; the comb's KEY while the filter is the DJ type, and its ROOT unless KEY is a scale.
     /// The param a page's slot shows: grain DENSITY and delay TIME become their note value while their SYNC is on
     /// Tempo (each keeps its own value, so switching back finds the free one as it was).
     func shownParam(_ p: SCParamID, track: Int? = nil) -> SCParamID {
@@ -271,6 +271,7 @@ final class AppModel {
 
     func isDisabled(_ p: SCParamID) -> Bool {
         if p == SC_G_REC_DUCK { return value(SC_G_REC_DUCK_ON) < 0.5 }
+        if p == SC_P_COMP_NOTE { return Int(value(SC_P_COMP_KEY).rounded()) != Int(SC_COMP_KEY_CLOCK.rawValue) }
         if p == SC_P_FILTER_KEY { return value(SC_P_FILTER_TYPE) < 0.5 }
         if p == SC_P_FILTER_ROOT {
             return value(SC_P_FILTER_TYPE) < 0.5 || Int(value(SC_P_FILTER_KEY).rounded()) <= Int(SC_SCALE_CHROMATIC.rawValue)
@@ -359,8 +360,14 @@ final class AppModel {
         sc_mod_param(Int32(slot), envTrigger(slot: slot, track: track) == nil ? SC_MOD_DEPTH : SC_MOD_ENV_DEPTH)
     }
 
-    /// A choice param's options when not all are offered: an envelope's Slice trigger only in Slice (Chop) mode.
+    /// A choice param's options when not all are offered: an envelope's Slice trigger only in Slice (Chop) mode; the
+    /// compressor's KEY leaves out the track's own number (its own output can't key it).
     func offeredChoices(_ p: SCParamID) -> [Int]? {
+        if p == SC_P_COMP_KEY {
+            let first = Int(SC_COMP_KEY_TRACK1.rawValue)
+            return [Int(SC_COMP_KEY_SELF.rawValue), Int(SC_COMP_KEY_CLOCK.rawValue)]
+                + (0..<CoreEngine.trackCount).filter { $0 != selectedTrack }.map { first + $0 }
+        }
         guard Page.isModField(p, SC_MOD_TRIGGER), mode != SC_MODE_CHOP else { return nil }
         return [SC_ENV_LEVEL, SC_ENV_CLOCK, SC_ENV_LOOP].map { Int($0.rawValue) }
     }

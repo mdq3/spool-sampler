@@ -74,7 +74,7 @@ import Testing
             + [SC_P_FILTER_ROOT.rawValue]
         #expect(Set(listed).count == listed.count)
         for id in listed { #expect(SCInsert.containing(SCParamID(rawValue: id)) != nil) }
-        let range = SC_P_CRUSH_ON.rawValue...SC_P_FILTER_ROOT.rawValue
+        let range = SC_P_CRUSH_ON.rawValue...SC_P_COMP_MIX.rawValue
         #expect(Set(listed) == Set(range))
         #expect(Set(SCInsert.all.map(\.title)).count == SCInsert.all.count)
     }
@@ -227,6 +227,20 @@ import Testing
         #expect(SC_FX_PHASER.rows == [[SC_P_PHASER_RATE, SC_P_PHASER_DEPTH], [SC_P_PHASER_FEEDBACK, SC_P_PHASER_MIX]])
         #expect(SC_FX_FILTER.rows == [[SC_P_FILTER_TYPE], [SC_P_FILTER, SC_P_RESONANCE],
                                      [SC_P_FILTER_KEY, SC_P_FILTER_MIX]])
+        #expect(SC_FX_COMP.rows == [[SC_P_COMP_KEY, SC_P_COMP_NOTE], [SC_P_COMP_THRESH, SC_P_COMP_RATIO],
+                                   [SC_P_COMP_ATTACK, SC_P_COMP_RELEASE], [SC_P_COMP_MAKEUP, SC_P_COMP_MIX]])
+        #expect(SCInsert.containing(SC_P_COMP_NOTE) == SC_FX_COMP)
+        #expect(SC_FX_COMP.title == "COMPRESSOR" && SC_FX_COMP.shortTitle == "COMP")
+        #expect(SC_FX_FILTER.shortTitle == SC_FX_FILTER.title)
+    }
+
+    @Test func compressorFormatting() {
+        #expect(ParamSpec(SC_P_COMP_RATIO).format(4) == "4.0:1")
+        #expect(ParamSpec(SC_P_COMP_RATIO).format(20) == "20:1")
+        #expect(ParamSpec(SC_P_COMP_ATTACK).format(0.5) == "0.5ms")
+        #expect(ParamSpec(SC_P_COMP_ATTACK).format(10) == "10ms")
+        #expect(ParamSpec(SC_P_COMP_THRESH).format(-18) == "-18dB")
+        #expect(ParamSpec(SC_P_COMP_MAKEUP).format(6) == "6dB")
     }
 
     @MainActor @Test func combTypeShowsFilterAsPitch() {

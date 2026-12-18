@@ -158,6 +158,10 @@ void Track::prepare(float sampleRate, size_t capacityFrames, uint32_t seed, bool
     duckHold_ = 0;
     phaser_.prepare(sr_);
     chorus_.prepare(sr_);
+    comp_.prepare(sr_);
+    compPrevQ_ = -1.0;
+    compHitLeft_ = 0;
+    blockPeak_ = 0;
     eq_.prepare(sr_);
     pitch_.prepare(sr_);
     gainL_.set(0);
@@ -638,6 +642,7 @@ void Track::bypassOffInserts() {
     static constexpr int kSwitches[][2] = {
         {SC_P_CRUSH_ON, SC_P_CRUSH_MIX},   {SC_P_RING_ON, SC_P_RING_MIX},     {SC_P_PITCH_ON, SC_P_PITCH_MIX},
         {SC_P_PHASER_ON, SC_P_PHASER_MIX}, {SC_P_CHORUS_ON, SC_P_CHORUS_MIX}, {SC_P_FILTER_ON, SC_P_FILTER_MIX},
+        {SC_P_COMP_ON, SC_P_COMP_MIX},
     };
     for (const auto &sw : kSwitches)
         if (base_[sw[0]] < 0.5f) eff_[sw[1]] = 0.0f;
@@ -1217,6 +1222,7 @@ void Track::runInserts(float *sigL, float *sigR, int n) {
             chorus_.process(sigL, sigR, n, eff_[SC_P_CHORUS_RATE], eff_[SC_P_CHORUS_DEPTH], eff_[SC_P_CHORUS_MIX]);
             break;
         case SC_FX_FILTER: fxFilter(sigL, sigR, n); break;
+        case SC_FX_COMP: fxComp(sigL, sigR, n); break;
         default: break;
         }
     }
@@ -1231,6 +1237,48 @@ void Track::runInserts(float *sigL, float *sigR, int n) {
             sigR[i] *= duckGain_;
         }
     }
+}
+
+void Track::fxComp(float *sigL, float *sigR, int n) {
+    Compressor::Settings s;
+    s.threshDb = eff_[SC_P_COMP_THRESH];
+    s.ratio = eff_[SC_P_COMP_RATIO];
+    s.attackMs = eff_[SC_P_COMP_ATTACK];
+    s.releaseMs = eff_[SC_P_COMP_RELEASE];
+    s.makeupDb = eff_[SC_P_COMP_MAKEUP];
+    s.mix = eff_[SC_P_COMP_MIX];
+    const int keyType = (int)base_[SC_P_COMP_KEY];
+    float key[kBlock];
+    const float *keyPtr = nullptr;
+    // The clock's hits are followed whatever the key, so switching to it lands in step.
+    const double q = (double)noteQuarters(SC_P_COMP_NOTE, base_[SC_P_COMP_NOTE]);
+    const bool clockKey = keyType == SC_COMP_KEY_CLOCK;
+    if (clockKey) {
+        const int maxHit = clockRunning_ && clockQpf_ > 0 ? (int)(0.5 * q / clockQpf_) : 0;
+        const int hitLen = std::min(maxHit, std::max((int)(0.005f * sr_), (int)(3.0f * s.attackMs * 0.001f * sr_)));
+        for (int i = 0; i < n; ++i) {
+            if (clockRunning_ && q > 0) {
+                const double now = clockQ_ + clockQpf_ * i;
+                if (std::floor(now / q) != std::floor(compPrevQ_ / q)) compHitLeft_ = hitLen;
+                compPrevQ_ = now;
+            }
+            key[i] = compHitLeft_ > 0 ? 1.0f : 0.0f;
+            if (compHitLeft_ > 0) --compHitLeft_;
+        }
+        keyPtr = key;
+    } else if (keyType >= SC_COMP_KEY_TRACK1) {
+        const int k = keyType - SC_COMP_KEY_TRACK1;
+        const float level = keyLevels_ && k != self_ && k < SC_NUM_TRACKS ? keyLevels_[k] : 0.0f;
+        for (int i = 0; i < n; ++i) key[i] = level;
+        keyPtr = key;
+    }
+    if (!clockKey) {
+        compHitLeft_ = 0;
+        if (clockRunning_) compPrevQ_ = clockQ_ + clockQpf_ * (n - 1);
+    }
+    if (!clockRunning_) compPrevQ_ = -1.0;
+    comp_.process(sigL, sigR, n, keyPtr, s);
+    compReductionOut.store(comp_.reductionDb(), std::memory_order_relaxed);
 }
 
 void Track::fxCrush(float *sigL, float *sigR, int n) {
@@ -1723,6 +1771,7 @@ void Track::process(const float *inL, const float *inR, const float *rsL, const 
     scopeWrite.store(scopeW + (uint32_t)n, std::memory_order_release);
 
     // ---- telemetry
+    blockPeak_ = blockPeak;
     peakHold_ = std::max(blockPeak, peakHold_ * std::exp(-(float)n / (0.3f * sr_)));
     peakOut.store(peakHold_, std::memory_order_relaxed);
     statusOut.store(status_, std::memory_order_relaxed);

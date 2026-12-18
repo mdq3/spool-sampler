@@ -138,6 +138,7 @@ private:
     // Tempo clock and metronome (see SCClockState).
     Clock clock_;
     float clickOut_[kBlock] = {}; // the click in the block just rendered
+    float keyLevels_[SC_NUM_TRACKS] = {}; // each track's output peak over its last block (compressor keys)
     // Takes the click out of the mic on the speaker (see ClickCanceller: around the echo canceller).
     ClickCanceller clickCancel_;
     int64_t now_ = 0; // engine frames rendered: the time base for the click canceller
