@@ -1,8 +1,8 @@
 import SamplerCore
 import SwiftUI
 
-/// MIX page: a strip per track plus the output strip (MIXER), the selected track's EQ (EQ), the shared reverb and delay, each
-/// with its settings and a row of per-track send knobs (REVERB / DELAY), or the tempo clock and metronome (CLOCK).
+/// MIX page: a strip per track plus the output strip (MIXER), the selected track's EQ (EQ), the shared delay or reverb, each
+/// with its settings and a row of per-track send knobs (DELAY, REVERB), or the tempo clock and metronome (CLOCK).
 struct MixPage: View {
     @Environment(AppModel.self) private var model
 
@@ -12,22 +12,17 @@ struct MixPage: View {
             Mixer()
         case .eq:
             EQPanel()
-        case .buses:
-            VStack(alignment: .leading, spacing: 20) {
-                bus("REVERB", MixTab.reverbParams, send: SC_P_SEND_REVERB)
-                bus("DELAY", MixTab.delayParams, send: SC_P_SEND_DELAY)
-            }
+        case .delay:
+            bus(MixTab.delayParams, send: SC_P_SEND_DELAY)
+        case .reverb:
+            bus(MixTab.reverbParams, send: SC_P_SEND_REVERB)
         case .clock:
             KnobGrid(params: MixTab.clockParams)
         }
     }
 
-    private func bus(_ title: String, _ params: [SCParamID], send: SCParamID) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text(title)
-                .font(Theme.mono(10, weight: .bold))
-                .tracking(2)
-                .foregroundStyle(Theme.dim)
+    private func bus(_ params: [SCParamID], send: SCParamID) -> some View {
+        VStack(alignment: .leading, spacing: 20) {
             KnobGrid(params: params)
             SendRow(param: send)
         }
@@ -50,13 +45,13 @@ private struct SendRow: View {
     }
 }
 
-/// MIX page tabs, in signal order: MIXER · EQ (narrow) · REVERB / DELAY, then CLOCK as a small metronome button on the right.
+/// MIX page tabs, in signal order: MIXER · EQ (narrow) · DELAY · REVERB, then CLOCK as a small metronome button on the right.
 struct MixTabBar: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
         HStack(spacing: 6) {
-            ForEach([MixTab.mixer, .eq, .buses]) { tab in
+            ForEach([MixTab.mixer, .eq, .delay, .reverb]) { tab in
                 SegmentButton(selected: model.nav.mixTab == tab) { model.nav.mixTab = tab } label: {
                     Text(tab.title)
                         .font(Theme.Fonts.button)

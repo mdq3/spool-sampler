@@ -3,7 +3,7 @@ import SamplerCore
 /// Device pages, in signal-flow order: TAPE (always running) → MODE, the source that
 /// reads it (Loop, Chop or Grain, picked from the mode row on that page) → FX (the track's insert
 /// chain, in the order the track runs it) → mod. MIX holds the master output, a mixer strip (level,
-/// pan, drive) per track, and the shared reverb and delay with each track's send to them.
+/// pan, drive) per track, and the shared delay and reverb with each track's send to them.
 enum Page: String, CaseIterable, Identifiable {
     case tape
     case source
@@ -115,18 +115,19 @@ extension Page {
     static let mixerParams: [SCParamID] = [SC_P_LEVEL, SC_P_PAN, SC_P_DRIVE]
 }
 
-/// The MIX page's tabs, in signal order: the track mixer, the selected track's EQ, then the shared (all-track) reverb
-/// and delay, each with every track's send to it, then the tempo clock and metronome (a small icon tab, also opened
+/// The MIX page's tabs, in signal order: the track mixer, the selected track's EQ, then the shared (all-track) delay
+/// and reverb, a tab each with every track's send to it, then the tempo clock and metronome (a small icon tab, also opened
 /// by the tempo pad).
 enum MixTab: String, CaseIterable, Identifiable {
-    case mixer, eq, buses, clock
+    case mixer, eq, delay, reverb, clock
 
     var id: String { rawValue }
     var title: String {
         switch self {
         case .mixer: "MIXER"
         case .eq: "EQ"
-        case .buses: "REVERB / DELAY"
+        case .delay: "DELAY"
+        case .reverb: "REVERB"
         case .clock: "CLOCK"
         }
     }

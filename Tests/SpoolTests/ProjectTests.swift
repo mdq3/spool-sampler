@@ -343,7 +343,7 @@ import Testing
         m.selectedTrack = 2
         m.nav.modSlot = 3
         m.fxSlot = SC_FX_CHORUS
-        m.nav.mixTab = .buses
+        m.nav.mixTab = .reverb
         m.nav.tapPage(.mod)
         #expect(m.nav.trayOpen)
 

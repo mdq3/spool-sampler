@@ -131,8 +131,9 @@ Every screen on phones, the Duo and iPads; the ones marked *windows* in the wind
 | `07-lfo` | LFO tab | |
 | `08-mix-mixer` | MIX tab → MIXER | windows |
 | `09-mix-eq` | MIX → EQ | windows |
-| `10-mix-buses` | MIX → REVERB / DELAY | |
-| `11-mix-clock` | MIX → metronome button | |
+| `10-mix-delay` | MIX → DELAY | |
+| `11-mix-reverb` | MIX → REVERB | |
+| `12-mix-clock` | MIX → metronome button | |
 
 When a page or a tab is added, add a row here.
 
@@ -142,7 +143,7 @@ When a page or a tab is added, add a row here.
   scrolls, but its last row should either fit or be clearly below the fold.
 - **Header squeeze:** the project name button gives way first on narrow screens (on the SE it shrinks to just the
   folder icon).
-- **Tab bars:** on 375 pt wide screens the MIX tabs (MIXER · EQ · REVERB / DELAY · clock) only just fit.
+- **Tab bars:** on 375 pt wide screens the MIX tabs (MIXER · EQ · DELAY · REVERB · clock) are the tightest.
 - **Window controls:** in a window narrower than the column (about 750 pt), the window's three dots sit at its top
   left, where the header starts; the header should start after them, with no overlap.
 - **Short windows:** the Duo open, iPad landscape and top-half tiles have the least height; check that the waveform

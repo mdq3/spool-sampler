@@ -19,8 +19,9 @@ extension AppModel {
         case "07-lfo": nav.tapPage(.mod)
         case "08-mix-mixer": nav.mixTab = .mixer; nav.tapPage(.master)
         case "09-mix-eq": nav.mixTab = .eq; nav.tapPage(.master)
-        case "10-mix-buses": nav.mixTab = .buses; nav.tapPage(.master)
-        case "11-mix-clock": nav.showClock()
+        case "10-mix-delay": nav.mixTab = .delay; nav.tapPage(.master)
+        case "11-mix-reverb": nav.mixTab = .reverb; nav.tapPage(.master)
+        case "12-mix-clock": nav.showClock()
         default: break // 01-home: as launched, the tray closed
         }
     }

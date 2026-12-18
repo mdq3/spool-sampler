@@ -2,7 +2,7 @@ import SamplerCore
 import SwiftUI
 
 /// One strip per track on the MIX page: a level fader beside the track's output meter, mute / solo
-/// buttons and the EQ button (opens the track's EQ panel), then pan and drive below (the reverb/delay sends are on the REVERB / DELAY tab). A fifth strip holds the master
+/// buttons and the EQ button (opens the track's EQ panel), then pan and drive below (the reverb/delay sends are on the DELAY and REVERB tabs). A fifth strip holds the master
 /// level and, under it, the input monitor.
 struct Mixer: View {
     var body: some View {

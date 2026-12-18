@@ -385,9 +385,9 @@ import Testing
         #expect(m.selectedTrack == 2 && m.nav.mixTab == .eq && m.nav.eqShown && !m.nav.mixerShown)
         m.selectedTrack = 1 // a track pad picks another track's EQ
         #expect(m.nav.eqShown)
-        m.nav.mixTab = .buses // another tab hides it (and stops the analysis)
+        m.nav.mixTab = .delay // another tab hides it (and stops the analysis)
         #expect(!m.nav.eqShown)
-        #expect(MixTab.allCases == [.mixer, .eq, .buses, .clock]) // in signal order
+        #expect(MixTab.allCases == [.mixer, .eq, .delay, .reverb, .clock]) // in signal order
     }
 
     /// The curves follow a value as soon as it is set (no wait for the audio thread, so a dragged node and its line

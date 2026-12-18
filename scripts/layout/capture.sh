@@ -11,7 +11,7 @@ set -e
 cd "${0:A:h}/../.."
 udid=$1; folder=$2; shift 2
 display=(); screens=()
-ALL=(01-home 02-tape 03-mode-loop 04-mode-slice 05-mode-grain 06-fx 07-lfo 08-mix-mixer 09-mix-eq 10-mix-buses 11-mix-clock)
+ALL=(01-home 02-tape 03-mode-loop 04-mode-slice 05-mode-grain 06-fx 07-lfo 08-mix-mixer 09-mix-eq 10-mix-delay 11-mix-reverb 12-mix-clock)
 WINDOWS=(01-home 02-tape 06-fx 08-mix-mixer 09-mix-eq)
 while (( $# )); do
   case $1 in
