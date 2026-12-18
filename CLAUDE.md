@@ -139,12 +139,29 @@ are never main-actor isolated, and only call C functions with a captured raw han
 
 ## Adding a parameter (checklist)
 
+Core (`Packages/SamplerCore/Sources/SamplerCore/`):
 1. Add an enum value in `sampler_core.h` (`SC_P_*` for per-track, before `SC_TRACK_PARAM_COUNT`;
    `SC_G_*` for global, before `SC_PARAM_COUNT`).
-2. Describe it in `Params.cpp` (name, short name, range, default, unit, modulatable, discrete, curve).
-3. Use it in `Track.cpp` / `Engine.cpp` via `eff_[...]` (modulated) or `base_[...]`.
-4. Put it on a page in `App/Model/Page.swift`; formatting comes from its `SCUnit`.
-5. `swift test` (the param-table test checks ranges/defaults).
+2. Describe it in `Params.cpp` (name, short name, range, default, unit, modulatable, discrete, curve). Marked
+   modulatable, it becomes an LFO destination by itself.
+3. A choice (`SC_UNIT_CHOICE`): its labels in `choiceLabel` (`Params.cpp`). With more than two options, or two that
+   aren't Off/On, give its values names in `sampler_core.h` (`typedef enum { …, SC_X_COUNT }`, like `SCClickMode`),
+   take its range from the count, add the labels' size to the `static_assert` there, and compare names, not
+   numbers. An Off/On switch: add it to the `offOn` list in `choiceLabel` (the app draws a switch for exactly 0…1
+   labelled Off / On).
+4. Use it in `Track.cpp` / `Engine.cpp` (an insert's: `InsertChain.cpp`) via `eff_[...]` (modulated) or `base_[...]`.
+5. `swift test` (`ParamTableTests` check every param's range and default, that every choice has a label for each
+   value, and the LFO destinations).
+
+App (`App/Model/`):
+6. Put it on a page in `Page.swift`: a section of `Page.sections(mode:…)`; an insert's in its row of the insert table
+   (`SCInsert`'s `Info`); an EQ stage's in `EQBand`. Formatting comes from its `SCUnit`.
+7. A choice wider than a knob: its columns in `Page.columnSpan`.
+8. If another setting makes it do nothing, grey it out in `isDisabled` (`AppModel+Params.swift`).
+9. Projects save params by name, and choices by label too: a param missing from an older project loads at its
+   default. Renaming a param later: add the old name to `formerNames` (`Project.swift`). Renaming or reordering a
+   choice's labels: older projects fall back to the saved number, so keep its values' order.
+10. Build the app and run the app tests.
 
 ## Conventions
 

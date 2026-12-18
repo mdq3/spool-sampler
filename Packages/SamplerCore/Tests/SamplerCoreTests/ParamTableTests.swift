@@ -16,6 +16,18 @@ import Testing
         }
     }
 
+    /// Every choice has a label for each of its values (an LFO's DEST is labelled by its destinations, from 1).
+    @Test func everyChoiceIsLabelled() {
+        for i in 0..<Int(SC_PARAM_COUNT.rawValue) {
+            let info = sc_param_info(param(i))
+            guard info.unit == SC_UNIT_CHOICE else { continue }
+            for v in Int32(info.minValue)...Int32(info.maxValue) {
+                #expect(sc_param_choice_label(param(i), v) != nil, "param \(i) (\(String(cString: info.name))) value \(v)")
+            }
+            #expect(sc_param_choice_label(param(i), Int32(info.maxValue) + 1) == nil, "param \(i) has a label past its range")
+        }
+    }
+
     @Test func modDestinationsAreModulatable() {
         let count = sc_mod_dest_count()
         #expect(count > 10)
