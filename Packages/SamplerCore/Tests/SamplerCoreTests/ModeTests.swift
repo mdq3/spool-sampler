@@ -185,4 +185,40 @@ import Testing
         // Half speed puts the recorded 440 Hz sine an octave down.
         #expect(power(out.l, 220, h.sampleRate) > 10 * power(out.l, 440, h.sampleRate))
     }
+
+    /// Grains of a recorded tone in Grain mode, played at once.
+    private func grainHarness(spray: Float, spread: Float) -> Harness {
+        let h = Harness()
+        h.dryOnly()
+        h.recordSine(seconds: 1.0)
+        h.set(SC_P_MODE, Float(SC_MODE_GRAIN.rawValue))
+        h.set(SC_P_GRAIN_POS, 0.5)
+        h.set(SC_P_GRAIN_SPRAY, spray)
+        h.set(SC_P_GRAIN_SPREAD, spread)
+        h.set(SC_P_GRAIN_SIZE, 100)
+        h.set(SC_P_GRAIN_DENSITY, 20)
+        return h
+    }
+
+    @Test func grainSprayZeroSpawnsAtPos() {
+        let h = grainHarness(spray: 0, spread: 0)
+        var seen: UInt32 = 0
+        var out = [SCGrainSpawn](repeating: SCGrainSpawn(), count: Int(SC_GRAIN_HISTORY))
+        _ = sc_grain_spawns(h.engine, 0, &seen, nil, 0)
+        h.run(seconds: 0.5)
+        let n = Int(sc_grain_spawns(h.engine, 0, &seen, &out, SC_GRAIN_HISTORY))
+        #expect(n >= 8)
+        #expect(out.prefix(n).allSatisfy { abs($0.position - 0.5) < 0.001 })
+    }
+
+    @Test func grainSpreadPansGrainsApart() {
+        func sideDifference(spread: Float) -> Float {
+            let h = grainHarness(spray: 0.3, spread: spread)
+            _ = h.run(seconds: 0.2)
+            let out = h.run(seconds: 1.0)
+            return rms(zip(out.l, out.r).map { $0 - $1 }) / rms(out.l + out.r)
+        }
+        #expect(sideDifference(spread: 0) < 1e-4) // every grain in the middle
+        #expect(sideDifference(spread: 1) > 0.1)
+    }
 }

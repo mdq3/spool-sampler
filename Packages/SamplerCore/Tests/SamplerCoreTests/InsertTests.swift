@@ -293,4 +293,37 @@ import Testing
         #expect(blocks.min()! < 0.05 * rms(before))
         #expect(rms(during[4_800...]) > 0.8 * rms(before))
     }
+
+    /// The DJ filter's level on a recorded tone, at a FILTER and RESO, wet only.
+    private func djFilterLevel(tone: Double, filter: Float, reso: Float = 0, amp: Float = 0.3) -> Float {
+        let h = Harness()
+        h.dryOnly()
+        h.command(SC_CMD_RECORD)
+        h.run(seconds: 1.0, input: h.sine(tone, amp))
+        h.command(SC_CMD_RECORD)
+        h.set(SC_P_FILTER, filter)
+        h.set(SC_P_RESONANCE, reso)
+        h.set(SC_P_FILTER_MIX, 1)
+        _ = h.run(seconds: 0.1)
+        return rms(h.run(seconds: 0.3).l)
+    }
+
+    @Test func djFilterAboveCentreIsAHighPass() {
+        // +0.8: cutting below about 3 kHz.
+        #expect(djFilterLevel(tone: 440, filter: 0.8) < 0.05 * djFilterLevel(tone: 440, filter: 0))
+        // +0.5 (about 450 Hz) keeps a high tone.
+        #expect(djFilterLevel(tone: 6000, filter: 0.5) > 0.85 * djFilterLevel(tone: 6000, filter: 0))
+        // And centre lets everything through on both sides.
+        #expect(djFilterLevel(tone: 100, filter: 0) > 0.85 * djFilterLevel(tone: 100, filter: 0, amp: 0.3))
+    }
+
+    @Test func resonanceBoostsTheCutoff() {
+        // FILTER placed so the cutoff sits on the tone, on both sides (LP 20 kHz·2^(9.5f), HP 20 Hz·2^(9f)).
+        let hp = Float(log2(440.0 / 20) / 9), lp = Float(log2(440.0 / 20_000) / 9.5)
+        for f in [hp, lp] {
+            let flat = djFilterLevel(tone: 440, filter: f, reso: 0, amp: 0.03)
+            let peaked = djFilterLevel(tone: 440, filter: f, reso: 1, amp: 0.03)
+            #expect(peaked > 8 * flat)
+        }
+    }
 }

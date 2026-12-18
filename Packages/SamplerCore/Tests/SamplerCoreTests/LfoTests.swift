@@ -200,4 +200,57 @@ import Testing
         }
         for r in rates { #expect(r.max()! - r.min()! > 0.2) }
     }
+
+    /// One cycle-and-a-bit of a free-running LFO's raw value (SCTrackState.modValues), one value per control block.
+    private func lfoTrace(shape: Int, seconds: Double = 1.0) -> [Float] {
+        let h = Harness()
+        h.set(sc_mod_param(0, SC_MOD_SHAPE), Float(shape))
+        h.set(sc_mod_param(0, SC_MOD_SYNC), 0)
+        h.set(sc_mod_param(0, SC_MOD_RATE), Float(log(40.0) / log(400.0))) // 2 Hz (0.05 Hz · 400^rate)
+        var values: [Float] = []
+        for _ in 0..<Int(seconds * h.sampleRate / 32) {
+            h.run(seconds: 32 / h.sampleRate, chunk: 32)
+            values.append(h.state().modValues.0)
+        }
+        return values
+    }
+
+    /// Steps between successive values: the biggest rise, the biggest fall, and how many steps go up.
+    private func steps(_ v: [Float]) -> (rise: Float, fall: Float, upShare: Float) {
+        let d = zip(v.dropFirst(), v).map { $0 - $1 }
+        return (d.max()!, -d.min()!, Float(d.filter { $0 > 0 }.count) / Float(d.count))
+    }
+
+    @Test func everyLfoShapeHasItsShape() {
+        let mean = { (v: [Float]) in v.reduce(0, +) / Float(v.count) }
+        let near1 = { (v: [Float]) in Float(v.filter { abs($0) > 0.9 }.count) / Float(v.count) }
+        for shape in 0..<8 {
+            let v = lfoTrace(shape: shape)
+            let s = steps(v)
+            #expect(v.allSatisfy { $0 >= -1.0001 && $0 <= 1.0001 }, "shape \(shape) out of range")
+            switch shape {
+            case 0: // sine: smooth, full span, spends ~29% of its time beyond ±0.9
+                #expect(s.rise < 0.02 && s.fall < 0.02 && v.max()! > 0.99 && v.min()! < -0.99)
+                #expect(near1(v) > 0.2 && near1(v) < 0.4)
+            case 1: // triangle: smooth, full span, only ~10% beyond ±0.9
+                #expect(s.rise < 0.02 && s.fall < 0.02 && v.max()! > 0.98 && v.min()! < -0.98)
+                #expect(near1(v) > 0.05 && near1(v) < 0.15)
+            case 2: // saw up: climbs, drops back once a cycle
+                #expect(s.upShare > 0.95 && s.fall > 1.8 && s.rise < 0.02)
+            case 3: // saw down: falls, jumps back up once a cycle
+                #expect(s.upShare < 0.05 && s.rise > 1.8 && s.fall < 0.02)
+            case 4: // square: only ±1, half each
+                #expect(v.allSatisfy { abs(abs($0) - 1) < 1e-6 })
+                #expect(abs(mean(v)) < 0.1)
+            case 5: // sample and hold: a new level each cycle, flat between
+                #expect(Set(v).count <= 4)
+                #expect(Set(v).count >= 2)
+            case 6: // smooth random: wanders without jumps
+                #expect(s.rise < 0.05 && s.fall < 0.05 && v.max()! - v.min()! > 0.05)
+            default: // decay: from 1 down towards -1, mostly low (mean about -2/3), back up once a cycle
+                #expect(s.upShare < 0.05 && s.rise > 1.8 && v.max()! > 0.95)
+                #expect(abs(mean(v) + 0.667) < 0.1)
+            }
+        }
+    }
 }

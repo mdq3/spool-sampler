@@ -173,7 +173,7 @@ struct Table {
         set(SC_G_DELAY_SYNC, "Delay Sync", "SYNC", 0, 1, 0, SC_UNIT_CHOICE, false, D);
         set(SC_G_DELAY_NOTE, "Delay Note", "TIME", 0, kNoteCount - 1, 9, SC_UNIT_NOTE, false, D); // 1/8D: 375 ms at 120
         set(SC_G_DELAY_FEEDBACK, "Delay Feedback", "FEEDBACK", 0, 1, 0.45f, SC_UNIT_PERCENT);
-        set(SC_G_DELAY_TONE, "Delay Tone", "TONE", 0, 1, 0.6f, SC_UNIT_PERCENT);
+        set(SC_G_DELAY_TONE, "Delay Tone", "TONE", 0, 1, 0.8f, SC_UNIT_PERCENT);
         set(SC_G_DELAY_LEVEL, "Delay Return", "RETURN", 0, 1, 0.8f, SC_UNIT_PERCENT);
         set(SC_G_DELAY_REVERSE, "Delay Reverse", "REVERSE", 0, 1, 0, SC_UNIT_CHOICE, false, D);
         set(SC_G_DELAY_WIDTH, "Delay L/R Spread", "L/R SPREAD", 0, 1, 1, SC_UNIT_PERCENT);

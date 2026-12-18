@@ -60,6 +60,8 @@ void PingPongDelay::process(const float *inL, const float *inR, float *outL, flo
             yL += revMix_ * (rL - yL);
             yR += revMix_ * (rR - yR);
         }
+        // TONE filters what the heads read, so every repeat is heard through it and fed back through it: each one
+        // a little darker than the one before, the first already darker than the dry sound.
         lpL_ += c * (yL - lpL_);
         lpR_ += c * (yR - lpR_);
         const float in = 0.5f * (inL[i] + inR[i]);
@@ -68,8 +70,8 @@ void PingPongDelay::process(const float *inL, const float *inR, float *outL, flo
         r_.write(softSat((1.0f - w) * in + fb * (w * lpL_ + (1.0f - w) * lpR_)));
         l_.advance();
         r_.advance();
-        outL[i] = yL;
-        outR[i] = yR;
+        outL[i] = lpL_;
+        outR[i] = lpR_;
     }
 }
 

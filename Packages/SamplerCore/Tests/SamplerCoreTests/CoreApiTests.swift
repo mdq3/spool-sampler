@@ -345,4 +345,14 @@ private func allBounded(_ x: [Float], limit: Float = 1) -> Bool {
             #expect(maxDiff < 0.01, "chunk \(chunk), sync \(sync): max diff \(maxDiff)")
         }
     }
+
+    @Test func aFullCommandQueueRefusesUntilItIsDrained() {
+        let h = Harness()
+        let sent = (0..<300).map { _ in sc_send_command(h.engine, 0, SC_CMD_STOP) }
+        let accepted = sent.filter { $0 == 1 }.count
+        #expect(accepted >= 255 && accepted < 300) // the queue holds 256 (one slot may stay free)
+        #expect(sent.suffix(300 - accepted).allSatisfy { $0 == 0 }) // refused once full, not dropped silently
+        h.run(seconds: 0.01) // a render drains it
+        #expect(sc_send_command(h.engine, 0, SC_CMD_STOP) == 1)
+    }
 }

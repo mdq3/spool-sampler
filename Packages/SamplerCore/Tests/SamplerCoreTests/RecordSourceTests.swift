@@ -139,4 +139,17 @@ import Testing
             source = dest
         }
     }
+
+    @Test func stereoInputIsRecordedInStereo() {
+        let h = Harness()
+        h.dryOnly()
+        h.command(SC_CMD_RECORD)
+        h.run(seconds: 1.0, input: h.sine(440, 0.3), inputR: h.sine(660, 0.3))
+        h.command(SC_CMD_RECORD)
+        _ = h.run(seconds: 0.1)
+        let out = h.run(seconds: 0.5)
+        let sr = h.sampleRate
+        #expect(power(out.l, 440, sr) > 1000 * power(out.l, 660, sr)) // each side keeps its own tone
+        #expect(power(out.r, 660, sr) > 1000 * power(out.r, 440, sr))
+    }
 }

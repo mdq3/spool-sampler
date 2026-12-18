@@ -130,4 +130,92 @@ import Testing
             #expect(out.r.allSatisfy { $0.isFinite && abs($0) <= 1.0 })
         }
     }
+
+    /// The reverb's return alone, after the sound that fed it has gone: recorded noise sent to it, then cleared.
+    private func reverbTail(decay: Float = 3.5, damp: Float = 0.4, level: Float = 0.8, seconds: Double = 1.5) -> [Float] {
+        let h = Harness()
+        h.set(SC_P_SEND_DELAY, 0)
+        h.set(SC_P_SEND_REVERB, 1)
+        h.set(SC_G_SHIMMER, 0)
+        h.set(SC_G_REVERB_DECAY, decay)
+        h.set(SC_G_REVERB_DAMP, damp)
+        h.set(SC_G_REVERB_LEVEL, level)
+        h.command(SC_CMD_RECORD)
+        h.run(seconds: 0.3, input: noise(0.3))
+        h.command(SC_CMD_RECORD)
+        h.run(seconds: 0.5)
+        h.command(SC_CMD_CLEAR)
+        return h.run(seconds: seconds).l
+    }
+
+    @Test func reverbDecaySetsHowLongTheTailLasts() {
+        // A second after the sound stops: a long DECAY still rings, a short one has died away.
+        let long = rms(reverbTail(decay: 8).suffix(24_000)), short = rms(reverbTail(decay: 0.5).suffix(24_000))
+        #expect(long > 0.002)
+        #expect(long > 20 * short)
+    }
+
+    @Test func reverbDampDarkensTheTail() {
+        // From a quarter second after the clear (before that the cut itself dominates), the late tail.
+        let open = brightness(reverbTail(damp: 0)[12_000..<36_000]), damped = brightness(reverbTail(damp: 1)[12_000..<36_000])
+        #expect(damped < 0.3 * open)
+    }
+
+    @Test func reverbReturnScalesTheTail() {
+        let full = rms(reverbTail(level: 1, seconds: 0.5)), half = rms(reverbTail(level: 0.5, seconds: 0.5))
+        #expect(full > 0.002)
+        #expect(rms(reverbTail(level: 0, seconds: 0.5)) < 1e-6)
+        #expect(full > 1.5 * half && full < 6 * half) // a curved knob: louder, not necessarily twice
+    }
+
+    /// The delay's return after the sound has stopped: recorded noise sent to it at 250 ms, then cleared.
+    private func delayRepeats(tone: Float, feedback: Float) -> [Float] {
+        let h = Harness()
+        h.set(SC_P_SEND_REVERB, 0)
+        h.set(SC_P_SEND_DELAY, 1)
+        h.set(SC_G_DELAY_TIME, 250)
+        h.set(SC_G_DELAY_FEEDBACK, feedback)
+        h.set(SC_G_DELAY_TONE, tone)
+        h.command(SC_CMD_RECORD)
+        h.run(seconds: 0.2, input: noise(0.3))
+        h.command(SC_CMD_RECORD)
+        h.run(seconds: 0.4)
+        h.command(SC_CMD_CLEAR)
+        return h.run(seconds: 1.5).l
+    }
+
+    /// TONE filters what is heard, so even a single repeat (no feedback) is darker; and the later repeats too.
+    @Test func delayToneDarkensEveryRepeat() {
+        let firstBright = delayRepeats(tone: 1, feedback: 0), firstDark = delayRepeats(tone: 0, feedback: 0)
+        #expect(rms(firstDark) > 0.001)
+        #expect(brightness(firstDark) < 0.5 * brightness(firstBright))
+        let laterBright = delayRepeats(tone: 1, feedback: 0.8)[36_000...]
+        let laterDark = delayRepeats(tone: 0, feedback: 0.8)[36_000...] // the third repeat on
+        #expect(rms(laterDark) > 0.0005)
+        #expect(brightness(laterDark) < 0.5 * brightness(laterBright))
+    }
+
+    /// Each repeat is filtered once more than the one before it: later repeats are darker than the first.
+    @Test func delayRepeatsDarkenOneAfterAnother() {
+        let out = delayRepeats(tone: 0.5, feedback: 0.7)
+        // The clear lands mid-loop; repeats keep arriving every 250 ms. Compare an early window with a late one.
+        let early = brightness(out[0..<12_000]), late = brightness(out[48_000..<72_000])
+        #expect(late < 0.7 * early)
+    }
+
+    /// The master's soft limiter: untouched below its knee (0.8), held under full scale above it.
+    @Test func masterLimiterIsCleanBelowItsKneeAndHoldsLoudSignals() {
+        func monitorPeak(_ amp: Float) -> Float {
+            let h = Harness()
+            h.set(SC_G_MONITOR, 1)
+            h.set(SC_G_MASTER, 1)
+            let out = h.run(seconds: 0.3, input: h.sine(440, amp))
+            return out.l.suffix(4_800).map(abs).max()!
+        }
+        let quiet = monitorPeak(0.2), quieter = monitorPeak(0.1)
+        #expect(abs(quiet - 0.2) < 0.01) // monitor and master at full: passed as it is
+        #expect(abs(quiet / quieter - 2) < 0.02) // linear below the knee
+        let loud = monitorPeak(4)
+        #expect(loud <= 1 && loud > 0.95) // squashed under full scale, not cut down to the knee
+    }
 }

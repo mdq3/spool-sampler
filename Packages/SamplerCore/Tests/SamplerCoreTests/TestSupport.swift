@@ -48,19 +48,26 @@ final class Harness {
     deinit { sc_destroy(engine) }
 
     @discardableResult
-    func run(seconds: Double, chunk: Int = 256, input: (Int) -> Float = { _ in 0 }) -> (l: [Float], r: [Float]) {
+    func run(seconds: Double, chunk: Int = 256, input: (Int) -> Float = { _ in 0 },
+             inputR: ((Int) -> Float)? = nil) -> (l: [Float], r: [Float]) {
         let total = Int(seconds * sampleRate)
         var outL = [Float](), outR = [Float]()
         outL.reserveCapacity(total)
         outR.reserveCapacity(total)
         var inBuf = [Float](repeating: 0, count: chunk)
+        var inBufR = [Float](repeating: 0, count: chunk)
         var l = [Float](repeating: 0, count: chunk)
         var r = [Float](repeating: 0, count: chunk)
         var done = 0
         while done < total {
             let n = min(chunk, total - done)
             for i in 0..<n { inBuf[i] = input(frame + i) }
-            sc_process_input(engine, inBuf, nil, Int32(n))
+            if let inputR {
+                for i in 0..<n { inBufR[i] = inputR(frame + i) }
+                sc_process_input(engine, inBuf, inBufR, Int32(n))
+            } else {
+                sc_process_input(engine, inBuf, nil, Int32(n)) // mono: the core copies it to both sides
+            }
             sc_render(engine, &l, &r, Int32(n))
             outL.append(contentsOf: l[0..<n])
             outR.append(contentsOf: r[0..<n])
@@ -166,3 +173,11 @@ func noise(_ amp: Float) -> (Int) -> Float {
 
 /// A choice param's label for value `v`.
 func choiceLabel(_ p: SCParamID, _ v: Int) -> String { String(cString: sc_param_choice_label(p, Int32(v))) }
+
+/// How bright a signal is: the level of its first difference over its own (rises with the share of high frequencies;
+/// 0 for DC, about 2 at Nyquist).
+func brightness<C: Collection>(_ x: C) -> Float where C.Element == Float, C.Index == Int {
+    guard x.count > 1 else { return 0 }
+    let d = zip(x.dropFirst(), x).map { $0 - $1 }
+    return rms(d) / max(rms(x), 1e-12)
+}
