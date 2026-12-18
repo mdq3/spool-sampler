@@ -7,7 +7,7 @@ struct MixPage: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        switch model.mixTab {
+        switch model.nav.mixTab {
         case .mixer:
             Mixer()
         case .eq:
@@ -57,14 +57,14 @@ struct MixTabBar: View {
     var body: some View {
         HStack(spacing: 6) {
             ForEach([MixTab.mixer, .eq, .buses]) { tab in
-                SegmentButton(selected: model.mixTab == tab) { model.mixTab = tab } label: {
+                SegmentButton(selected: model.nav.mixTab == tab) { model.nav.mixTab = tab } label: {
                     Text(tab.title)
                         .font(Theme.mono(10, weight: .semibold))
                 }
                 .frame(maxWidth: tab == .eq ? 56 : .infinity)
                 .frame(height: 34)
             }
-            SegmentButton(selected: model.mixTab == .clock) { model.mixTab = .clock } label: {
+            SegmentButton(selected: model.nav.mixTab == .clock) { model.nav.mixTab = .clock } label: {
                 Image(systemName: "metronome")
                     .font(.system(size: 14, weight: .semibold))
             }

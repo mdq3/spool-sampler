@@ -10,7 +10,7 @@ struct ModSlotBar: View {
         let accent = Theme.tracks[model.selectedTrack]
         HStack(spacing: 6) {
             ForEach(0..<Int(SC_NUM_MODS), id: \.self) { slot in
-                let selected = model.modSlot == slot
+                let selected = model.nav.modSlot == slot
                 let on = model.lfoIsOn(slot: slot)
                 // An envelope (0…1) is drawn the way its DEPTH moves things: to the left when negative.
                 let flip = model.envTrigger(slot: slot) != nil && model.value(model.modDepthParam(slot: slot)) < 0
@@ -32,10 +32,10 @@ struct ModSlotBar: View {
                 .frame(maxWidth: .infinity)
                 .segment(selected: selected)
                 // Tap to edit it, double tap to switch it on / off.
-                .gesture(TapOrDoubleTap { model.modSlot = slot } doubleTap: { model.toggleLFO(slot: slot) })
+                .gesture(TapOrDoubleTap { model.nav.modSlot = slot } doubleTap: { model.toggleLFO(slot: slot) })
                 .accessibilityElement(children: .combine)
                 .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
-                .accessibilityAction { model.modSlot = slot }
+                .accessibilityAction { model.nav.modSlot = slot }
                 .accessibilityAction(named: on ? "Turn off" : "Turn on") { model.toggleLFO(slot: slot) }
             }
         }

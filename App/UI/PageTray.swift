@@ -31,13 +31,13 @@ struct PageTray: View {
     }
 
     var body: some View {
-        let rest = model.trayIsTall ? tall : half
-        let height = Self.height(rest: rest, drag: model.trayDrag)
+        let rest = model.nav.trayIsTall ? tall : half
+        let height = Self.height(rest: rest, drag: model.nav.trayDrag)
         ZStack(alignment: .top) {
             pageContents(rest: rest)
                 // Each page's contents are their own, swapped at once: a page leaving with the
                 // default fade would stay put where it last was while the tray moves under it.
-                .id(model.page)
+                .id(model.nav.page)
                 .transition(.identity)
         }
         .padding(.horizontal, 14)
@@ -62,12 +62,12 @@ struct PageTray: View {
         .contentShape(Rectangle())
         // Controls keep their own gestures; a vertical drag anywhere else swipes the tray. The FX
         // page routes the drag itself (see `pageContents`), so here it is left to the tray's contents.
-        .gesture(swipe(rest: rest), including: model.page == .fx ? .subviews : .all)
+        .gesture(swipe(rest: rest), including: model.nav.page == .fx ? .subviews : .all)
         .padding(.horizontal, -14) // edge to edge, past the screen's side padding
     }
 
     private func pageContents(rest: CGFloat) -> some View {
-        let page = model.page
+        let page = model.nav.page
         return VStack(spacing: 12) {
             if page == .source { ModeBar() }
             if page == .mod { ModSlotBar() }
@@ -92,15 +92,15 @@ struct PageTray: View {
     private func swipe(rest: CGFloat) -> some Gesture<DragGesture.Value> {
         // Measured on screen: the tray's own frame moves with the finger as it's dragged.
         DragGesture(minimumDistance: 10, coordinateSpace: .global)
-            .onChanged { model.trayDrag = $0.translation.height }
+            .onChanged { model.nav.trayDrag = $0.translation.height }
             .onEnded { g in
                 // Where the tray would come to rest with the swipe's momentum.
                 let landing = rest - g.predictedEndTranslation.height
                 if landing < rest * 0.6 {
-                    model.closeTray() // slides away from where the finger left it
+                    model.nav.closeTray() // slides away from where the finger left it
                 } else {
                     withAnimation(.spring(response: 0.32, dampingFraction: 0.9)) {
-                        model.trayDrag = 0 // springs back to its height
+                        model.nav.trayDrag = 0 // springs back to its height
                     }
                 }
             }

@@ -1,0 +1,164 @@
+import Foundation
+import SamplerCore
+
+/// What the params mean together: which control a slot shows, which are greyed out, how values read, and the
+/// switches, mute / solo and FX order that act on several at once. The values themselves are in AppModel.swift.
+extension AppModel {
+    /// The effect shown on the FX page: the one picked, else the top of the chain.
+    var fxSlot: SCInsert {
+        get { nav.fxPicked ?? fxOrder.first ?? SC_FX_FILTER }
+        set { nav.fxPicked = newValue }
+    }
+
+    /// Whether a track is heard: not muted, and either no track is soloed or this one is (mirrors the core).
+    func isAudible(track: Int) -> Bool {
+        let anySolo = (0..<CoreEngine.trackCount).contains { value(SC_P_SOLO, track: $0) > 0.5 }
+        return value(SC_P_MUTE, track: track) < 0.5 && (!anySolo || value(SC_P_SOLO, track: track) > 0.5)
+    }
+
+    /// The param a page's slot shows: grain DENSITY and delay TIME become their note value while their SYNC is on
+    /// Tempo (each keeps its own value, so switching back finds the free one as it was).
+    func shownParam(_ p: SCParamID, track: Int? = nil) -> SCParamID {
+        if p == SC_P_GRAIN_DENSITY && value(SC_P_GRAIN_SYNC, track: track) > 0.5 { return SC_P_GRAIN_NOTE }
+        if p == SC_G_DELAY_TIME && value(SC_G_DELAY_SYNC) > 0.5 { return SC_G_DELAY_NOTE }
+        return p
+    }
+
+    /// Whether a knob draws its modulated value: a modulatable param, or the grain note value (moved by an LFO on
+    /// DENSITY).
+    func showsModulation(_ p: SCParamID) -> Bool { spec(p).isModulatable || p == SC_P_GRAIN_NOTE }
+
+    /// Whether a control is greyed out and ignores input because another setting makes it do nothing: DUCK AMOUNT
+    /// while DUCK is off; the compressor's NOTE unless it is keyed by the clock; the comb's KEY while the filter is the
+    /// DJ type, and its ROOT unless KEY is a scale.
+    func isDisabled(_ p: SCParamID, track: Int? = nil) -> Bool {
+        if p == SC_G_REC_DUCK { return value(SC_G_REC_DUCK_ON) < 0.5 }
+        if p == SC_P_COMP_NOTE {
+            return Int(value(SC_P_COMP_KEY, track: track).rounded()) != Int(SC_COMP_KEY_CLOCK.rawValue)
+        }
+        if p == SC_P_FILTER_KEY { return value(SC_P_FILTER_TYPE, track: track) < 0.5 }
+        if p == SC_P_FILTER_ROOT {
+            return value(SC_P_FILTER_TYPE, track: track) < 0.5
+                || Int(value(SC_P_FILTER_KEY, track: track).rounded()) <= Int(SC_SCALE_CHROMATIC.rawValue)
+        }
+        return false
+    }
+
+    /// Whether a track's FILTER steps through notes: the comb type with a KEY.
+    func filterSnapsToNotes(track: Int? = nil) -> Bool {
+        value(SC_P_FILTER_TYPE, track: track) > 0.5 && value(SC_P_FILTER_KEY, track: track) > 0.5
+    }
+
+    /// FILTER snapped to the track's KEY and ROOT.
+    func snapFilter(_ v: Float, track: Int? = nil) -> Float {
+        sc_comb_snap(v, Int32(value(SC_P_FILTER_KEY, track: track).rounded()),
+                     Int32(value(SC_P_FILTER_ROOT, track: track).rounded()))
+    }
+
+    /// Solo is exclusive: turning it on for a track turns it off on every other track; tapping a soloed
+    /// track's solo turns it off (and nothing is soloed). Soloing a muted track unmutes it.
+    func toggleSolo(track: Int) {
+        let on = value(SC_P_SOLO, track: track) < 0.5
+        for t in 0..<CoreEngine.trackCount where t != track && value(SC_P_SOLO, track: t) > 0.5 {
+            set(SC_P_SOLO, 0, track: t)
+        }
+        if on && value(SC_P_MUTE, track: track) > 0.5 { set(SC_P_MUTE, 0, track: track) }
+        set(SC_P_SOLO, on ? 1 : 0, track: track)
+    }
+
+    /// Mute and solo cancel each other: muting a soloed track also unsolos it.
+    func toggleMute(track: Int) {
+        let on = value(SC_P_MUTE, track: track) < 0.5
+        if on && value(SC_P_SOLO, track: track) > 0.5 { set(SC_P_SOLO, 0, track: track) }
+        set(SC_P_MUTE, on ? 1 : 0, track: track)
+    }
+
+    func display(_ p: SCParamID, _ v: Float) -> String {
+        let s = spec(p)
+        if s.unit == SC_UNIT_MOD_RATE {
+            let slot = (Int(p.rawValue) - Int(SC_P_MOD1_SHAPE.rawValue)) / Int(SC_MOD_FIELDS)
+            let synced = value(sc_mod_param(Int32(slot), SC_MOD_SYNC)) > 0.5
+            return s.format(v, synced: synced)
+        }
+        if p == SC_P_FILTER && value(SC_P_FILTER_TYPE) > 0.5 {
+            return filterSnapsToNotes() ? ParamSpec.formatCombNote(v) : ParamSpec.formatComb(v)
+        }
+        return s.format(v)
+    }
+
+    /// The selected track's insert chain, first effect first.
+    var fxOrder: [SCInsert] {
+        var order = [Int32](repeating: 0, count: Int(SC_NUM_INSERTS))
+        sc_fx_order_decode(Int32(value(SC_P_FX_ORDER)), &order)
+        return order.map { SCInsert(rawValue: UInt32($0)) }
+    }
+
+    /// An insert is on while its ON switch is, whatever its MIX.
+    func fxIsOn(_ fx: SCInsert, track: Int? = nil) -> Bool { value(fx.onParam, track: track) > 0.5 }
+
+    func lfoIsOn(slot: Int, track: Int? = nil) -> Bool { value(sc_mod_param(Int32(slot), SC_MOD_ON), track: track) > 0.5 }
+
+    /// A slot's envelope trigger, or nil while the slot is an LFO.
+    func envTrigger(slot: Int, track: Int? = nil) -> SCEnvTrigger? {
+        guard value(sc_mod_param(Int32(slot), SC_MOD_TYPE), track: track) > 0.5 else { return nil }
+        return SCEnvTrigger(rawValue: UInt32(value(sc_mod_param(Int32(slot), SC_MOD_TRIGGER), track: track).rounded()))
+    }
+
+    /// The DEPTH that sets how far a slot moves its destination: an LFO's, or an envelope's (-1…1).
+    func modDepthParam(slot: Int, track: Int? = nil) -> SCParamID {
+        sc_mod_param(Int32(slot), envTrigger(slot: slot, track: track) == nil ? SC_MOD_DEPTH : SC_MOD_ENV_DEPTH)
+    }
+
+    /// A choice param's options when not all are offered: an envelope's Slice trigger only in Slice (Chop) mode; the
+    /// compressor's KEY leaves out the track's own number (its own output can't key it).
+    func offeredChoices(_ p: SCParamID) -> [Int]? {
+        if p == SC_P_COMP_KEY {
+            let first = Int(SC_COMP_KEY_TRACK1.rawValue)
+            return [Int(SC_COMP_KEY_SELF.rawValue), Int(SC_COMP_KEY_CLOCK.rawValue)]
+                + (0..<CoreEngine.trackCount).filter { $0 != selectedTrack }.map { first + $0 }
+        }
+        guard Page.isModField(p, SC_MOD_TRIGGER), mode != SC_MODE_CHOP else { return nil }
+        return [SC_ENV_LEVEL, SC_ENV_CLOCK, SC_ENV_LOOP].map { Int($0.rawValue) }
+    }
+
+    /// The selected track's Level-triggered envelopes that are on: each one's slot, THRESH as a gain, and its value
+    /// now (0…1), for the line the waveform draws at the threshold.
+    var envThresholds: [EnvThreshold] {
+        let mods = selected.modValues
+        return (0..<Int(SC_NUM_MODS)).compactMap { slot in
+            guard lfoIsOn(slot: slot), envTrigger(slot: slot) == SC_ENV_LEVEL else { return nil }
+            let db = value(sc_mod_param(Int32(slot), SC_MOD_THRESH))
+            return EnvThreshold(slot: slot, gain: pow(10, db / 20), value: mods[slot])
+        }
+    }
+
+    /// The controls the LFO page shows for the selected slot.
+    var modSections: [ParamSection] {
+        Page.mod.sections(mode: mode, modSlot: nav.modSlot, envTrigger: envTrigger(slot: nav.modSlot))
+    }
+
+    /// Flip an effect's ON switch on the selected track (a double tap on its block on the FX rail).
+    func toggleFX(_ fx: SCInsert) { set(fx.onParam, fxIsOn(fx) ? 0 : 1) }
+
+    /// Flip an LFO's ON switch on the selected track (a double tap on its block in the LFO bar).
+    func toggleLFO(slot: Int) { set(sc_mod_param(Int32(slot), SC_MOD_ON), lfoIsOn(slot: slot) ? 0 : 1) }
+
+    /// Whether a control is greyed out (but still adjustable) because its effect or LFO is switched off.
+    func isSwitchedOff(_ p: SCParamID, track: Int? = nil) -> Bool {
+        if Page.isModField(p, SC_MOD_ON) { return false }
+        if EQBand.containing(p) != nil { return value(SC_P_EQ_ON, track: track) < 0.5 }
+        if let slot = Page.modSlot(of: p) { return !lfoIsOn(slot: slot, track: track) }
+        if let fx = SCInsert.containing(p), p != fx.onParam { return !fxIsOn(fx, track: track) }
+        return false
+    }
+
+    func setFXOrder(_ order: [SCInsert]) {
+        let code = sc_fx_order_encode(order.map { Int32($0.rawValue) })
+        if code >= 0 { set(SC_P_FX_ORDER, Float(code)) }
+    }
+
+    func modDestName(slot: Int) -> String {
+        let p = sc_mod_param(Int32(slot), SC_MOD_DEST)
+        return spec(p).format(value(p))
+    }
+}

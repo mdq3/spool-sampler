@@ -134,26 +134,26 @@ import Testing
 @Suite struct TrayTests {
     @Test func tappingAPageOpensAndFoldsTheTray() {
         let m = AppModel.offline()
-        #expect(!m.trayOpen)
-        m.tapPage(.fx)
-        #expect(m.trayOpen && m.page == .fx && m.trayOpenings == 1)
-        m.tapPage(.fx)
-        #expect(!m.trayOpen && m.page == .fx)
-        m.tapPage(.mod)
-        #expect(m.trayOpen && m.page == .mod && m.trayOpenings == 2)
+        #expect(!m.nav.trayOpen)
+        m.nav.tapPage(.fx)
+        #expect(m.nav.trayOpen && m.nav.page == .fx && m.nav.trayOpenings == 1)
+        m.nav.tapPage(.fx)
+        #expect(!m.nav.trayOpen && m.nav.page == .fx)
+        m.nav.tapPage(.mod)
+        #expect(m.nav.trayOpen && m.nav.page == .mod && m.nav.trayOpenings == 2)
     }
 
     @Test func switchingPagesKeepsTheTrayOpen() {
         let m = AppModel.offline()
-        m.tapPage(.tape)
-        m.tapPage(.source)
-        #expect(m.trayOpen && m.page == .source)
+        m.nav.tapPage(.tape)
+        m.nav.tapPage(.source)
+        #expect(m.nav.trayOpen && m.nav.page == .source)
         // Same tray, new page: not a new opening.
-        #expect(m.trayOpenings == 1)
-        m.closeTray()
-        #expect(!m.trayOpen)
-        m.closeTray()
-        #expect(!m.trayOpen && m.trayOpenings == 1)
+        #expect(m.nav.trayOpenings == 1)
+        m.nav.closeTray()
+        #expect(!m.nav.trayOpen)
+        m.nav.closeTray()
+        #expect(!m.nav.trayOpen && m.nav.trayOpenings == 1)
     }
 }
 
@@ -283,7 +283,7 @@ import Testing
 
     @Test func aSlotTurnedEnvelopeShowsItsControls() {
         let m = AppModel.offline()
-        m.modSlot = 1
+        m.nav.modSlot = 1
         #expect(m.envTrigger(slot: 1) == nil)
         #expect(m.modDepthParam(slot: 1) == sc_mod_param(1, SC_MOD_DEPTH))
         #expect(m.modSections.flatMap(\.params).contains(sc_mod_param(1, SC_MOD_SHAPE)))
@@ -379,14 +379,14 @@ import Testing
 @Suite struct EQPanelTests {
     @Test func eqButtonTurnsToTheEQTab() {
         let m = AppModel.offline()
-        m.tapPage(.master)
-        #expect(m.mixerShown && !m.eqShown)
+        m.nav.tapPage(.master)
+        #expect(m.nav.mixerShown && !m.nav.eqShown)
         m.showEQ(track: 2) // a strip's EQ button: its track, on the EQ tab
-        #expect(m.selectedTrack == 2 && m.mixTab == .eq && m.eqShown && !m.mixerShown)
+        #expect(m.selectedTrack == 2 && m.nav.mixTab == .eq && m.nav.eqShown && !m.nav.mixerShown)
         m.selectedTrack = 1 // a track pad picks another track's EQ
-        #expect(m.eqShown)
-        m.mixTab = .buses // another tab hides it (and stops the analysis)
-        #expect(!m.eqShown)
+        #expect(m.nav.eqShown)
+        m.nav.mixTab = .buses // another tab hides it (and stops the analysis)
+        #expect(!m.nav.eqShown)
         #expect(MixTab.allCases == [.mixer, .eq, .buses, .clock]) // in signal order
     }
 
@@ -421,7 +421,7 @@ import Testing
 
     @Test func panelShowsTheCurveAndTheSpectrum() {
         let m = AppModel.offline()
-        m.tapPage(.master)
+        m.nav.tapPage(.master)
         m.recordSine(track: 0)
         m.showEQ(track: 0)
         m.set(SC_P_EQ_ON, 1)
@@ -434,7 +434,7 @@ import Testing
         #expect(abs(log2(peak / 2000)) < 0.1)
         #expect(abs(m.eqCurve.max()! - 12) < 0.2)
         // The 440 Hz sine shows up on both sides of the EQ, near where it is.
-        for levels in [m.eqSpectrum.pre, m.eqSpectrum.post] {
+        for levels in [m.spectra.panel.pre, m.spectra.panel.post] {
             #expect(levels.count == freqs.count)
             let loudest = freqs[levels.indices.max { levels[$0] < levels[$1] }!]
             #expect(abs(log2(loudest / 440)) < 0.15)
@@ -466,17 +466,17 @@ import Testing
     /// While the mixer's strips are up, each track's EQ button gets the spectrum out of its EQ.
     @Test func mixerShowsEachTracksSpectrum() {
         let m = AppModel.offline()
-        m.tapPage(.master)
+        m.nav.tapPage(.master)
         m.recordSine(track: 1)
-        #expect(m.mixerShown)
+        #expect(m.nav.mixerShown)
         m.render(seconds: 0.2)
         let freqs = EQAnalyzer.frequencies
-        let levels = m.mixSpectra[1]
+        let levels = m.spectra.strips[1]
         #expect(levels.count == freqs.count)
         #expect(abs(log2(freqs[levels.indices.max { levels[$0] < levels[$1] }!] / 440)) < 0.15)
-        #expect(m.mixSpectra[0].allSatisfy { $0 < -60 })
+        #expect(m.spectra.strips[0].allSatisfy { $0 < -60 })
         m.showEQ(track: 1) // the EQ tab instead: the strips' analysis stops
-        #expect(!m.mixerShown)
+        #expect(!m.nav.mixerShown)
     }
 }
 
@@ -493,23 +493,23 @@ import Testing
         render(at: 0)
         render(at: 512) // skipped one
         m.tick()
-        #expect(m.dropouts == 1)
-        #expect(m.cpuWorst >= m.cpuPeak)
-        m.resetCpuStats()
-        #expect(m.dropouts == 0)
+        #expect(m.cpu.dropouts == 1)
+        #expect(m.cpu.worst >= m.cpu.peak)
+        m.cpu.reset()
+        #expect(m.cpu.dropouts == 0)
         render(at: 1024) // skipped another
         m.tick()
-        #expect(m.dropouts == 1)
+        #expect(m.cpu.dropouts == 1)
     }
 
     @Test func peakHoldsThenFalls() {
         let m = AppModel.offline()
         m.render(seconds: 0.1)
-        let held = m.cpuPeak
+        let held = m.cpu.peak
         for _ in 0..<20 { m.tick() } // nothing rendered: the peak read is 0, but the shown one holds
-        #expect(m.cpuPeak == held)
+        #expect(m.cpu.peak == held)
         for _ in 0..<200 { m.tick() }
-        #expect(m.cpuPeak == 0)
+        #expect(m.cpu.peak == 0)
     }
 }
 

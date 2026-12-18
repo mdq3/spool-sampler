@@ -9,16 +9,6 @@ import Testing
         Float(log(hz / 30) / log(4000 / 30.0))
     }
 
-    /// Deterministic white noise in -amp...amp.
-    func noise(_ amp: Float) -> (Int) -> Float {
-        { i in
-            var x = UInt32(truncatingIfNeeded: i &* 747_796_405 &+ 2_891_336_453)
-            x = ((x >> ((x >> 28) &+ 4)) ^ x) &* 277_803_737
-            x = (x >> 22) ^ x
-            return amp * (Float(x) / Float(UInt32.max) * 2 - 1)
-        }
-    }
-
     /// A track looping a second of noise through the comb, fully wet.
     func combHarness(filter: Float, resonance: Float) -> Harness {
         let h = Harness()

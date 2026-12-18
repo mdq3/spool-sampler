@@ -39,20 +39,20 @@ import Testing
 
     @Test func tempoPadTogglesTheClockTab() {
         let m = AppModel.offline()
-        m.showClock() // the MIX tray, on its CLOCK tab
-        #expect(m.trayOpen && m.page == .master && m.mixTab == .clock && m.clockShown && m.trayIsTall)
-        m.showClock() // already up: folds it
-        #expect(!m.trayOpen && !m.clockShown)
-        m.tapPage(.master) // MIX reopens where it was
-        #expect(m.clockShown)
-        m.mixTab = .mixer
-        #expect(!m.clockShown)
-        m.showClock() // MIX up on another tab: switches to CLOCK rather than folding
-        #expect(m.clockShown && m.trayOpenings == 2)
-        m.tapPage(.tape)
-        m.showClock() // from another page
-        #expect(m.clockShown)
+        m.nav.showClock() // the MIX tray, on its CLOCK tab
+        #expect(m.nav.trayOpen && m.nav.page == .master && m.nav.mixTab == .clock && m.nav.clockShown && m.nav.trayIsTall)
+        m.nav.showClock() // already up: folds it
+        #expect(!m.nav.trayOpen && !m.nav.clockShown)
+        m.nav.tapPage(.master) // MIX reopens where it was
+        #expect(m.nav.clockShown)
+        m.nav.mixTab = .mixer
+        #expect(!m.nav.clockShown)
+        m.nav.showClock() // MIX up on another tab: switches to CLOCK rather than folding
+        #expect(m.nav.clockShown && m.nav.trayOpenings == 2)
+        m.nav.tapPage(.tape)
+        m.nav.showClock() // from another page
+        #expect(m.nav.clockShown)
         m.resetView()
-        #expect(!m.trayOpen && m.mixTab == .mixer)
+        #expect(!m.nav.trayOpen && m.nav.mixTab == .mixer)
     }
 }

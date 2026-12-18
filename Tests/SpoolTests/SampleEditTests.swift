@@ -7,22 +7,22 @@ import Testing
 @Suite struct SampleEditTests {
     @Test func editsNeedAFinishedSample() {
         let m = AppModel.offline()
-        #expect(!m.canEditSample(0))
+        #expect(!m.edits.canEdit(0))
         m.command(SC_CMD_RECORD, track: 0)
         m.render(seconds: 0.2)
         #expect(m.status(0) == SC_TRACK_RECORDING)
-        #expect(!m.canEditSample(0))
+        #expect(!m.edits.canEdit(0))
         m.command(SC_CMD_RECORD, track: 0)
         m.settle()
-        #expect(m.canEditSample(0))
+        #expect(m.edits.canEdit(0))
     }
 
     @Test func trimNeedsCalipersInside() {
         let m = AppModel.offline()
         m.recordSine(track: 0)
-        #expect(!m.canTrimSample(0))
+        #expect(!m.edits.canTrim(0))
         m.set(SC_P_END, 0.8, track: 0)
-        #expect(m.canTrimSample(0))
+        #expect(m.edits.canTrim(0))
     }
 
     @Test(arguments: [false, true])
@@ -35,7 +35,7 @@ import Testing
         let n = before.left.count
         let from = Int((0.25 * Double(n)).rounded()), to = Int((0.75 * Double(n)).rounded())
 
-        m.trimSample(0)
+        m.edits.trim(0)
         m.settle()
         let after = try #require(m.core.copySample(track: 0))
 
@@ -59,7 +59,7 @@ import Testing
         m.set(SC_P_END, 0.6, track: 0)
         let before = try #require(m.core.copySample(track: 0))
 
-        m.reverseSample(0)
+        m.edits.reverse(0)
         m.settle()
         let after = try #require(m.core.copySample(track: 0))
 
@@ -79,12 +79,12 @@ import Testing
         m.render(seconds: 0.5)
         #expect(m.status(0) == SC_TRACK_STOPPED)
 
-        m.normalizeSample(0)
+        m.edits.normalize(0)
         m.settle()
         let after = try #require(m.core.copySample(track: 0))
         let peak = zip(after.left, after.right).map { max(abs($0), abs($1)) }.max() ?? 0
 
-        #expect(approxEqual(peak, AppModel.normalizePeak, 1e-4))
+        #expect(approxEqual(peak, SampleEditor.normalizePeak, 1e-4))
         #expect(approxEqual(m.value(SC_P_START, track: 0), 0.1))
         #expect(approxEqual(m.value(SC_P_END, track: 0), 0.7))
         // A stopped track isn't started by the edit.
@@ -95,7 +95,7 @@ import Testing
         let m = AppModel.offline()
         m.recordSine(track: 0, amp: 0)
         let before = try #require(m.core.copySample(track: 0))
-        m.normalizeSample(0)
+        m.edits.normalize(0)
         m.settle()
         #expect(m.core.copySample(track: 0)?.left == before.left)
     }
@@ -107,8 +107,8 @@ import Testing
         m.set(SC_P_START, 0.3, track: 2)
         m.set(SC_P_END, 0.4, track: 2)
 
-        m.copySample(0)
-        m.pasteSample(2)
+        m.edits.copy(0)
+        m.edits.paste(2)
         m.settle()
 
         #expect(m.core.copySample(track: 2)?.left == source.left)
@@ -122,12 +122,12 @@ import Testing
         let m = AppModel.offline()
         m.recordSine(track: 0)
         let source = try #require(m.core.copySample(track: 0))
-        m.copySample(0)
+        m.edits.copy(0)
         m.command(SC_CMD_RECORD, track: 1)
         m.render(seconds: 0.2)
         #expect(m.status(1) == SC_TRACK_RECORDING)
 
-        m.pasteSample(1)
+        m.edits.paste(1)
         m.render(seconds: 0.2)
 
         #expect(m.status(1) == SC_TRACK_STOPPED)
@@ -136,9 +136,9 @@ import Testing
 
     @Test func pasteWithEmptyClipboardDoesNothing() {
         let m = AppModel.offline()
-        m.copySample(0) // empty track: nothing copied
-        #expect(m.clipboard == nil)
-        m.pasteSample(1)
+        m.edits.copy(0) // empty track: nothing copied
+        #expect(m.edits.clipboard == nil)
+        m.edits.paste(1)
         m.settle()
         #expect(m.status(1) == SC_TRACK_EMPTY)
     }
@@ -164,18 +164,18 @@ import Testing
         m.set(SC_P_START, 0.2, track: 0)
         m.set(SC_P_END, 0.7, track: 0)
         let before = try #require(m.core.copySample(track: 0))
-        #expect(m.undoableEdit(0) == nil)
+        #expect(m.edits.undoableEdit(0) == nil)
 
         switch edit {
-        case "Trim": m.trimSample(0)
-        case "Reverse": m.reverseSample(0)
-        default: m.normalizeSample(0)
+        case "Trim": m.edits.trim(0)
+        case "Reverse": m.edits.reverse(0)
+        default: m.edits.normalize(0)
         }
         m.settle()
-        #expect(m.undoableEdit(0) == edit)
+        #expect(m.edits.undoableEdit(0) == edit)
         #expect(m.core.copySample(track: 0)?.left != before.left)
 
-        m.undoSampleEdit(0)
+        m.edits.undo(0)
         m.settle()
         let after = try #require(m.core.copySample(track: 0))
         #expect(after.left == before.left)
@@ -183,20 +183,20 @@ import Testing
         #expect(approxEqual(m.value(SC_P_START, track: 0), 0.2))
         #expect(approxEqual(m.value(SC_P_END, track: 0), 0.7))
         #expect(m.status(0) == SC_TRACK_PLAYING)
-        #expect(m.undoableEdit(0) == nil) // one step only
+        #expect(m.edits.undoableEdit(0) == nil) // one step only
     }
 
     @Test func undoTakesBackOnlyTheLastEdit() throws {
         let m = AppModel.offline()
         m.recordSine(track: 0, amp: 0.2)
         m.set(SC_P_END, 0.5, track: 0)
-        m.trimSample(0)
+        m.edits.trim(0)
         m.settle()
         let trimmed = try #require(m.core.copySample(track: 0))
-        m.normalizeSample(0)
+        m.edits.normalize(0)
         m.settle()
-        #expect(m.undoableEdit(0) == "Normalize")
-        m.undoSampleEdit(0)
+        #expect(m.edits.undoableEdit(0) == "Normalize")
+        m.edits.undo(0)
         m.settle()
         #expect(m.core.copySample(track: 0)?.left == trimmed.left)
     }
@@ -206,11 +206,11 @@ import Testing
         m.recordSine(track: 0)
         m.recordSine(track: 1, amp: 0.2)
         let original = try #require(m.core.copySample(track: 1))
-        m.copySample(0)
-        m.pasteSample(1)
+        m.edits.copy(0)
+        m.edits.paste(1)
         m.settle()
-        #expect(m.undoableEdit(1) == "Paste")
-        m.undoSampleEdit(1)
+        #expect(m.edits.undoableEdit(1) == "Paste")
+        m.edits.undo(1)
         m.settle()
         #expect(m.core.copySample(track: 1)?.left == original.left)
     }
@@ -218,40 +218,40 @@ import Testing
     @Test func pasteOntoAnEmptyTrackHasNoUndo() {
         let m = AppModel.offline()
         m.recordSine(track: 0)
-        m.copySample(0)
-        m.pasteSample(1)
+        m.edits.copy(0)
+        m.edits.paste(1)
         m.settle()
-        #expect(m.undoableEdit(1) == nil)
+        #expect(m.edits.undoableEdit(1) == nil)
     }
 
     @Test func clearingTheTrackDropsTheUndo() {
         let m = AppModel.offline()
         m.recordSine(track: 0, amp: 0.2)
-        m.normalizeSample(0)
+        m.edits.normalize(0)
         m.settle()
-        #expect(m.undoableEdit(0) != nil)
+        #expect(m.edits.undoableEdit(0) != nil)
         m.clearTrack(0)
         m.settle()
-        #expect(m.undoableEdit(0) == nil)
+        #expect(m.edits.undoableEdit(0) == nil)
     }
 
     @Test func recordingOverTheTrackDropsTheUndo() {
         let m = AppModel.offline()
         m.recordSine(track: 0, amp: 0.2)
-        m.normalizeSample(0)
+        m.edits.normalize(0)
         m.settle()
         m.command(SC_CMD_RECORD, track: 0) // playing: starts an overdub
         m.render(seconds: 0.1)
-        #expect(m.undoableEdit(0) == nil)
+        #expect(m.edits.undoableEdit(0) == nil)
     }
 
     @Test func undoIsPerTrack() {
         let m = AppModel.offline()
         m.recordSine(track: 0, amp: 0.2)
         m.recordSine(track: 1, amp: 0.2)
-        m.normalizeSample(0)
+        m.edits.normalize(0)
         m.settle()
-        #expect(m.undoableEdit(0) == "Normalize")
-        #expect(m.undoableEdit(1) == nil)
+        #expect(m.edits.undoableEdit(0) == "Normalize")
+        #expect(m.edits.undoableEdit(1) == nil)
     }
 }

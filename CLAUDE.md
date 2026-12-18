@@ -17,13 +17,15 @@ App/                             SwiftUI iOS app (target "Spool")
   Audio/CoreEngine.swift         Swift wrapper over the C API (main thread side)
   Audio/AudioEngine.swift        AVAudioSession + AVAudioEngine graph (sink node -> core -> source node)
   Model/AppModel.swift           @Observable UI state; mirrors params, polls telemetry at ~30 Hz
+  Model/AppModel+*.swift         its param helpers, transport, EQ curves (Project.swift: save / load)
+  Model/Navigation.swift …       its parts: Navigation (tray, page), SampleEditor, CpuStats, TrackTelemetry
   Model/ParamSpec.swift          param metadata (read from the core) + display formatting
   Model/Page.swift               which params appear on each device page
   UI/                            views: track pads, waveform, transport, knob grid
 Packages/SamplerCore/            Swift package with the C++ DSP core
   Sources/SamplerCore/include/sampler_core.h   THE public C API (only thing Swift sees)
   Sources/SamplerCore/*.cpp/.hpp               DSP implementation (C++20)
-  Tests/SamplerCoreTests/        Swift Testing tests that drive the core offline
+  Tests/SamplerCoreTests/        Swift Testing tests that drive the core offline (Harness etc. in TestSupport.swift)
 Tests/SpoolTests/                app unit tests (AppModel, pages, param formatting)
 docs/ROADMAP.md                  phased plan
 ```

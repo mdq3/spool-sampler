@@ -4,16 +4,6 @@ import Testing
 
 /// The per-track EQ (SC_P_EQ_*): high pass, three bands (bell or shelf), low pass, after the drive.
 @Suite struct EqTests {
-    /// Deterministic white noise in -amp...amp.
-    func noise(_ amp: Float) -> (Int) -> Float {
-        { i in
-            var x = UInt32(truncatingIfNeeded: i &* 747_796_405 &+ 2_891_336_453)
-            x = ((x >> ((x >> 28) &+ 4)) ^ x) &* 277_803_737
-            x = (x >> 22) ^ x
-            return amp * (Float(x) / Float(UInt32.max) * 2 - 1)
-        }
-    }
-
     /// Half a second of a track looping noise, after `setup` (EQ settings) and time to settle. Two calls render the
     /// same noise at the same moments, so their spectra differ only by what `setup` changed.
     func render(_ setup: (Harness) -> Void) -> (out: [Float], sr: Double) {

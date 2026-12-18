@@ -76,22 +76,22 @@ private struct SampleMenu: ViewModifier {
                     Divider()
                 }
                 if let edit = menu.undoableEdit {
-                    Button("Undo \(edit)", systemImage: "arrow.uturn.backward") { model.undoSampleEdit(track) }
+                    Button("Undo \(edit)", systemImage: "arrow.uturn.backward") { model.edits.undo(track) }
                         .disabled(!menu.canEdit)
                     Divider()
                 }
-                Button("Copy Sample", systemImage: "doc.on.doc") { model.copySample(track) }
+                Button("Copy Sample", systemImage: "doc.on.doc") { model.edits.copy(track) }
                     .disabled(empty)
                 Button("Paste Sample", systemImage: "doc.on.clipboard") {
-                    if empty { model.pasteSample(track) } else { confirmPaste = true }
+                    if empty { model.edits.paste(track) } else { confirmPaste = true }
                 }
                 .disabled(!menu.canPaste)
                 Divider()
-                Button("Trim", systemImage: "crop") { model.trimSample(track) }
+                Button("Trim", systemImage: "crop") { model.edits.trim(track) }
                     .disabled(!menu.canTrim)
-                Button("Reverse", systemImage: "arrow.left.arrow.right") { model.reverseSample(track) }
+                Button("Reverse", systemImage: "arrow.left.arrow.right") { model.edits.reverse(track) }
                     .disabled(!menu.canEdit)
-                Button("Normalize", systemImage: "waveform.badge.plus") { model.normalizeSample(track) }
+                Button("Normalize", systemImage: "waveform.badge.plus") { model.edits.normalize(track) }
                     .disabled(!menu.canEdit)
                 Divider()
                 Button("Delete Sample", systemImage: "trash", role: .destructive) { confirmDelete = true }
@@ -104,7 +104,7 @@ private struct SampleMenu: ViewModifier {
                 Text("The recorded sample on this track will be erased. This can't be undone.")
             }
             .alert("Replace Track \(number) Sample?", isPresented: $confirmPaste) {
-                Button("Replace", role: .destructive) { model.pasteSample(track) }
+                Button("Replace", role: .destructive) { model.edits.paste(track) }
                 Button("Cancel", role: .cancel) {}
             } message: {
                 Text("The pasted sample takes the place of the one on this track.")
@@ -144,10 +144,10 @@ private struct SampleMenuState: Equatable {
         muted = model.value(SC_P_MUTE, track: track) > 0.5
         soloed = model.value(SC_P_SOLO, track: track) > 0.5
         empty = model.tracks[track].status.isEmpty
-        undoableEdit = model.undoableEdit(track)
-        canEdit = model.canEditSample(track)
-        canTrim = model.canTrimSample(track)
-        canPaste = model.clipboard != nil
+        undoableEdit = model.edits.undoableEdit(track)
+        canEdit = model.edits.canEdit(track)
+        canTrim = model.edits.canTrim(track)
+        canPaste = model.edits.clipboard != nil
         sync = model.trackSync(track)
         tempo = model.trackTempoText(track)
         takeMeter = model.takeMeterText(track)

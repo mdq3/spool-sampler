@@ -5,7 +5,6 @@ import Testing
 /// The compressor insert (SC_FX_COMP): its curve, timing, MAKEUP and MIX, and its sidechain keys (the clock, another
 /// track).
 @Suite struct CompressorTests {
-    private func label(_ p: SCParamID, _ v: Int) -> String { String(cString: sc_param_choice_label(p, Int32(v))) }
 
     private func db(_ x: Float) -> Float { 20 * log10(x) }
 
@@ -24,9 +23,9 @@ import Testing
     }
 
     @Test func paramsAndLabels() {
-        #expect((0..<6).map { label(SC_P_COMP_KEY, $0) } == ["Self", "Clock", "T1", "T2", "T3", "T4"])
+        #expect((0..<6).map { choiceLabel(SC_P_COMP_KEY, $0) } == ["Self", "Clock", "T1", "T2", "T3", "T4"])
         #expect(sc_param_info(SC_P_COMP_KEY).maxValue == Float(SC_COMP_KEY_TRACK1.rawValue) + Float(SC_NUM_TRACKS) - 1)
-        #expect(label(SC_P_COMP_NOTE, Int(sc_param_info(SC_P_COMP_NOTE).defaultValue)) == "1/4")
+        #expect(choiceLabel(SC_P_COMP_NOTE, Int(sc_param_info(SC_P_COMP_NOTE).defaultValue)) == "1/4")
         #expect(sc_note_quarters(SC_P_COMP_NOTE, Int32(sc_param_info(SC_P_COMP_NOTE).defaultValue)) == 1)
         #expect(sc_param_info(SC_P_COMP_RATIO).unit == SC_UNIT_RATIO)
         #expect(sc_param_info(SC_P_COMP_ON).defaultValue == 0)

@@ -124,19 +124,6 @@ final class EchoRoom {
     }
 }
 
-/// Amplitude of the `freq` component of `x` (a single-bin DFT).
-func toneAmplitude(_ x: ArraySlice<Float>, freq: Double, sampleRate: Double = 48_000) -> Float {
-    var re = 0.0, im = 0.0
-    for (i, v) in x.enumerated() {
-        let a = 2 * .pi * freq * Double(i) / sampleRate
-        re += Double(v) * cos(a)
-        im -= Double(v) * sin(a)
-    }
-    return Float(2 * sqrt(re * re + im * im) / Double(x.count))
-}
-
-func db(_ ratio: Float) -> Float { 20 * log10(max(ratio, 1e-9)) }
-
 @Suite struct EchoCancelTests {
     /// With only the playback reaching the mic, a recording keeps almost none of it once the canceller has learnt
     /// the path.

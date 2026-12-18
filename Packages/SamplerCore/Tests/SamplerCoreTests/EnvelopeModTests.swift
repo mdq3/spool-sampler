@@ -4,7 +4,6 @@ import Testing
 
 /// Envelope modulators (SC_MOD_TYPE_ENV): each trigger, the envelope's shape, and its reach on a destination.
 @Suite struct EnvelopeModTests {
-    private func label(_ p: SCParamID, _ v: Int) -> String { String(cString: sc_param_choice_label(p, Int32(v))) }
 
     private func modValue(_ h: Harness, _ slot: Int = 0) -> Float {
         withUnsafeBytes(of: h.state().modValues) { $0.bindMemory(to: Float.self)[slot] }
@@ -36,12 +35,12 @@ import Testing
 
     @Test func fieldsAndLabels() {
         let type = sc_mod_param(1, SC_MOD_TYPE), trigger = sc_mod_param(1, SC_MOD_TRIGGER)
-        #expect(label(type, 0) == "LFO" && label(type, 1) == "Envelope")
-        #expect((0..<4).map { label(trigger, $0) } == ["Level", "Slice", "Clock", "Loop"])
+        #expect(choiceLabel(type, 0) == "LFO" && choiceLabel(type, 1) == "Envelope")
+        #expect((0..<4).map { choiceLabel(trigger, $0) } == ["Level", "Slice", "Clock", "Loop"])
         #expect(sc_param_info(type).defaultValue == 0) // existing slots stay LFOs
         #expect(sc_param_info(trigger).defaultValue == Float(SC_ENV_LEVEL.rawValue)) // offered in every mode
         let note = sc_mod_param(1, SC_MOD_NOTE)
-        #expect(label(note, Int(sc_param_info(note).defaultValue)) == "1/4")
+        #expect(choiceLabel(note, Int(sc_param_info(note).defaultValue)) == "1/4")
         #expect(sc_note_quarters(note, Int32(sc_param_info(note).defaultValue)) == 1)
         #expect(sc_param_info(sc_mod_param(1, SC_MOD_ENV_DEPTH)).isModulatable != 0)
         #expect(destIndex(of: sc_mod_param(3, SC_MOD_ENV_DEPTH)) > 0)
@@ -117,8 +116,8 @@ import Testing
         h.set(SC_G_TEMPO, 120)
         h.set(SC_G_CLICK_LEVEL, 0)
         h.set(SC_G_CLICK, 2) // the clock runs, from the next block
-        let quarter = (0..<Int(SC_NOTE_COUNT)).first { label(sc_mod_param(0, SC_MOD_NOTE), $0) == "1/4" }!
-        let eighth = (0..<Int(SC_NOTE_COUNT)).first { label(sc_mod_param(0, SC_MOD_NOTE), $0) == "1/8" }!
+        let quarter = (0..<Int(SC_NOTE_COUNT)).first { choiceLabel(sc_mod_param(0, SC_MOD_NOTE), $0) == "1/4" }!
+        let eighth = (0..<Int(SC_NOTE_COUNT)).first { choiceLabel(sc_mod_param(0, SC_MOD_NOTE), $0) == "1/8" }!
         h.set(sc_mod_param(0, SC_MOD_NOTE), Float(quarter))
         let t = firings(h, seconds: 2.0)
         #expect(t.count == 4)

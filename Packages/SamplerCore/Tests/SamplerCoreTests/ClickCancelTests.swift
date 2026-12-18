@@ -187,8 +187,8 @@ import Testing
         // Hann-windowed: the note is only a few hundred Hz from the downbeat at -12, and would leak into a plain DFT bin.
         let down = hz * 2 - 120
         let clicks = stride(from: 0, to: min(take.count - 64, echo.count) - Self.beat, by: 4 * Self.beat).map { s in
-            db(hannTone(echo[(s + 480)..<(s + 4800)], freq: down)
-               / max(hannTone(take[(s + 64 + 480)..<(s + 64 + 4800)], freq: down), 1e-9))
+            db(toneAmplitude(echo[(s + 480)..<(s + 4800)], freq: down, hann: true)
+               / max(toneAmplitude(take[(s + 64 + 480)..<(s + 64 + 4800)], freq: down, hann: true), 1e-9))
         }
         print("pitch \(pitch): note dB", note.map { ($0 * 10).rounded() / 10 },
               "downbeat reduction", clicks.map { Int($0) })
@@ -249,13 +249,13 @@ import Testing
             i < 0 ? 0 : 0.15 * Float(sin(2 * .pi * note.hz * Double(i) / 48_000))
         })
         let levels = stride(from: 0, to: take.count - 64 - Self.beat, by: Self.beat).map { s in
-            db(hannTone(take[(s + 64 + 480)..<(s + 64 + 4800)], freq: note.hz) / 0.15)
+            db(toneAmplitude(take[(s + 64 + 480)..<(s + 64 + 4800)], freq: note.hz, hann: true) / 0.15)
         }
         // The downbeat's own pitch (Hann-windowed, past the note): still cancelled.
         let down = 1760 * pow(2, Double(note.pitch) / 12)
         let clicks = stride(from: 0, to: min(take.count - 64, echo.count) - Self.beat, by: 4 * Self.beat).map { s in
-            db(hannTone(echo[(s + 480)..<(s + 4800)], freq: down)
-               / max(hannTone(take[(s + 64 + 480)..<(s + 64 + 4800)], freq: down), 1e-9))
+            db(toneAmplitude(echo[(s + 480)..<(s + 4800)], freq: down, hann: true)
+               / max(toneAmplitude(take[(s + 64 + 480)..<(s + 64 + 4800)], freq: down, hann: true), 1e-9))
         }
         var st = [Float](repeating: 0, count: 8)
         sc_click_cancel_stats(room.engine, &st, 8)
@@ -264,17 +264,4 @@ import Testing
         #expect(levels.allSatisfy { abs($0) < 0.5 })
         #expect(clicks.allSatisfy { $0 > 25 })
     }
-}
-
-/// Amplitude of the `freq` component of `x`, Hann-windowed (little leakage from tones further than a few bins away).
-func hannTone(_ x: ArraySlice<Float>, freq: Double, sampleRate: Double = 48_000) -> Float {
-    var re = 0.0, im = 0.0
-    let n = Double(x.count)
-    for (i, v) in x.enumerated() {
-        let w = 0.5 - 0.5 * cos(2 * .pi * Double(i) / n)
-        let a = 2 * .pi * freq * Double(i) / sampleRate
-        re += w * Double(v) * cos(a)
-        im -= w * Double(v) * sin(a)
-    }
-    return Float(4 * sqrt(re * re + im * im) / n)
 }

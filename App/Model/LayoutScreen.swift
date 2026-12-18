@@ -11,16 +11,16 @@ extension AppModel {
 
     func showLayoutScreen(_ screen: String) {
         switch screen {
-        case "02-tape": tapPage(.tape)
-        case "03-mode-loop": setMode(SC_MODE_LOOP); tapPage(.source)
-        case "04-mode-slice": setMode(SC_MODE_CHOP); tapPage(.source)
-        case "05-mode-grain": setMode(SC_MODE_GRAIN); tapPage(.source)
-        case "06-fx": tapPage(.fx)
-        case "07-lfo": tapPage(.mod)
-        case "08-mix-mixer": mixTab = .mixer; tapPage(.master)
-        case "09-mix-eq": mixTab = .eq; tapPage(.master)
-        case "10-mix-buses": mixTab = .buses; tapPage(.master)
-        case "11-mix-clock": showClock()
+        case "02-tape": nav.tapPage(.tape)
+        case "03-mode-loop": setMode(SC_MODE_LOOP); nav.tapPage(.source)
+        case "04-mode-slice": setMode(SC_MODE_CHOP); nav.tapPage(.source)
+        case "05-mode-grain": setMode(SC_MODE_GRAIN); nav.tapPage(.source)
+        case "06-fx": nav.tapPage(.fx)
+        case "07-lfo": nav.tapPage(.mod)
+        case "08-mix-mixer": nav.mixTab = .mixer; nav.tapPage(.master)
+        case "09-mix-eq": nav.mixTab = .eq; nav.tapPage(.master)
+        case "10-mix-buses": nav.mixTab = .buses; nav.tapPage(.master)
+        case "11-mix-clock": nav.showClock()
         default: break // 01-home: as launched, the tray closed
         }
     }

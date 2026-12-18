@@ -11,7 +11,7 @@ struct PageTabs: View {
         HStack(spacing: 4) {
             ForEach(Page.allCases) { page in
                 Button {
-                    model.tapPage(page)
+                    model.nav.tapPage(page)
                 } label: {
                     tab(page)
                 }
@@ -44,7 +44,7 @@ struct PageTabs: View {
     }
 
     /// Highlighted only while the tray is up showing this page.
-    private func isShown(_ page: Page) -> Bool { model.trayOpen && model.page == page }
+    private func isShown(_ page: Page) -> Bool { model.nav.trayOpen && model.nav.page == page }
 
     @ViewBuilder private func icon(_ page: Page) -> some View {
         switch page {

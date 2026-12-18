@@ -30,8 +30,8 @@ struct EQPanel: View {
                     .accessibilityLabel("Track \(track + 1) EQ")
             }
             EQBandPicker(accent: accent)
-            KnobGrid(params: model.eqBand.params)
-                .id(model.eqBand) // each node's settings are their own controls
+            KnobGrid(params: model.nav.eqBand.params)
+                .id(model.nav.eqBand) // each node's settings are their own controls
         }
     }
 }
@@ -44,8 +44,8 @@ private struct EQBandPicker: View {
     var body: some View {
         HStack(spacing: 6) {
             ForEach(EQBand.all) { band in
-                SegmentButton(selected: model.eqBand == band, fill: accent, onFill: Theme.onAccent) {
-                    model.eqBand = band
+                SegmentButton(selected: model.nav.eqBand == band, fill: accent, onFill: Theme.onAccent) {
+                    model.nav.eqBand = band
                 } label: {
                     Text(band.title)
                         .font(Theme.mono(11, weight: .bold))
@@ -189,7 +189,7 @@ struct EQGraph: View {
             p.closeSubpath()
             return p
         }
-        let spectrum = model.eqSpectrum
+        let spectrum = model.spectra.panel
         ctx.fill(area(spectrum.pre), with: .color(Theme.dim.opacity(0.22)))
         ctx.fill(area(spectrum.post), with: .color(accent.opacity(on ? 0.32 : 0.12)))
 
@@ -212,7 +212,7 @@ struct EQGraph: View {
         for band in EQBand.all where curves.stages.indices.contains(band.rawValue) {
             let curve = curves.stages[band.rawValue]
             guard curve.count == freqs.count, curve.contains(where: { abs($0) > 0.05 }) else { continue }
-            let picked = model.eqBand == band
+            let picked = model.nav.eqBand == band
             let line = path(curve)
             // Off: still there to set up, in grey.
             let tint = on ? (picked ? accent : Theme.text) : Theme.dim
@@ -225,7 +225,7 @@ struct EQGraph: View {
     }
 
     private func node(_ band: EQBand, in size: CGSize, _ curves: Curves) -> some View {
-        let selected = model.eqBand == band
+        let selected = model.nav.eqBand == band
         let p = position(band, size, curves)
         return Text(band.title)
             .font(Theme.mono(band.title.count > 1 ? 9 : 11, weight: .bold))
@@ -240,7 +240,7 @@ struct EQGraph: View {
             .accessibilityLabel(Self.accessibilityName(band))
             .accessibilityValue(band.params.prefix(2).map { model.display($0, model.value($0)) }.joined(separator: ", "))
             .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
-            .accessibilityAction { model.eqBand = band }
+            .accessibilityAction { model.nav.eqBand = band }
     }
 
     static func accessibilityName(_ band: EQBand) -> String {
@@ -261,7 +261,7 @@ struct EQGraph: View {
         }
         let best = EQBand.all.min { dist($0) < dist($1) }
         guard let best, dist(best) <= Self.reach else { return nil }
-        return dist(model.eqBand) <= dist(best) + 1 ? model.eqBand : best
+        return dist(model.nav.eqBand) <= dist(best) + 1 ? model.nav.eqBand : best
     }
 
     /// Drag a node (relative to where it was: no jump to the finger): sideways is frequency (log), up and down is a
@@ -272,7 +272,7 @@ struct EQGraph: View {
                 if grab?.origin != g.startLocation {
                     grab = nil
                     guard let band = nearest(g.startLocation, size, curves) else { return }
-                    model.eqBand = band
+                    model.nav.eqBand = band
                     grab = Grab(origin: g.startLocation, band: band, freq: model.value(band.freqParam),
                                 gain: band.gainParam.map { model.value($0) }
                                     ?? Self.passDB(q: model.value(band.qParam!)), start: Date())
@@ -310,7 +310,7 @@ struct EQGraph: View {
     private var pinch: some Gesture {
         MagnifyGesture()
             .updating($pinchQ) { g, start, _ in
-                guard let q = model.eqBand.qParam else { return }
+                guard let q = model.nav.eqBand.qParam else { return }
                 if start == nil { start = model.value(q) }
                 model.set(q, (start ?? 1) / Float(g.magnification))
             }

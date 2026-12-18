@@ -13,9 +13,9 @@ struct ContentView: View {
             let full = geo.size.height
             let half = (full * 0.5).rounded()
             let tall = max(half, full - padsBottom - 12)
-            let trayTall = model.trayIsTall
-            let trayHeight = model.trayOpen
-                ? PageTray.height(rest: trayTall ? tall : half, drag: model.trayDrag)
+            let trayTall = model.nav.trayIsTall
+            let trayHeight = model.nav.trayOpen
+                ? PageTray.height(rest: trayTall ? tall : half, drag: model.nav.trayDrag)
                 : 0
             ZStack(alignment: .bottom) {
                 // The rising tray slides over the transport rows, which stay put; once its top
@@ -31,26 +31,26 @@ struct ContentView: View {
                         .frame(minHeight: 60, maxHeight: .infinity) // squeezed by the tray
                         // Covered by the tall tray, so hidden: its calipers' square corners would
                         // show past the tray's rounded top corners.
-                        .opacity(model.trayOpen && trayTall ? 0 : 1)
+                        .opacity(model.nav.trayOpen && trayTall ? 0 : 1)
                         .modifier(TrayClearance(trayHeight: trayHeight, limit: half, covered: transportHeight + 24))
                     TransportBar()
                         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: {
                             transportHeight = $0
                         }
                         // Under the tray: out of reach of taps and VoiceOver.
-                        .allowsHitTesting(!model.trayOpen)
-                        .accessibilityHidden(model.trayOpen)
+                        .allowsHitTesting(!model.nav.trayOpen)
+                        .accessibilityHidden(model.nav.trayOpen)
                 }
                 .padding(.bottom, 12) // same as the gap above the transport
                 // Tapping off the tray (anywhere on the recorder that isn't a control) folds it.
                 .contentShape(Rectangle())
-                .onTapGesture { model.closeTray() }
+                .onTapGesture { model.nav.closeTray() }
 
-                if model.trayOpen {
+                if model.nav.trayOpen {
                     PageTray(half: half, tall: tall)
                         // A new tray per opening, never a revival of one still sliding away
                         // (a revived tray pops in controls added since instead of sliding them up).
-                        .id(model.trayOpenings)
+                        .id(model.nav.trayOpenings)
                         .transition(.move(edge: .bottom))
                         // A view leaving a ZStack loses its place in the stack unless pinned, and
                         // would slide away underneath the recorder.

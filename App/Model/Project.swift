@@ -456,7 +456,7 @@ extension AppModel {
     private func apply(_ data: ProjectData, samples: [SampleClip?]) {
         endScrub()
         pendingPastes.removeAll()
-        clearUndos()
+        edits.clearUndos()
         for t in 0..<CoreEngine.trackCount {
             let track = t < data.tracks.count ? data.tracks[t] : nil
             let clip = t < samples.count ? samples[t] : nil

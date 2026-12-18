@@ -341,20 +341,20 @@ import Testing
         m.set(SC_G_MASTER, 0.2)
         try await m.saveProject(name: "Kept", asNew: true)
         m.selectedTrack = 2
-        m.modSlot = 3
+        m.nav.modSlot = 3
         m.fxSlot = SC_FX_CHORUS
-        m.mixTab = .buses
-        m.tapPage(.mod)
-        #expect(m.trayOpen)
+        m.nav.mixTab = .buses
+        m.nav.tapPage(.mod)
+        #expect(m.nav.trayOpen)
 
         m.newProject()
         // Back to the main view.
-        #expect(!m.trayOpen)
+        #expect(!m.nav.trayOpen)
         #expect(m.selectedTrack == 0)
-        #expect(m.page == .tape)
-        #expect(m.modSlot == 0)
+        #expect(m.nav.page == .tape)
+        #expect(m.nav.modSlot == 0)
         #expect(m.fxSlot == m.fxOrder.first)
-        #expect(m.mixTab == .mixer)
+        #expect(m.nav.mixTab == .mixer)
         m.settle()
         #expect(m.currentProject == nil)
         #expect(m.projectName == nil)

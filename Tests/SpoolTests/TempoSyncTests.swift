@@ -100,19 +100,19 @@ import Testing
     @Test func editsKeepTheGridOnlyWhileItIsWholeBeats() {
         let m = AppModel.offline()
         recordBar(m)
-        m.reverseSample(0)
+        m.edits.reverse(0)
         m.settle()
         #expect(m.takeGrid(0)?.beats == 4)
         m.set(SC_P_START, 0.5, track: 0) // the second half: two beats
-        m.trimSample(0)
+        m.edits.trim(0)
         m.settle()
         #expect(m.takeGrid(0)?.beats == 2)
         #expect(abs(Double(m.takeGrid(0)?.bpm ?? 0) - 120) < 0.1)
-        m.undoSampleEdit(0)
+        m.edits.undo(0)
         m.settle()
         #expect(m.takeGrid(0)?.beats == 4)
         m.set(SC_P_START, 0.3, track: 0) // 2.8 beats: off the grid
-        m.trimSample(0)
+        m.edits.trim(0)
         m.settle()
         #expect(m.takeGrid(0) == nil)
     }
@@ -120,8 +120,8 @@ import Testing
     @Test func copyPasteCarriesTheGrid() {
         let m = AppModel.offline()
         recordBar(m)
-        m.copySample(0)
-        m.pasteSample(1)
+        m.edits.copy(0)
+        m.edits.paste(1)
         m.settle()
         #expect(m.takeGrid(1) == m.takeGrid(0))
     }

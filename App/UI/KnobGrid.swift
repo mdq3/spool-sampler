@@ -6,7 +6,7 @@ struct PageControls: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        switch model.page {
+        switch model.nav.page {
         case .fx: EmptyView() // shown by the tray itself, outside this page's scroll view
         case .master: MixPage().padding(.top, 4)
         default: knobs
@@ -14,8 +14,8 @@ struct PageControls: View {
     }
 
     @ViewBuilder private var knobs: some View {
-        let sections = model.page == .mod ? model.modSections : model.page.sections(mode: model.mode, modSlot: model.modSlot)
-        if sections.isEmpty && model.page == .source {
+        let sections = model.nav.page == .mod ? model.modSections : model.nav.page.sections(mode: model.mode, modSlot: model.nav.modSlot)
+        if sections.isEmpty && model.nav.page == .source {
             Text("Plays straight from the tape head.\nShape it on the TAPE page, or switch to CHOP or GRAIN above.")
                 .font(Theme.mono(10))
                 .foregroundStyle(Theme.dim)

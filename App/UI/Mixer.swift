@@ -154,7 +154,7 @@ private struct EQButton: View {
         let on = model.value(SC_P_EQ_ON, track: track) > 0.5
         let color = Theme.tracks[track]
         let curve = model.eqPreview(track: track, hz: Self.frequencies)
-        let spectrum = model.mixSpectra[track]
+        let spectrum = model.spectra.strips[track]
         Button {
             model.showEQ(track: track)
         } label: {

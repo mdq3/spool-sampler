@@ -81,8 +81,8 @@ struct TempoPad: View {
     var body: some View {
         let c = model.clock
         let beats = Int(sc_meter_beats(Int32(model.value(SC_G_METER).rounded())))
-        let shown = model.clockShown
-        Button { model.showClock() } label: {
+        let shown = model.nav.clockShown
+        Button { model.nav.showClock() } label: {
             HStack(spacing: 6) {
                 Image(systemName: c.clicking != 0 ? "metronome.fill" : "metronome")
                     .font(.system(size: 12, weight: .semibold))

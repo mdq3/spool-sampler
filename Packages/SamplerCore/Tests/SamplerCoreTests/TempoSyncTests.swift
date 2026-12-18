@@ -4,9 +4,6 @@ import Testing
 
 /// SYNC (Free / Tempo) on grain DENSITY and delay TIME: a note value at the clock's tempo instead.
 @Suite struct TempoSyncTests {
-    private func label(_ p: SCParamID, _ v: Int) -> String {
-        String(cString: sc_param_choice_label(p, Int32(v)))
-    }
 
     @Test func noteValuesRunInOrderOfLength() {
         let count = Int(SC_NOTE_COUNT)
@@ -15,18 +12,18 @@ import Testing
         let grain = (0..<count).map { sc_note_quarters(SC_P_GRAIN_NOTE, Int32($0)) }
         #expect(zip(delay, delay.dropFirst()).allSatisfy { $0 < $1 })
         #expect(grain == delay.reversed())
-        #expect(label(SC_G_DELAY_NOTE, 0) == "1/64" && label(SC_G_DELAY_NOTE, count - 1) == "1/1")
-        #expect(label(SC_P_GRAIN_NOTE, 0) == "1/1" && label(SC_P_GRAIN_NOTE, count - 1) == "1/64")
+        #expect(choiceLabel(SC_G_DELAY_NOTE, 0) == "1/64" && choiceLabel(SC_G_DELAY_NOTE, count - 1) == "1/1")
+        #expect(choiceLabel(SC_P_GRAIN_NOTE, 0) == "1/1" && choiceLabel(SC_P_GRAIN_NOTE, count - 1) == "1/64")
         // Defaults: a dotted eighth delay (375 ms at 120, as TIME's default), grains on sixteenths.
         let delayDefault = Int32(sc_param_info(SC_G_DELAY_NOTE).defaultValue)
-        #expect(label(SC_G_DELAY_NOTE, Int(delayDefault)) == "1/8D" && sc_note_quarters(SC_G_DELAY_NOTE, delayDefault) == 0.75)
-        #expect(label(SC_P_GRAIN_NOTE, Int(sc_param_info(SC_P_GRAIN_NOTE).defaultValue)) == "1/16")
-        #expect(label(SC_G_DELAY_SYNC, 0) == "Free" && label(SC_G_DELAY_SYNC, 1) == "Tempo")
+        #expect(choiceLabel(SC_G_DELAY_NOTE, Int(delayDefault)) == "1/8D" && sc_note_quarters(SC_G_DELAY_NOTE, delayDefault) == 0.75)
+        #expect(choiceLabel(SC_P_GRAIN_NOTE, Int(sc_param_info(SC_P_GRAIN_NOTE).defaultValue)) == "1/16")
+        #expect(choiceLabel(SC_G_DELAY_SYNC, 0) == "Free" && choiceLabel(SC_G_DELAY_SYNC, 1) == "Tempo")
         #expect(sc_note_quarters(SC_P_GRAIN_DENSITY, 3) == 0)
     }
 
     private func noteIndex(_ p: SCParamID, _ name: String) -> Float {
-        Float((0..<Int(SC_NOTE_COUNT)).first { label(p, $0) == name }!)
+        Float((0..<Int(SC_NOTE_COUNT)).first { choiceLabel(p, $0) == name }!)
     }
 
     /// Frames since the clock started, at 120 BPM in 4/4.
