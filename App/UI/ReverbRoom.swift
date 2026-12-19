@@ -5,7 +5,8 @@ import SwiftUI
 /// - Its length is DECAY.
 /// - Its cross-section is SIZE: the box gets wider and taller together.
 /// - Its far roof drops with DAMP: the room closes down towards the end of the tail, where the highs have gone.
-/// The box stays centred and grows or shrinks about its centre; the three are set with knobs under it.
+/// The box stays centred and grows or shrinks about its centre; the three are set with knobs under it. SHIMMER shows
+/// as its edges wobbling (`drawShimmer`).
 /// Each track is a pin on the floor in its lane; push it back into the room for more send (shown at the top while
 /// dragged, never on the room), double tap it for the default.
 /// The spectrogram's ridges are the return's spectrum, lows on the left: a new one starts at the front opening and
@@ -133,18 +134,12 @@ struct ReverbRoom: View {
 
         drawSpectrogram(&ctx, r)
 
-        line(r.p(L, W), r.p(0, W), hidden, 1)
-        line(r.p(L, 0), r.p(L, W), hidden, 1)
-        line(r.p(L, W), r.p(L, W, He), hidden, 1)
-        line(r.p(0, W, H), r.p(L, W, He), wire)
-        line(r.p(0, W), r.p(0, W, H), wire)
-        line(r.p(0, 0, H), r.p(0, W, H), wire)
-        line(r.p(0, 0), r.p(L, 0), wire)
-        line(r.p(0, 0), r.p(0, W), wire)
-        line(r.p(0, 0), r.p(0, 0, H), wire)
-        line(r.p(0, 0, H), r.p(L, 0, He), wire)
-        line(r.p(L, 0), r.p(L, 0, He), wire)
-        line(r.p(L, 0, He), r.p(L, W, He), wire)
+        let behind = [(r.p(L, W), r.p(0, W)), (r.p(L, 0), r.p(L, W)), (r.p(L, W), r.p(L, W, He))]
+        let near = [(r.p(0, W, H), r.p(L, W, He)), (r.p(0, W), r.p(0, W, H)), (r.p(0, 0, H), r.p(0, W, H)),
+                    (r.p(0, 0), r.p(L, 0)), (r.p(0, 0), r.p(0, W)), (r.p(0, 0), r.p(0, 0, H)),
+                    (r.p(0, 0, H), r.p(L, 0, He)), (r.p(L, 0), r.p(L, 0, He)), (r.p(L, 0, He), r.p(L, W, He))]
+        let edges = behind.map { ($0.0, $0.1, hidden, CGFloat(1)) } + near.map { ($0.0, $0.1, wire, CGFloat(1.2)) }
+        drawShimmer(&ctx, edges: edges)
 
         // Pins, back to front, each with its track's number in its head.
         let order = (0..<CoreEngine.trackCount).sorted {
@@ -159,6 +154,32 @@ struct ReverbRoom: View {
             ctx.fill(Path(ellipseIn: CGRect(x: head.x - radius, y: head.y - radius, width: 2 * radius, height: 2 * radius)),
                      with: .color(color))
             ctx.draw(Text("\(t + 1)").font(Theme.Fonts.strong).foregroundStyle(Theme.onAccent), at: head)
+        }
+    }
+
+    /// The room's edges, wobbling with SHIMMER: each is drawn as a tight sine wave across its line that travels along
+    /// it, deeper the higher SHIMMER is (straight at 0). The wave fades out towards each end so the corners stay joined,
+    /// and moves with the spectrogram's clock (only while the tab is shown).
+    private func drawShimmer(_ ctx: inout GraphicsContext, edges: [(CGPoint, CGPoint, Color, CGFloat)]) {
+        let depth = 5 * CGFloat(model.value(SC_G_SHIMMER)) // points either side of the line
+        let wavelength: CGFloat = 9, speed: CGFloat = 24 // points, points a second
+        let phase = CGFloat(model.reverbSpectrogram.now.truncatingRemainder(dividingBy: 1000)) * speed
+        for (a, b, color, width) in edges {
+            var path = Path()
+            path.move(to: a)
+            let dx = b.x - a.x, dy = b.y - a.y, length = hypot(dx, dy)
+            if depth > 0.05, length > 1 {
+                let nx = -dy / length, ny = dx / length // across the line
+                let steps = max(2, Int(length / 1.5))
+                for i in 1...steps {
+                    let t = CGFloat(i) / CGFloat(steps), along = t * length
+                    let off = depth * sin(.pi * t) * sin(2 * .pi * (along - phase) / wavelength)
+                    path.addLine(to: CGPoint(x: a.x + dx * t + nx * off, y: a.y + dy * t + ny * off))
+                }
+            } else {
+                path.addLine(to: b)
+            }
+            ctx.stroke(path, with: .color(color), style: StrokeStyle(lineWidth: width, lineCap: .round, lineJoin: .round))
         }
     }
 
@@ -189,6 +210,7 @@ struct ReverbRoom: View {
             ctx.stroke(path, with: .color((depth < 0.5 ? Theme.global : Theme.playhead).opacity(0.2 + 0.75 * fade)),
                        style: StrokeStyle(lineWidth: 1.2, lineJoin: .round))
         }
+
     }
 
     // MARK: - Gestures

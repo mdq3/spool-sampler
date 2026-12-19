@@ -49,8 +49,11 @@ final class ReverbSpectrogram {
     }
 
     /// A ridge's age as a fraction of `window`: 0 just taken, 1 at the end wall.
-    func depth(_ ridge: Ridge) -> Float {
-        Float((now - ridge.time) / Self.window)
+    func depth(_ ridge: Ridge) -> Float { depth(at: ridge.time) }
+
+    /// How far back something taken at `time` is: 0 at the front, 1 at the end wall.
+    func depth(at time: TimeInterval) -> Float {
+        Float((now - time) / Self.window)
     }
 
     /// The analyser's 160 points averaged (in dB) down to `bandCount` bands.
