@@ -102,6 +102,16 @@ struct ProjectsSheet: View {
             .navigationTitle("Projects")
             .navigationBarTitleDisplayMode(.inline)
         }
+        // Grab handle, like the page trays': the sheet swipes down to close.
+        .safeAreaInset(edge: .top, spacing: 0) {
+            Capsule()
+                .fill(Theme.line)
+                .frame(width: 40, height: 5)
+                .padding(.top, 12)
+                .frame(maxWidth: .infinity, alignment: .top)
+                .background(Theme.background)
+                .accessibilityHidden(true)
+        }
         .onAppear { unsaved = model.hasUnsavedChanges }
         .alert("Start a New Project?", isPresented: $confirmingNew) {
             Button("New Project", role: .destructive) { startNew() }
