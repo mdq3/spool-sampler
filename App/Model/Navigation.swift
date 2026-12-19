@@ -29,6 +29,8 @@ final class Navigation {
     var clockShown: Bool { trayOpen && page == .master && mixTab == .clock }
     /// Whether the EQ panel is on screen (so the analysis runs).
     var eqShown: Bool { trayOpen && page == .master && mixTab == .eq }
+    /// Whether the REVERB tab is on screen (so its spectrogram's analysis runs).
+    var reverbShown: Bool { trayOpen && page == .master && mixTab == .reverb }
     /// Whether the mixer's strips are on screen (so their EQ previews' analysis runs).
     var mixerShown: Bool { trayOpen && page == .master && mixTab == .mixer }
 

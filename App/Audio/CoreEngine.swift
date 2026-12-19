@@ -170,6 +170,13 @@ final class CoreEngine {
         return (pre, post)
     }
 
+    /// The reverb's return going into the master, the last SC_SCOPE_SAMPLES samples.
+    func reverbScope() -> [Float] {
+        var out = [Float](repeating: 0, count: Int(SC_SCOPE_SAMPLES))
+        sc_reverb_scope(handle, &out, Int32(out.count))
+        return out
+    }
+
     func scope(track: Int) -> [Float] {
         var out = [Float](repeating: 0, count: Int(SC_SCOPE_SAMPLES))
         sc_scope(handle, Int32(track), &out, Int32(out.count))

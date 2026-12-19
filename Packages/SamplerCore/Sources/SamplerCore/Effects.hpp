@@ -132,15 +132,19 @@ class Reverb {
 public:
     void prepare(float sr);
     void process(const float *inL, const float *inR, float *outL, float *outR, int n, float decaySeconds,
-                 float damping, float shimmer);
+                 float damping, float shimmer, float size = 1.0f);
+
+    static constexpr float kMinSize = 0.25f, kMaxSize = 2.0f;
 
 private:
     static constexpr int N = 8;
     struct Line {
         std::vector<float> buf;
         size_t mask = 0, w = 0;
+        float base = 0;  // length at SIZE 1, in frames
         float delay = 0, lp = 0;
     };
+    float sizeSmooth_ = 0;
     struct Allpass {
         std::vector<float> buf;
         size_t idx = 0;

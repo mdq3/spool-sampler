@@ -132,8 +132,10 @@ import Testing
     }
 
     /// The reverb's return alone, after the sound that fed it has gone: recorded noise sent to it, then cleared.
-    private func reverbTail(decay: Float = 3.5, damp: Float = 0.4, level: Float = 0.8, seconds: Double = 1.5) -> [Float] {
+    private func reverbTail(decay: Float = 3.5, damp: Float = 0.4, level: Float = 0.8, size: Float = 1,
+                            seconds: Double = 1.5) -> [Float] {
         let h = Harness()
+        h.set(SC_G_REVERB_SIZE, size)
         h.set(SC_P_SEND_DELAY, 0)
         h.set(SC_P_SEND_REVERB, 1)
         h.set(SC_G_SHIMMER, 0)
@@ -159,6 +161,69 @@ import Testing
         // From a quarter second after the clear (before that the cut itself dominates), the late tail.
         let open = brightness(reverbTail(damp: 0)[12_000..<36_000]), damped = brightness(reverbTail(damp: 1)[12_000..<36_000])
         #expect(damped < 0.3 * open)
+    }
+
+    /// Frames from a 5 ms burst in the loop to the reverb's first echo of it.
+    private func reverbArrival(size: Float) -> Int {
+        let h = Harness()
+        h.set(SC_P_SEND_DELAY, 0)
+        h.set(SC_P_SEND_REVERB, 1)
+        h.set(SC_G_SHIMMER, 0)
+        h.set(SC_G_REVERB_DECAY, 0.4)
+        h.set(SC_G_REVERB_SIZE, size)
+        let start = h.frame, burst = noise(0.5)
+        h.command(SC_CMD_RECORD)
+        h.run(seconds: 1, input: { i in (14_400..<14_640).contains(i - start) ? burst(i) : 0 })
+        h.command(SC_CMD_RECORD)
+        let out = h.run(seconds: 2).l
+        // The last pass: by then the first pass's tail is long gone.
+        guard let b = out[48_000...].firstIndex(where: { abs($0) > 0.05 }),
+              let echo = out[(b + 300)...].firstIndex(where: { abs($0) > 1e-3 }) else { return -1 }
+        return echo - b
+    }
+
+    @Test func reverbSizeSpacesTheReflections() {
+        let small = reverbArrival(size: 0.25), unit = reverbArrival(size: 1), large = reverbArrival(size: 2)
+        #expect(small > 0 && unit > 0 && large > 0)
+        #expect(large > Int(1.5 * Double(unit)))
+        #expect(small < Int(0.6 * Double(unit)))
+    }
+
+    @Test func reverbDecayHoldsAtAnySize() {
+        // DECAY is a time: the tail falls by the same dB over the same second whatever the room's size.
+        func fall(_ size: Float) -> Float {
+            let t = reverbTail(decay: 2, size: size, seconds: 1.5)
+            return db(rms(t[48_000..<72_000]) / rms(t[12_000..<36_000]))
+        }
+        let small = fall(0.5), large = fall(2)
+        #expect(small < -6 && large < -6)
+        #expect(abs(small - large) < 4)
+    }
+
+    @Test func reverbScopeIsTheReturnAlone() {
+        // After the sound is cleared, the master output is the reverb's return: the scope holds the same samples.
+        func scope(level: Float) -> (scope: [Float], out: [Float]) {
+            let h = Harness()
+            h.set(SC_P_SEND_DELAY, 0)
+            h.set(SC_P_SEND_REVERB, 1)
+            h.set(SC_G_REVERB_LEVEL, level)
+            h.command(SC_CMD_RECORD)
+            h.run(seconds: 0.3, input: noise(0.3))
+            h.command(SC_CMD_RECORD)
+            h.run(seconds: 0.5)
+            h.command(SC_CMD_CLEAR)
+            let out = h.run(seconds: 0.3)
+            var buf = [Float](repeating: 0, count: Int(SC_SCOPE_SAMPLES))
+            #expect(sc_reverb_scope(h.engine, &buf, Int32(buf.count)) == SC_SCOPE_SAMPLES)
+            return (buf, zip(out.l.suffix(buf.count), out.r.suffix(buf.count)).map { ($0 + $1) / 2 })
+        }
+        let on = scope(level: 0.8)
+        #expect(rms(on.scope) > 0.002)
+        // The master volume scales the output, so compare shapes: the same signal, sample for sample.
+        let dot = zip(on.scope, on.out).reduce(Float(0)) { $0 + $1.0 * $1.1 }
+        let corr = dot / (rms(on.scope) * rms(on.out) * Float(on.scope.count))
+        #expect(corr > 0.98)
+        #expect(rms(scope(level: 0).scope) < 1e-6)
     }
 
     @Test func reverbReturnScalesTheTail() {

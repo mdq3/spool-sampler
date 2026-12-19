@@ -342,6 +342,11 @@ int32_t sc_eq_scope(const SCEngine *e, int32_t track, float *pre, float *post, i
     return n;
 }
 
+int32_t sc_reverb_scope(const SCEngine *e, float *out, int32_t count) {
+    if (!e || !out || count <= 0) return 0;
+    return e->engine.reverbScope(out, count);
+}
+
 int32_t sc_scope(const SCEngine *e, int32_t track, float *out, int32_t count) {
     if (!e || !out || count <= 0 || !validTrack(track)) return 0;
     const sc::Track &t = e->engine.track(track);

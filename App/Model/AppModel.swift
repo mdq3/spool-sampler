@@ -25,6 +25,8 @@ final class AppModel {
     let cpu = CpuStats()
     /// The EQ panel's and mixer's spectra.
     let spectra = EQSpectra()
+    /// The REVERB tab's spectrogram of the reverb's return, analysed only while it is on screen.
+    let reverbSpectrogram = ReverbSpectrogram()
     /// Copy, paste, trim, reverse, normalize and undo of a track's sample.
     @ObservationIgnored private(set) lazy var edits = SampleEditor(model: self)
 
@@ -205,6 +207,9 @@ final class AppModel {
         }
         if nav.eqShown { spectra.refreshPanel(core: core, track: selectedTrack) }
         if nav.mixerShown { spectra.refreshStrips(core: core) }
+        if nav.reverbShown {
+            reverbSpectrogram.update(core.reverbScope(), sampleRate: core.sampleRate)
+        }
         if !pastedTracks.isEmpty && !core.pastePending {
             if pastedTracks.contains(selectedTrack) { refreshWaveform(force: true) }
             pastedTracks.removeAll()

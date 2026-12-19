@@ -57,8 +57,9 @@ final class EQAnalyzer {
     }
 
     /// dB at each display frequency: the mean power of the FFT bins around it, or interpolated between the two
-    /// nearest bins where the display points are closer together than the bins (the lows).
-    private func levels(_ x: [Float], sampleRate: Float) -> [Float] {
+    /// nearest bins where the display points are closer together than the bins (the lows). Unsmoothed: one frame of
+    /// `SC_SCOPE_SAMPLES` samples (the reverb's spectrogram uses it too).
+    func levels(_ x: [Float], sampleRate: Float) -> [Float] {
         guard x.count == n else { return [Float](repeating: Self.floorDB, count: Self.pointCount) }
         var windowed = [Float](repeating: 0, count: n)
         vDSP_vmul(x, 1, window, 1, &windowed, 1, vDSP_Length(n))

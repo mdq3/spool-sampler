@@ -350,8 +350,10 @@ void Reverb::prepare(float sr) {
     static const float delaysMs[N] = {31.7f, 37.3f, 41.9f, 47.3f, 53.1f, 61.7f, 67.9f, 79.3f};
     for (int k = 0; k < N; ++k) {
         Line &ln = lines_[k];
-        ln.delay = delaysMs[k] * 0.001f * sr * 1.4f;
-        const size_t size = nextPow2((size_t)ln.delay + 64);
+        ln.base = delaysMs[k] * 0.001f * sr * 1.4f;
+        ln.delay = ln.base;
+        // Room for the largest SIZE, plus the modulation and the interpolation's next frame.
+        const size_t size = nextPow2((size_t)(ln.base * kMaxSize) + 64);
         ln.buf.assign(size, 0.0f);
         ln.mask = size - 1;
         ln.w = 0;
@@ -370,10 +372,15 @@ void Reverb::prepare(float sr) {
     modPhase_[3] = 3.9f;
     shifter_.prepare(sr);
     shimmerSignal_ = shimmerLp_ = 0;
+    sizeSmooth_ = 1.0f - std::exp(-1.0f / (0.06f * sr));
 }
 
 void Reverb::process(const float *inL, const float *inR, float *outL, float *outR, int n, float decaySeconds,
-                     float damping, float shimmer) {
+                     float damping, float shimmer, float size) {
+    // SIZE moves every line's length together, glided (~60 ms) so a change sweeps the tail's pitch like tape
+    // instead of clicking. The feedback below follows each line's length, so DECAY stays in seconds at any size.
+    size = clampf(size, kMinSize, kMaxSize);
+    const float sizeGlide = sizeSmooth_;
     float g[N];
     for (int k = 0; k < N; ++k) g[k] = std::pow(10.0f, -3.0f * lines_[k].delay / (std::max(0.1f, decaySeconds) * sr_));
     const float dampHz = 16000.0f * std::pow(0.06f, clampf(damping, 0, 1));
@@ -392,6 +399,7 @@ void Reverb::process(const float *inL, const float *inR, float *outL, float *out
         float d[N];
         for (int k = 0; k < N; ++k) {
             Line &ln = lines_[k];
+            ln.delay += sizeGlide * (ln.base * size - ln.delay);
             float delay = ln.delay;
             if (k < 4) delay += modDepth * std::sin(modPhase_[k]);
             const double rp = (double)ln.w + (double)(ln.mask + 1) - (double)delay;

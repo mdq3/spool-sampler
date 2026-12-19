@@ -214,6 +214,7 @@ typedef enum {
     SC_G_DELAY_WIDTH,   /* 0 = repeats centred, 1 = full left/right ping-pong */
     SC_G_REVERB_DECAY,
     SC_G_REVERB_DAMP,
+    SC_G_REVERB_SIZE,   /* 0.25..2: scales the reverb's delay lines (the room); moving it bends the tail's pitch */
     SC_G_SHIMMER,
     SC_G_REVERB_LEVEL,
     SC_G_MONITOR,
@@ -594,6 +595,9 @@ void sc_eq_curve(const float *params, double sampleRate, int32_t stage, const fl
 /* The signal into and out of the track's EQ (before level and pan, mono), the last `count` (<= SC_SCOPE_SAMPLES)
  * samples of each, oldest first, sample for sample. Returns the number written to each. */
 int32_t sc_eq_scope(const SCEngine *engine, int32_t track, float *pre, float *post, int32_t count);
+/* The shared reverb's return as it goes into the master (after RETURN, before the master volume), mono: the last
+ * `count` (<= SC_SCOPE_SAMPLES) samples, oldest first. Returns the number written. For the REVERB tab's spectrogram. */
+int32_t sc_reverb_scope(const SCEngine *engine, float *out, int32_t count);
 
 #ifdef __cplusplus
 }

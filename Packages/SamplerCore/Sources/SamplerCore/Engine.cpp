@@ -443,7 +443,7 @@ void Engine::processBlock(const float *inL, const float *inR, float *outL, float
 
     float rOutL[kBlock], rOutR[kBlock];
     reverb_.process(revL, revR, rOutL, rOutR, n, global(SC_G_REVERB_DECAY), global(SC_G_REVERB_DAMP),
-                    global(SC_G_SHIMMER));
+                    global(SC_G_SHIMMER), global(SC_G_REVERB_SIZE));
 
     const float dl = global(SC_G_DELAY_LEVEL), rl = global(SC_G_REVERB_LEVEL);
     const float mon = global(SC_G_MONITOR);
@@ -452,6 +452,12 @@ void Engine::processBlock(const float *inL, const float *inR, float *outL, float
     masterGain_.target(master * master, n);
 
     const float muteStep = 1.0f / ((micDub ? 0.005f : 0.03f) * (float)sr_);
+
+    const uint32_t revW = reverbScopeWrite_.load(std::memory_order_relaxed);
+    for (int i = 0; i < n; ++i)
+        reverbScope_[(revW + (uint32_t)i) % SC_SCOPE_SAMPLES].store(0.5f * (rOutL[i] + rOutR[i]) * rl,
+                                                                    std::memory_order_relaxed);
+    reverbScopeWrite_.store(revW + (uint32_t)n, std::memory_order_release);
 
     float blockPeak = 0;
     for (int i = 0; i < n; ++i) {
@@ -474,6 +480,14 @@ void Engine::processBlock(const float *inL, const float *inR, float *outL, float
     resWrite_ = (resWrite_ + (uint32_t)n) & kResMask;
     peakHold_ = std::max(blockPeak, peakHold_ * std::exp(-(float)n / (0.3f * (float)sr_)));
     masterPeak_.store(peakHold_, std::memory_order_relaxed);
+}
+
+int32_t Engine::reverbScope(float *out, int32_t count) const {
+    const int32_t n = std::min<int32_t>(count, SC_SCOPE_SAMPLES);
+    const uint32_t w = reverbScopeWrite_.load(std::memory_order_acquire);
+    for (int32_t i = 0; i < n; ++i)
+        out[i] = reverbScope_[(w - (uint32_t)n + (uint32_t)i) % SC_SCOPE_SAMPLES].load(std::memory_order_relaxed);
+    return n;
 }
 
 } // namespace sc

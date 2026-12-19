@@ -76,6 +76,8 @@ public:
     Track &track(int i) { return tracks_[i]; }
     const Track &track(int i) const { return tracks_[i]; }
     float masterPeak() const { return masterPeak_.load(std::memory_order_relaxed); }
+    /// The last `count` (<= SC_SCOPE_SAMPLES) samples of the reverb's return (after RETURN, mono), oldest first.
+    int32_t reverbScope(float *out, int32_t count) const;
     void setMuteOnMicOverdub(bool on) { muteOnMicDub_.store(on, std::memory_order_relaxed); }
     void setIoLatency(int frames) { ioLatency_.store(std::max(0, frames), std::memory_order_relaxed); }
     bool outputMuted() const { return outputMuted_.load(std::memory_order_relaxed); }
@@ -128,6 +130,9 @@ private:
     uint32_t resWrite_ = 0;
     float peakHold_ = 0;
     std::atomic<float> masterPeak_{0};
+    // The reverb's return as it goes into the master (sc_reverb_scope): sample i at i % SC_SCOPE_SAMPLES.
+    std::atomic<float> reverbScope_[SC_SCOPE_SAMPLES] = {};
+    std::atomic<uint32_t> reverbScopeWrite_{0};
     // Output duck while a track records or overdubs from the mic (see sc_set_mute_on_mic_overdub).
     std::atomic<bool> muteOnMicDub_{false}, outputMuted_{false};
     std::atomic<int> ioLatency_{0};

@@ -136,7 +136,9 @@ enum MixTab: String, CaseIterable, Identifiable {
     /// on, recording is counted in a bar). Each track's SYNC and BARS are on its TAPE page.
     static let clockParams: [SCParamID] = [SC_G_TEMPO, SC_G_METER, SC_G_CLICK_LEVEL, SC_G_CLICK_PITCH, SC_G_CLICK]
 
-    static let reverbParams: [SCParamID] = [SC_G_REVERB_DECAY, SC_G_REVERB_DAMP, SC_G_SHIMMER, SC_G_REVERB_LEVEL]
+    /// The reverb's knobs, under its room (`ReverbRoom`), which draws SIZE, DECAY and DAMP and whose pins are the sends.
+    static let reverbParams: [SCParamID] = [SC_G_REVERB_SIZE, SC_G_REVERB_DECAY, SC_G_REVERB_DAMP, SC_G_SHIMMER,
+                                            SC_G_REVERB_LEVEL]
     /// TIME with its SYNC (Free: ms; Tempo: TIME picks a note value, `AppModel.shownParam`) beside it.
     static let delayParams: [SCParamID] = [SC_G_DELAY_TIME, SC_G_DELAY_SYNC, SC_G_DELAY_FEEDBACK, SC_G_DELAY_TONE,
                                                 SC_G_DELAY_LEVEL, SC_G_DELAY_WIDTH, SC_G_DELAY_REVERSE]

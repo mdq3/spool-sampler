@@ -46,6 +46,9 @@ enum Theme {
     /// Fader caps.
     static let thumb = dyn(light: 0xFFFFFF, dark: 0xAFC0BF)
 
+    /// Outlines drawn in space (the reverb room's wireframe): its near edges, and the ones behind it.
+    static let wire = dyn(light: 0x857F77, dark: 0xAFC0BF)
+    static let wireHidden = dyn(light: 0xBCB6AD, dark: 0x344446)
     static let tracks: [Color] = [
         dyn(light: 0xDCC25E, dark: 0xDCC25E), // yellow
         dyn(light: 0x6A93CB, dark: 0x3C6CAC), // steel blue

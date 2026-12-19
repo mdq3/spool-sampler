@@ -1,8 +1,9 @@
 import SamplerCore
 import SwiftUI
 
-/// MIX page: a strip per track plus the output strip (MIXER), the selected track's EQ (EQ), the shared delay or reverb, each
-/// with its settings and a row of per-track send knobs (DELAY, REVERB), or the tempo clock and metronome (CLOCK).
+/// MIX page: a strip per track plus the output strip (MIXER), the selected track's EQ (EQ), the shared delay with its
+/// settings and a row of per-track send knobs (DELAY), the shared reverb as a room with each track's send as a pin in it
+/// (REVERB, `ReverbRoom`), or the tempo clock and metronome (CLOCK).
 struct MixPage: View {
     @Environment(AppModel.self) private var model
 
@@ -15,7 +16,16 @@ struct MixPage: View {
         case .delay:
             bus(MixTab.delayParams, send: SC_P_SEND_DELAY)
         case .reverb:
-            bus(MixTab.reverbParams, send: SC_P_SEND_REVERB)
+            // The knobs at the bottom of the tray, the room filling the space above them (at least 260 points: on a
+            // short screen the tray scrolls instead).
+            VStack(alignment: .leading, spacing: 14) {
+                ReverbRoom()
+                    .frame(minHeight: 260, maxHeight: .infinity)
+                KnobGrid(params: MixTab.reverbParams)
+            }
+            .containerRelativeFrame(.vertical) { length, _ in
+                max(440, length - 16) // less the page's padding above (4) and below (12) in the tray's scroll view
+            }
         case .clock:
             KnobGrid(params: MixTab.clockParams)
         }
