@@ -127,7 +127,8 @@ private:
     Ramp mix_, makeup_;
 };
 
-/// 8-line feedback delay network reverb with input diffusion, modulation and shimmer feedback.
+/// 8-line feedback delay network reverb (Hadamard mixing, two allpass diffusers inside each line) with input
+/// diffusion, modulation and shimmer feedback. Every length scales with SIZE.
 class Reverb {
 public:
     void prepare(float sr);
@@ -137,29 +138,36 @@ public:
     static constexpr float kMinSize = 0.25f, kMaxSize = 2.0f;
 
 private:
-    static constexpr int N = 8;
+    static constexpr int N = 8, kInAps = 4;
+    /// A Schroeder allpass whose length (frames, fractional) can glide: SIZE scales it.
+    struct Allpass {
+        std::vector<float> buf;
+        size_t mask = 0, w = 0;
+        float base = 0, g = 0.6f;
+        void prepare(float frames, float g);
+        float process(float x, float scale) {
+            const double rp = (double)w + (double)(mask + 1) - (double)(base * scale);
+            const size_t i = (size_t)rp;
+            const float f = (float)(rp - (double)i);
+            const float a = buf[i & mask], b = buf[(i + 1) & mask];
+            const float v = a + (b - a) * f;
+            const float in = x + g * v;
+            buf[w] = in;
+            w = (w + 1) & mask;
+            return v - g * in;
+        }
+    };
     struct Line {
         std::vector<float> buf;
         size_t mask = 0, w = 0;
         float base = 0;  // length at SIZE 1, in frames
-        float delay = 0, lp = 0;
+        float lp = 0;
+        Allpass ap1, ap2; // inside the loop: each pass is smeared, so echoes thicken fast and nothing rings
     };
-    float sizeSmooth_ = 0;
-    struct Allpass {
-        std::vector<float> buf;
-        size_t idx = 0;
-        float g = 0.65f;
-        float process(float x) {
-            const float v = buf[idx];
-            const float in = x + g * v;
-            buf[idx] = in;
-            if (++idx >= buf.size()) idx = 0;
-            return v - g * in;
-        }
-    };
+    float size_ = 1, sizeSmooth_ = 0;
     Line lines_[N];
-    Allpass apL_[2], apR_[2];
-    float modPhase_[4] = {};
+    Allpass inL_[kInAps], inR_[kInAps];
+    float modPhase_[N] = {}, modPrev_[N] = {};
     float sr_ = 48000;
     OctaveShifter shifter_;
     float shimmerSignal_ = 0, shimmerLp_ = 0;

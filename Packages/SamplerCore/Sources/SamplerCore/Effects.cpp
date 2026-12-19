@@ -345,90 +345,121 @@ void Phaser::process(float *l, float *r, int n, float rateHz, float depth, float
 
 // ---------------------------------------------------------------- reverb
 
+void Reverb::Allpass::prepare(float frames, float gain) {
+    base = frames;
+    g = gain;
+    // Room for the largest SIZE, plus the interpolation's next frame.
+    const size_t size = nextPow2((size_t)(frames * kMaxSize) + 4);
+    buf.assign(size, 0.0f);
+    mask = size - 1;
+    w = 0;
+}
+
 void Reverb::prepare(float sr) {
     sr_ = sr;
-    static const float delaysMs[N] = {31.7f, 37.3f, 41.9f, 47.3f, 53.1f, 61.7f, 67.9f, 79.3f};
+    const float ms = 0.001f * sr;
+    // Mutually prime-ish lengths: no two lines' echoes line up, so no pitch builds from them.
+    static const float delaysMs[N] = {29.3f, 37.9f, 43.1f, 50.3f, 56.9f, 64.1f, 71.3f, 83.9f};
+    static const float apMs[N] = {12.9f, 17.3f, 10.6f, 20.7f, 14.9f, 23.2f, 11.7f, 18.7f};
     for (int k = 0; k < N; ++k) {
         Line &ln = lines_[k];
-        ln.base = delaysMs[k] * 0.001f * sr * 1.4f;
-        ln.delay = ln.base;
+        ln.base = delaysMs[k] * ms * 1.4f;
         // Room for the largest SIZE, plus the modulation and the interpolation's next frame.
         const size_t size = nextPow2((size_t)(ln.base * kMaxSize) + 64);
         ln.buf.assign(size, 0.0f);
         ln.mask = size - 1;
         ln.w = 0;
         ln.lp = 0;
+        // Opposite signs, so their colourings don't stack up.
+        ln.ap1.prepare(apMs[k] * ms, 0.6f);
+        ln.ap2.prepare(apMs[(k + 3) % N] * 1.7f * ms, -0.6f);
     }
-    const float scale = sr / 48000.0f;
-    const int apLensL[2] = {142, 379}, apLensR[2] = {157, 401};
-    for (int i = 0; i < 2; ++i) {
-        apL_[i].buf.assign((size_t)std::max(1.0f, apLensL[i] * scale), 0.0f);
-        apR_[i].buf.assign((size_t)std::max(1.0f, apLensR[i] * scale), 0.0f);
-        apL_[i].idx = apR_[i].idx = 0;
+    static const float inMsL[kInAps] = {1.53f, 2.31f, 5.37f, 8.11f}, inMsR[kInAps] = {1.71f, 2.57f, 5.83f, 7.49f};
+    static const float inG[kInAps] = {0.75f, 0.7f, 0.6f, 0.5f};
+    for (int i = 0; i < kInAps; ++i) {
+        inL_[i].prepare(inMsL[i] * ms, inG[i]);
+        inR_[i].prepare(inMsR[i] * ms, inG[i]);
     }
-    for (float &p : modPhase_) p = 0;
-    modPhase_[1] = 1.3f;
-    modPhase_[2] = 2.6f;
-    modPhase_[3] = 3.9f;
+    for (int k = 0; k < N; ++k) {
+        modPhase_[k] = 0.79f * (float)k;
+        modPrev_[k] = 0;
+    }
     shifter_.prepare(sr);
     shimmerSignal_ = shimmerLp_ = 0;
+    size_ = 1;
     sizeSmooth_ = 1.0f - std::exp(-1.0f / (0.06f * sr));
 }
 
 void Reverb::process(const float *inL, const float *inR, float *outL, float *outR, int n, float decaySeconds,
                      float damping, float shimmer, float size) {
-    // SIZE moves every line's length together, glided (~60 ms) so a change sweeps the tail's pitch like tape
-    // instead of clicking. The feedback below follows each line's length, so DECAY stays in seconds at any size.
+    // SIZE moves every length together, glided (~60 ms) so a change sweeps the tail's pitch like tape instead of
+    // clicking. The feedback follows each loop's length (its line and allpasses), so DECAY stays in seconds at any size.
     size = clampf(size, kMinSize, kMaxSize);
-    const float sizeGlide = sizeSmooth_;
+    const float decay = std::max(0.1f, decaySeconds) * sr_;
     float g[N];
-    for (int k = 0; k < N; ++k) g[k] = std::pow(10.0f, -3.0f * lines_[k].delay / (std::max(0.1f, decaySeconds) * sr_));
+    for (int k = 0; k < N; ++k) {
+        const Line &ln = lines_[k];
+        // An allpass delays by its length on average over frequency, so each loop is its line plus its allpasses.
+        const float loop = size_ * (ln.base + ln.ap1.base + ln.ap2.base);
+        g[k] = std::pow(10.0f, -3.0f * loop / decay);
+    }
     const float dampHz = 16000.0f * std::pow(0.06f, clampf(damping, 0, 1));
     const float c = 1.0f - std::exp(-kTwoPi * dampHz / sr_);
-    const float modInc[4] = {kTwoPi * 0.31f / sr_, kTwoPi * 0.43f / sr_, kTwoPi * 0.57f / sr_, kTwoPi * 0.71f / sr_};
-    const float modDepth = 0.00025f * sr_;
+    // Every line wobbles a little at its own slow rate, which blurs the modes that would otherwise ring. Worked out
+    // once a block and drawn straight across it.
+    const float modDepth = 0.0004f * sr_;
+    float mod[N], modStep[N];
+    for (int k = 0; k < N; ++k) {
+        modPhase_[k] += kTwoPi * (0.17f + 0.11f * (float)k) * (float)n / sr_;
+        if (modPhase_[k] > kTwoPi) modPhase_[k] -= kTwoPi;
+        const float next = modDepth * std::sin(modPhase_[k]);
+        mod[k] = modPrev_[k];
+        modStep[k] = (next - modPrev_[k]) / (float)std::max(1, n);
+        modPrev_[k] = next;
+    }
     const float shimmerGain = clampf(shimmer, 0, 1) * 0.55f;
     const float shimmerHp = 1.0f - std::exp(-kTwoPi * 300.0f / sr_);
 
     for (int i = 0; i < n; ++i) {
+        size_ += sizeSmooth_ * (size - size_);
+        const float s = size_;
         float xl = inL[i] + shimmerGain * shimmerSignal_;
         float xr = inR[i] + shimmerGain * shimmerSignal_;
-        xl = apL_[1].process(apL_[0].process(xl));
-        xr = apR_[1].process(apR_[0].process(xr));
+        for (int j = 0; j < kInAps; ++j) {
+            xl = inL_[j].process(xl, s);
+            xr = inR_[j].process(xr, s);
+        }
 
-        float d[N];
+        float v[N], h[N];
         for (int k = 0; k < N; ++k) {
             Line &ln = lines_[k];
-            ln.delay += sizeGlide * (ln.base * size - ln.delay);
-            float delay = ln.delay;
-            if (k < 4) delay += modDepth * std::sin(modPhase_[k]);
-            const double rp = (double)ln.w + (double)(ln.mask + 1) - (double)delay;
+            mod[k] += modStep[k];
+            const double rp = (double)ln.w + (double)(ln.mask + 1) - (double)(ln.base * s + mod[k]);
             const size_t idx = (size_t)rp;
             const float f = (float)(rp - (double)idx);
             const float a = ln.buf[idx & ln.mask], b = ln.buf[(idx + 1) & ln.mask];
-            d[k] = a + (b - a) * f;
+            ln.lp += c * (a + (b - a) * f - ln.lp);
+            v[k] = ln.ap2.process(ln.ap1.process(ln.lp, s), s);
+            h[k] = v[k] * g[k];
         }
-        for (int k = 0; k < 4; ++k) {
-            modPhase_[k] += modInc[k];
-            if (modPhase_[k] > kTwoPi) modPhase_[k] -= kTwoPi;
-        }
-
-        float fl[N], sum = 0;
-        for (int k = 0; k < N; ++k) {
-            lines_[k].lp += c * (d[k] - lines_[k].lp);
-            fl[k] = lines_[k].lp * g[k];
-            sum += fl[k];
-        }
-        sum *= 2.0f / N; // Householder reflection
+        // Hadamard mixing (fast Walsh-Hadamard, normalized): every line feeds every other equally, none mostly itself.
+        for (int len = 1; len < N; len <<= 1)
+            for (int j0 = 0; j0 < N; j0 += 2 * len)
+                for (int j = j0; j < j0 + len; ++j) {
+                    const float x0 = h[j], x1 = h[j + len];
+                    h[j] = x0 + x1;
+                    h[j + len] = x0 - x1;
+                }
+        constexpr float kNorm = 0.35355339f; // 1 / sqrt(8)
         for (int k = 0; k < N; ++k) {
             Line &ln = lines_[k];
             const float in = (k & 1) ? xr : xl;
-            ln.buf[ln.w] = softSat(fl[k] - sum + in * 0.5f);
+            ln.buf[ln.w] = softSat(h[k] * kNorm + in * 0.5f);
             ln.w = (ln.w + 1) & ln.mask;
         }
 
-        const float l = 0.35f * (d[0] - d[2] + d[4] - d[6]);
-        const float r = 0.35f * (d[1] - d[3] + d[5] - d[7]);
+        const float l = 0.35f * (v[0] - v[2] + v[4] - v[6]);
+        const float r = 0.35f * (v[1] - v[3] + v[5] - v[7]);
         outL[i] = l;
         outR[i] = r;
 
