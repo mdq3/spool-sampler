@@ -49,7 +49,7 @@ import Testing
     @Test func settingAParamTellsOnlyItsReaders() {
         let m = AppModel.offline()
         #expect(changes({ _ = m.value(SC_P_PAN, track: 2) }, after: { m.set(SC_P_PAN, 0.3, track: 2) }))
-        #expect(!changes({ _ = m.value(SC_P_PAN, track: 1); _ = m.value(SC_P_DRIVE, track: 2) },
+        #expect(!changes({ _ = m.value(SC_P_PAN, track: 1); _ = m.value(SC_P_DIST_DRIVE, track: 2) },
                          after: { m.set(SC_P_PAN, -0.3, track: 2) }))
         #expect(!changes({ _ = m.value(SC_P_PAN, track: 2) }, after: { m.set(SC_P_PAN, -0.3, track: 2) })) // the same
         #expect(changes({ _ = m.value(SC_G_TEMPO) }, after: { m.set(SC_G_TEMPO, 100) }))

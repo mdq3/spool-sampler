@@ -232,6 +232,9 @@ import Testing
         #expect(SCInsert.containing(SC_P_COMP_NOTE) == SC_FX_COMP)
         #expect(SC_FX_COMP.title == "COMPRESSOR" && SC_FX_COMP.shortTitle == "COMP")
         #expect(SC_FX_FILTER.shortTitle == SC_FX_FILTER.title)
+        #expect(SC_FX_DIST.title == "DISTORTION" && SC_FX_DIST.shortTitle == "DISTORT")
+        // TYPE and DRIVE, then BIAS and MIX: a 2 × 2 grid.
+        #expect(SC_FX_DIST.rows == [[SC_P_DIST_TYPE, SC_P_DIST_DRIVE], [SC_P_DIST_BIAS, SC_P_DIST_MIX]])
     }
 
     @Test func compressorFormatting() {

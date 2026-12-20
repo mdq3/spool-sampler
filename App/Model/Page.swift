@@ -112,7 +112,7 @@ extension Page {
     }
 
     /// Each track's mixer strip on the MIX page, top to bottom.
-    static let mixerParams: [SCParamID] = [SC_P_LEVEL, SC_P_PAN, SC_P_DRIVE]
+    static let mixerParams: [SCParamID] = [SC_P_LEVEL, SC_P_PAN]
 }
 
 /// The MIX page's tabs, in signal order: the track mixer, the selected track's EQ, then the shared (all-track) delay
@@ -187,6 +187,10 @@ extension SCInsert: @retroactive Identifiable {
             Info(key: "comp", title: "COMPRESSOR", params: [SC_P_COMP_KEY, SC_P_COMP_NOTE, SC_P_COMP_THRESH, SC_P_COMP_RATIO,
                                                SC_P_COMP_ATTACK, SC_P_COMP_RELEASE, SC_P_COMP_MAKEUP],
                  on: SC_P_COMP_ON, mix: SC_P_COMP_MIX)
+        case SC_FX_DIST:
+            // The shaper, how hard it's driven and its offset (MIX beside BIAS).
+            Info(key: "dist", title: "DISTORTION", params: [SC_P_DIST_TYPE, SC_P_DIST_DRIVE, SC_P_DIST_BIAS],
+                 on: SC_P_DIST_ON, mix: SC_P_DIST_MIX)
         default:
             preconditionFailure("SCInsert \(rawValue) has no entry in SCInsert.info")
         }
@@ -198,7 +202,13 @@ extension SCInsert: @retroactive Identifiable {
     var key: String { info.key }
 
     /// The name on its rail block, where a long one wouldn't fit beside OFF.
-    var shortTitle: String { self == SC_FX_COMP ? "COMP" : title }
+    var shortTitle: String {
+        switch self {
+        case SC_FX_COMP: "COMP"
+        case SC_FX_DIST: "DISTORT"
+        default: title
+        }
+    }
 
     /// The effect's own settings; every effect also has a MIX (`mixParam`), shown apart.
     var params: [SCParamID] { info.params }

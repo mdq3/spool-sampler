@@ -210,8 +210,13 @@ import Testing
         #expect(seen.count == Int(SC_FX_ORDER_COUNT))
         var first = [Int32](repeating: -1, count: Int(SC_NUM_INSERTS))
         sc_fx_order_decode(0, &first)
-        #expect(first == [SC_FX_CRUSH, SC_FX_RING, SC_FX_PITCH, SC_FX_PHASER, SC_FX_CHORUS, SC_FX_FILTER, SC_FX_COMP]
-            .map { Int32($0.rawValue) })
+        #expect(first == [SC_FX_CRUSH, SC_FX_RING, SC_FX_PITCH, SC_FX_PHASER, SC_FX_CHORUS, SC_FX_FILTER, SC_FX_COMP,
+                          SC_FX_DIST].map { Int32($0.rawValue) })
+        // The default chain puts the distortion before the filter.
+        var standard = [Int32](repeating: -1, count: Int(SC_NUM_INSERTS))
+        sc_fx_order_decode(Int32(sc_param_info(SC_P_FX_ORDER).defaultValue), &standard)
+        #expect(standard == [SC_FX_CRUSH, SC_FX_RING, SC_FX_PITCH, SC_FX_PHASER, SC_FX_CHORUS, SC_FX_DIST, SC_FX_FILTER,
+                             SC_FX_COMP].map { Int32($0.rawValue) })
         #expect(sc_fx_order_encode([0, 0, 1, 2, 3]) == -1)
         #expect(sc_fx_order_encode([0, 1, 2, 3, 9]) == -1)
     }

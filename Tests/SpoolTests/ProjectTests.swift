@@ -443,7 +443,8 @@ import Testing
         #expect(m.value(SC_G_MASTER) == m.spec(SC_G_MASTER).defaultValue)
     }
 
-    /// A project saved before the compressor (a six-effect chain) loads its chain with the compressor at the end.
+    /// A project saved before the compressor (a six-effect chain) loads its chain with the compressor at the end (and
+    /// the distortion, added later still, before the filter).
     @Test func olderChainGetsTheCompressorLast() async throws {
         let store = tempStore()
         let m = AppModel.offline(projectStore: store)
@@ -454,7 +455,8 @@ import Testing
         try store.save(data, samples: [nil, nil, nil, nil], sampleRate: m.core.sampleRate, id: id)
         try await m.loadProject(ProjectInfo(id: id, name: "Old", modified: data.modified))
         m.selectedTrack = 0
-        #expect(m.fxOrder == [SC_FX_FILTER, SC_FX_CHORUS, SC_FX_PITCH, SC_FX_CRUSH, SC_FX_PHASER, SC_FX_RING, SC_FX_COMP])
+        #expect(m.fxOrder == [SC_FX_DIST, SC_FX_FILTER, SC_FX_CHORUS, SC_FX_PITCH, SC_FX_CRUSH, SC_FX_PHASER, SC_FX_RING,
+                              SC_FX_COMP])
     }
 
     /// Choices and the chain load by name: a project survives their options being reordered in a later build.
@@ -467,7 +469,7 @@ import Testing
         let mode = m.spec(SC_P_MODE), meter = m.spec(SC_G_METER)
         #expect(data.tracks[1].choices?[mode.name] == mode.choiceLabel(Int(SC_MODE_GRAIN.rawValue)))
         #expect(data.globalChoices?[meter.name] == meter.choiceLabel(2))
-        #expect(data.tracks[0].fxChain == SCInsert.all.map(\.key))
+        #expect(data.tracks[0].fxChain == ["crush", "ring", "pitch", "phaser", "chorus", "dist", "filter", "comp"])
         // As if the options had moved since: the numbers now point elsewhere, the labels still say what was meant.
         data.tracks[1].params[mode.name] = Float(SC_MODE_LOOP.rawValue)
         data.globals[meter.name] = 0
@@ -481,7 +483,8 @@ import Testing
         #expect(m.value(SC_P_MODE, track: 1) == Float(SC_MODE_GRAIN.rawValue))
         #expect(m.value(SC_G_METER) == 2)
         m.selectedTrack = 2
-        #expect(m.fxOrder == [SC_FX_COMP, SC_FX_FILTER, SC_FX_CRUSH, SC_FX_RING, SC_FX_PITCH, SC_FX_PHASER, SC_FX_CHORUS])
+        #expect(m.fxOrder == [SC_FX_COMP, SC_FX_DIST, SC_FX_FILTER, SC_FX_CRUSH, SC_FX_RING, SC_FX_PITCH, SC_FX_PHASER,
+                              SC_FX_CHORUS])
     }
 
     @Test func renamedParamsLoadFromTheirFormerName() async throws {
@@ -509,6 +512,56 @@ import Testing
         let dest = m.value(sc_mod_param(1, SC_MOD_DEST), track: 0)
         #expect(sc_mod_dest_param(Int32(dest)) == SC_P_GRAIN_SPREAD)
         #expect(m.value(sc_mod_param(1, SC_MOD_ON), track: 0) == 1)
+    }
+
+    /// A project saved before the distortion insert, as that build saved it: no distortion params, the mixer's DRIVE
+    /// ("Drive") on each track, and a seven-effect chain.
+    private static func beforeDistortion(_ data: ProjectData, _ m: AppModel) -> ProjectData {
+        var d = older(data)
+        let dist = [SC_P_DIST_ON, SC_P_DIST_TYPE, SC_P_DIST_DRIVE, SC_P_DIST_BIAS, SC_P_DIST_MIX].map { m.spec($0).name }
+        for t in d.tracks.indices {
+            for name in dist { d.tracks[t].params.removeValue(forKey: name) }
+            d.tracks[t].params["Drive"] = 0
+            d.tracks[t].fxOrder = [SC_FX_CRUSH, SC_FX_RING, SC_FX_PITCH, SC_FX_PHASER, SC_FX_CHORUS, SC_FX_FILTER, SC_FX_COMP]
+                .map { Int($0.rawValue) }
+        }
+        return d
+    }
+
+    /// The mixer's former DRIVE loads as the distortion insert: on, SOFT at the same DRIVE, fully wet, after the whole
+    /// chain (where the drive was); an LFO on it moves to the insert's DRIVE. A track whose drive was off keeps the
+    /// distortion off, in its default place before the filter.
+    @Test func formerMixerDriveLoadsAsTheDistortion() async throws {
+        let store = tempStore()
+        let m = AppModel.offline(projectStore: store)
+        var data = Self.beforeDistortion(m.snapshot(name: "Old"), m)
+        data.tracks[0].params["Drive"] = 0.4
+        data.tracks[1].modDestinations[2] = "Drive" // drive at 0, but an LFO on it
+        data.tracks[1].params[m.spec(sc_mod_param(2, SC_MOD_ON)).name] = 1
+        data.tracks[1].params[m.spec(sc_mod_param(2, SC_MOD_DEPTH)).name] = 0.5
+        let id = UUID()
+        try store.save(data, samples: [nil, nil, nil, nil], sampleRate: m.core.sampleRate, id: id)
+        m.set(SC_P_DIST_ON, 1, track: 2) // the load must switch this off again
+        try await m.loadProject(ProjectInfo(id: id, name: "Old", modified: data.modified))
+
+        #expect(m.value(SC_P_DIST_ON, track: 0) == 1)
+        #expect(m.value(SC_P_DIST_TYPE, track: 0) == Float(SC_DIST_SOFT.rawValue))
+        #expect(approxEqual(m.value(SC_P_DIST_DRIVE, track: 0), 0.4))
+        #expect(m.value(SC_P_DIST_BIAS, track: 0) == 0)
+        #expect(m.value(SC_P_DIST_MIX, track: 0) == 1)
+        m.selectedTrack = 0
+        #expect(m.fxOrder.last == SC_FX_DIST)
+
+        #expect(m.value(SC_P_DIST_ON, track: 1) == 1)
+        let dest = m.value(sc_mod_param(2, SC_MOD_DEST), track: 1)
+        #expect(sc_mod_dest_param(Int32(dest)) == SC_P_DIST_DRIVE)
+        #expect(m.value(sc_mod_param(2, SC_MOD_ON), track: 1) == 1)
+
+        #expect(m.value(SC_P_DIST_ON, track: 2) == 0)
+        #expect(m.value(SC_P_DIST_DRIVE, track: 2) == m.spec(SC_P_DIST_DRIVE).defaultValue)
+        m.selectedTrack = 2
+        #expect(m.fxOrder == [SC_FX_CRUSH, SC_FX_RING, SC_FX_PITCH, SC_FX_PHASER, SC_FX_CHORUS, SC_FX_DIST, SC_FX_FILTER,
+                              SC_FX_COMP])
     }
 
     /// BARS and SYNC were global: a project saved then gives every track the old setting.

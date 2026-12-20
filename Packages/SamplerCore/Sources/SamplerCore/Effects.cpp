@@ -743,4 +743,194 @@ void Compressor::process(float *l, float *r, int n, const float *key, const Sett
     if (mix <= 0.0f && mix_.cur < 1e-6f) mix_.set(0); // ramp rounding: really off
 }
 
+// ---------------------------------------------------------------- distortion
+
+namespace {
+constexpr double kHalfPi = 1.5707963267948966;
+constexpr double kLn2 = 0.6931471805599453;
+
+/// log(cosh(u)), without overflow: the antiderivative of tanh.
+double logCosh(double u) {
+    const double a = std::fabs(u);
+    return a + std::log1p(std::exp(-2.0 * a)) - kLn2;
+}
+} // namespace
+
+double Distortion::shape(int type, double u) {
+    switch (type) {
+    case SC_DIST_HARD: return u > 1.0 ? 1.0 : (u < -1.0 ? -1.0 : u);
+    case SC_DIST_FOLD: return std::sin(kHalfPi * u);
+    case SC_DIST_TRI_FOLD: {
+        const double t = std::fmod(std::fmod(u + 1.0, 4.0) + 4.0, 4.0); // period 4: a triangle through (0, 0)
+        return t < 2.0 ? t - 1.0 : 3.0 - t;
+    }
+    case SC_DIST_RECTIFY: return std::tanh(std::fabs(u));
+    default: return std::tanh(u);
+    }
+}
+
+double Distortion::antiderivative(int type, double u) {
+    switch (type) {
+    case SC_DIST_HARD: return std::fabs(u) <= 1.0 ? 0.5 * u * u : std::fabs(u) - 0.5;
+    case SC_DIST_FOLD: return -std::cos(kHalfPi * u) / kHalfPi;
+    case SC_DIST_TRI_FOLD: {
+        // The triangle's mean over a period is 0, so this is periodic too (0 at t = 0, 2 and 4).
+        const double t = std::fmod(std::fmod(u + 1.0, 4.0) + 4.0, 4.0);
+        return t < 2.0 ? 0.5 * ((t - 1.0) * (t - 1.0) - 1.0) : 0.5 * (1.0 - (t - 3.0) * (t - 3.0));
+    }
+    case SC_DIST_RECTIFY: return u < 0 ? -logCosh(u) : logCosh(u);
+    default: return logCosh(u);
+    }
+}
+
+double Distortion::outputScale(int type, double gain) {
+    return type == SC_DIST_SOFT ? 1.0 / std::tanh(gain) : 1.0;
+}
+
+void Distortion::prepare(float sr) {
+    sr_ = sr;
+    dcR_ = 1.0f - kTwoPi * 10.0f / sr; // DC blocker: a 10 Hz high pass
+    // Halfband low pass at twice the rate (cut at the base rate's Nyquist): a Kaiser-windowed sinc. Its odd offsets
+    // from the centre are the non-zero taps; the even ones are 0, but for the centre (0.5).
+    const int centre = (kTaps - 1) / 2;
+    auto bessel0 = [](double x) {
+        double sum = 1, term = 1;
+        for (int k = 1; k < 30; ++k) {
+            term *= (x / (2.0 * k)) * (x / (2.0 * k));
+            sum += term;
+        }
+        return sum;
+    };
+    const double beta = 8.0;
+    double total = 0.5;
+    for (int k = 0; k < kEven; ++k) {
+        const int m = 2 * k - centre; // odd: -centre … centre
+        const double r = (double)m / centre;
+        const double w = bessel0(beta * std::sqrt(std::max(0.0, 1.0 - r * r))) / bessel0(beta);
+        const double x = 0.5 * kPi * m;
+        hb_[k] = (float)(0.5 * std::sin(x) / x * w);
+        total += hb_[k];
+    }
+    for (float &h : hb_) h = (float)(h / total); // unity gain at DC
+    hbCentre_ = (float)(0.5 / total);
+    for (auto &c : ch_) c = Channel{};
+    reset();
+}
+
+void Distortion::reset() {
+    active_ = false;
+    mix_.set(0);
+    for (auto &c : ch_) {
+        std::fill(std::begin(c.up), std::end(c.up), 0.0f);
+        std::fill(std::begin(c.down), std::end(c.down), 0.0f);
+        c.dcX = c.dcY = 0;
+    }
+}
+
+double Distortion::adaa(int type, double u, double u0, double &F0) const {
+    const double F = antiderivative(type, u);
+    const double du = u - u0;
+    const double y = std::fabs(du) > 1e-6 ? (F - F0) / du : shape(type, 0.5 * (u + u0));
+    F0 = F;
+    return y;
+}
+
+void Distortion::process(float *l, float *r, int n, const Settings &s) {
+    const int type = s.type < 0 || s.type >= SC_DIST_TYPE_COUNT ? SC_DIST_SOFT : s.type;
+    const float g = gain(clampf(s.drive, 0.0f, 1.0f));
+    const float b = clampf(s.bias, -1.0f, 1.0f);
+    float *sig[2] = {l, r};
+    if (s.mix <= 0.0f && mix_.cur <= 0.0f) {
+        // Off: only the dry delay.
+        if (active_) reset();
+        type_ = type;
+        for (int c = 0; c < 2; ++c) {
+            Channel &ch = ch_[c];
+            for (int i = 0; i < n; ++i) {
+                const float x = sig[c][i];
+                ch.dry[ch.dryW] = x;
+                ch.dryW = ch.dryW == kLatency ? 0 : ch.dryW + 1;
+                sig[c][i] = ch.dry[ch.dryW]; // written kLatency samples ago
+            }
+        }
+        return;
+    }
+    if (!active_) {
+        // Starting from off: the filters are empty, so the shaper's last input is taken as the bias (an input of 0).
+        active_ = true;
+        type_ = type;
+        gain_.set(g);
+        bias_.set(b);
+        for (auto &ch : ch_) {
+            ch.upW = ch.downW = 0;
+            ch.u0 = b;
+            ch.F0 = antiderivative(type_, b);
+        }
+    }
+    // A new type crossfades from the old over this block (both run on the same u, each with its own last F).
+    int from = -1;
+    if (type != type_) {
+        from = type_;
+        type_ = type;
+        for (auto &ch : ch_) {
+            ch.F0from = ch.F0;
+            ch.F0 = antiderivative(type_, ch.u0);
+        }
+    }
+    mix_.target(clampf(s.mix, 0.0f, 1.0f), n);
+    const double scale0 = outputScale(type_, gain_.cur), scale1 = outputScale(type_, g);
+    const double rest0 = shape(type_, bias_.cur), rest1 = shape(type_, b);
+    gain_.target(g, n);
+    bias_.target(b, n);
+    for (int i = 0; i < n; ++i) {
+        const float m = mix_.next();
+        const double gi = gain_.next(), bi = bias_.next();
+        // The scale and silence's output, interpolated across the block (exact at its ends).
+        const double t = (double)(i + 1) / n;
+        const double scale = scale0 + (scale1 - scale0) * t, rest = rest0 + (rest1 - rest0) * t;
+        const double fromScale = from >= 0 ? outputScale(from, gi) : 0, fromRest = from >= 0 ? shape(from, bi) : 0;
+        const double fade = from >= 0 ? (double)(i + 1) / n : 1.0;
+        for (int c = 0; c < 2; ++c) {
+            Channel &ch = ch_[c];
+            const float x = sig[c][i];
+            // up: the two twice-rate samples for this input (the centre's phase is a pure delay). `up` from
+            // `newest` back: newest first.
+            ch.upW = ch.upW == 0 ? kEven - 1 : ch.upW - 1;
+            ch.up[ch.upW] = ch.up[ch.upW + kEven] = x;
+            const float *up = ch.up + ch.upW;
+            float even = 0;
+            for (int k = 0; k < kEven; ++k) even += hb_[k] * up[k];
+            const float twice[2] = {2.0f * even, 2.0f * hbCentre_ * up[kLatency / 2]};
+            // shape both
+            for (const float xs : twice) {
+                const double u = gi * xs + bi;
+                double y = (adaa(type_, u, ch.u0, ch.F0) - rest) * scale;
+                if (from >= 0) {
+                    const double old = (adaa(from, u, ch.u0, ch.F0from) - fromRest) * fromScale;
+                    y = old + (y - old) * fade;
+                }
+                ch.u0 = u;
+                ch.downW = ch.downW == 0 ? kTaps - 1 : ch.downW - 1;
+                ch.down[ch.downW] = ch.down[ch.downW + kTaps] = (float)y;
+            }
+            // down: the halfband at the newest twice-rate sample, kept
+            const float *down = ch.down + ch.downW;
+            float wet = hbCentre_ * down[kLatency];
+            for (int k = 0; k < kEven; ++k) wet += hb_[k] * down[2 * k];
+            // DC blocker
+            const float hp = wet - ch.dcX + dcR_ * ch.dcY;
+            ch.dcX = wet;
+            ch.dcY = hp;
+            // dry, delayed as much as the wet
+            ch.dry[ch.dryW] = x;
+            ch.dryW = ch.dryW == kLatency ? 0 : ch.dryW + 1;
+            const float dry = ch.dry[ch.dryW];
+            sig[c][i] = m >= 1.0f ? hp : dry + (hp - dry) * m;
+        }
+    }
+    gain_.set(g);
+    bias_.set(b);
+    if (s.mix <= 0.0f && mix_.cur < 1e-6f) reset(); // ramp rounding: really off
+}
+
 } // namespace sc

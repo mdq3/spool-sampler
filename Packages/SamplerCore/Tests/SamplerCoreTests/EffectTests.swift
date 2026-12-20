@@ -251,7 +251,8 @@ import Testing
     @Test func reverbReturnScalesTheTail() {
         let full = rms(reverbTail(level: 1, seconds: 0.5)), half = rms(reverbTail(level: 0.5, seconds: 0.5))
         #expect(full > 0.002)
-        #expect(rms(reverbTail(level: 0, seconds: 0.5)) < 1e-6)
+        // (After the first ms: the distortion insert delays the dry signal by Distortion::kLatency samples.)
+        #expect(rms(reverbTail(level: 0, seconds: 0.5).dropFirst(48)) < 1e-6)
         #expect(full > 1.5 * half && full < 6 * half) // a curved knob: louder, not necessarily twice
     }
 

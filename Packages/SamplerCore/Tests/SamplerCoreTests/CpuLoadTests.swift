@@ -64,7 +64,7 @@ import Testing
             h.set(SC_P_GRAIN_SPRAY, 0.5, track: t)
             h.set(SC_P_GRAIN_SPREAD, 1, track: t)
             for mix in [SC_P_CRUSH_MIX, SC_P_RING_MIX, SC_P_PITCH_MIX, SC_P_PHASER_MIX, SC_P_CHORUS_MIX, SC_P_FILTER_MIX,
-                        SC_P_COMP_MIX] {
+                        SC_P_COMP_MIX, SC_P_DIST_MIX] {
                 h.set(mix, 1, track: t)
             }
             h.set(SC_P_CRUSH_BITS, 8, track: t)
@@ -78,7 +78,8 @@ import Testing
             h.set(SC_P_FILTER, 0.3, track: t)
             h.set(SC_P_RESONANCE, 0.8, track: t)
             h.set(SC_P_FILTER_KEY, 3, track: t)
-            h.set(SC_P_DRIVE, 0.5, track: t)
+            h.set(SC_P_DIST_TYPE, SC_DIST_FOLD, track: t)
+            h.set(SC_P_DIST_BIAS, 0.3, track: t)
             // Each track's compressor keyed by the next track (the last by the clock).
             h.set(SC_P_COMP_KEY, Float(t < 3 ? Int32(SC_COMP_KEY_TRACK1.rawValue) + t + 1 : Int32(SC_COMP_KEY_CLOCK.rawValue)), track: t)
             h.set(SC_P_EQ_ON, 1, track: t)

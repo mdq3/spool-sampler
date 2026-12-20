@@ -436,16 +436,25 @@ extension AppModel {
     }
 
     /// The saved chain: by key, else by number (older projects); options it doesn't know are left out, and inserts it
-    /// doesn't hold (added since) join the end in their default place.
-    private static func savedChain(_ track: ProjectData.Track?) -> [Int32] {
+    /// doesn't hold (added since) join the end, but for the distortion: before the filter, its default place, or last
+    /// where it takes over the mixer's former DRIVE (`distortionLast`), which came after the whole chain.
+    private static func savedChain(_ track: ProjectData.Track?, distortionLast: Bool = false) -> [Int32] {
+        guard let track else { // none saved (a new project): the default chain
+            var order = [Int32](repeating: 0, count: Int(SC_NUM_INSERTS))
+            sc_fx_order_decode(Int32(ParamSpec(SC_P_FX_ORDER).defaultValue), &order)
+            return order
+        }
         var chain: [SCInsert] = []
-        if let keys = track?.fxChain {
+        if let keys = track.fxChain {
             for k in keys { if let fx = SCInsert.all.first(where: { $0.key == k }), !chain.contains(fx) { chain.append(fx) } }
         } else {
-            for i in track?.fxOrder ?? [] where (0..<Int(SC_NUM_INSERTS)).contains(i) {
+            for i in track.fxOrder where (0..<Int(SC_NUM_INSERTS)).contains(i) {
                 let fx = SCInsert(rawValue: UInt32(i))
                 if !chain.contains(fx) { chain.append(fx) }
             }
+        }
+        if !chain.contains(SC_FX_DIST) && !distortionLast, let filter = chain.firstIndex(of: SC_FX_FILTER) {
+            chain.insert(SC_FX_DIST, at: filter)
         }
         for fx in SCInsert.all where !chain.contains(fx) { chain.append(fx) }
         return chain.map { Int32($0.rawValue) }
@@ -481,6 +490,7 @@ extension AppModel {
                 set(sc_mod_param(Int32(slot), SC_MOD_DEST), Float(modDestIndex(named: name)), track: t)
             }
             if let track { applySwitchesOfOlderProject(track, track: t) }
+            let driveMoved = track.map { applyDriveOfOlderProject($0, track: t) } ?? false
             // An LFO aimed at a param that no longer exists (SCAN) would land on the first destination: switch it off.
             for slot in 0..<Int(SC_NUM_MODS) {
                 let name = track.flatMap { slot < $0.modDestinations.count ? $0.modDestinations[slot] : nil } ?? ""
@@ -488,8 +498,9 @@ extension AppModel {
             }
             // Every LFO starts its cycle afresh, together (free-running ones would carry the old phase over).
             command(SC_CMD_RESET_LFOS, track: t)
-            // Saved before the compressor, a chain is one short: it joins the end.
-            set(SC_P_FX_ORDER, Float(max(0, sc_fx_order_encode(Self.savedChain(track)))), track: t)
+            // Saved before the compressor or the distortion, a chain is short of them: see `savedChain`.
+            set(SC_P_FX_ORDER, Float(max(0, sc_fx_order_encode(Self.savedChain(track, distortionLast: driveMoved)))),
+                track: t)
             if let clip { pendingPastes.append((t, clip)) }
         }
         for i in CoreEngine.trackParamCount..<CoreEngine.paramCount {
@@ -502,14 +513,43 @@ extension AppModel {
         refreshWaveformNow()
     }
 
+    /// Destinations that moved to another param, by the name older projects saved them under: the mixer's DRIVE became
+    /// the distortion insert's (`applyDriveOfOlderProject`).
+    private static let movedDestinations: [String: SCParamID] = ["Drive": SC_P_DIST_DRIVE]
+
     private static func isModDest(_ name: String) -> Bool {
-        (1...max(1, Int(sc_mod_dest_count()))).contains { isName(name, of: sc_mod_dest_param(Int32($0))) }
+        movedDestinations[name] != nil
+            || (1...max(1, Int(sc_mod_dest_count()))).contains { isName(name, of: sc_mod_dest_param(Int32($0))) }
     }
 
     /// The destination saved under `name`; the first one for none ("" in projects saved before every LFO had one).
     private func modDestIndex(named name: String) -> Int {
         let count = Int(sc_mod_dest_count())
-        return (1...max(1, count)).first { Self.isName(name, of: sc_mod_dest_param(Int32($0))) } ?? 1
+        let moved = Self.movedDestinations[name]
+        return (1...max(1, count)).first {
+            let p = sc_mod_dest_param(Int32($0))
+            return moved.map { p == $0 } ?? Self.isName(name, of: p)
+        } ?? 1
+    }
+
+    /// Projects saved before the distortion insert had a DRIVE on each mixer strip: a tanh after the whole insert chain,
+    /// what the insert's SOFT type is at the same DRIVE. One that was turned up (or modulated, its LFOs now aimed at the
+    /// insert's DRIVE) loads as the distortion switched on, SOFT, fully wet, last in the chain (`savedChain`), so the
+    /// project sounds as it did. Returns whether it did.
+    private func applyDriveOfOlderProject(_ saved: ProjectData.Track, track t: Int) -> Bool {
+        guard saved.params[spec(SC_P_DIST_ON).name] == nil else { return false }
+        let drive = saved.params["Drive"] ?? 0
+        let modulated = (0..<Int(SC_NUM_MODS)).contains { slot in
+            slot < saved.modDestinations.count && saved.modDestinations[slot] == "Drive"
+                && value(sc_mod_param(Int32(slot), SC_MOD_ON), track: t) > 0.5
+        }
+        guard drive > 0.001 || modulated else { return false }
+        set(SC_P_DIST_ON, 1, track: t)
+        set(SC_P_DIST_TYPE, Float(SC_DIST_SOFT.rawValue), track: t)
+        set(SC_P_DIST_DRIVE, drive, track: t)
+        set(SC_P_DIST_BIAS, 0, track: t)
+        set(SC_P_DIST_MIX, 1, track: t)
+        return true
     }
 
     /// Projects saved before effects and LFOs had ON switches turned an effect on with its MIX and an LFO with its

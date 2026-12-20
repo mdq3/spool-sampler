@@ -100,7 +100,6 @@ private struct MixerStrip: View {
             MuteSoloButtons(track: track)
             EQButton(track: track)
             ParamControl(param: SC_P_PAN, track: track, size: 58)
-            ParamControl(param: SC_P_DRIVE, track: track, size: 58)
         }
         .padding(.horizontal, 2)
         .padding(.vertical, 8)

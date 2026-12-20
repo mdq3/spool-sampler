@@ -27,6 +27,7 @@ void InsertChain::prepare(float sr, const float *base, const float *eff) {
     phaser_.prepare(sr_);
     chorus_.prepare(sr_);
     comp_.prepare(sr_);
+    dist_.prepare(sr_);
     compPrevQ_ = -1.0;
     compHitLeft_ = 0;
     pitch_.prepare(sr_);
@@ -72,6 +73,11 @@ void InsertChain::process(float *sigL, float *sigR, int n, const float *base, co
             break;
         case SC_FX_FILTER: fxFilter(sigL, sigR, n); break;
         case SC_FX_COMP: fxComp(sigL, sigR, n); break;
+        case SC_FX_DIST:
+            dist_.process(sigL, sigR, n,
+                          Distortion::Settings{(int)(base_[SC_P_DIST_TYPE] + 0.5f), eff_[SC_P_DIST_DRIVE],
+                                               eff_[SC_P_DIST_BIAS], eff_[SC_P_DIST_MIX]});
+            break;
         default: break;
         }
     }

@@ -9,7 +9,7 @@
 namespace sc {
 
 /// A track's insert effects, run in place in the order SC_P_FX_ORDER sets: bitcrush, ring mod, pitch shifter,
-/// phaser, chorus, filter (DJ or comb, SC_P_FILTER_TYPE) and compressor. Each ramps its own MIX (an insert switched
+/// phaser, chorus, filter (DJ or comb, SC_P_FILTER_TYPE), compressor and distortion. Each ramps its own MIX (an insert switched
 /// off arrives at MIX 0: see Track::bypassOffInserts), so switching is click-free. A new order or filter type can't
 /// crossfade (each effect has one state): the chain ducks to silence, swaps, flushes and fades back in.
 /// Audio thread, except `prepare`.
@@ -54,7 +54,7 @@ private:
     double ringPhase_ = 0;
     Ramp ringMix_, crushMix_, filterMix_;
     // chain order as applied (SC_P_FX_ORDER), and the duck that hides a change of order
-    int32_t order_[SC_NUM_INSERTS] = {SC_FX_CRUSH, SC_FX_RING, SC_FX_PITCH, SC_FX_PHASER, SC_FX_CHORUS, SC_FX_FILTER, SC_FX_COMP};
+    int32_t order_[SC_NUM_INSERTS] = {SC_FX_CRUSH, SC_FX_RING, SC_FX_PITCH, SC_FX_PHASER, SC_FX_CHORUS, SC_FX_FILTER, SC_FX_COMP, SC_FX_DIST};
     int orderCode_ = 0;
     float duckGain_ = 1;
     int duckHold_ = 0; // samples left at silence after a swap
@@ -67,6 +67,7 @@ private:
     Phaser phaser_;
     Chorus chorus_;
     Compressor comp_;
+    Distortion dist_;
     // Its keys: the other tracks' output peaks (setKeyLevels), and the clock's hits (SC_COMP_KEY_CLOCK): the clock's
     // position at the last frame (quarters, -1: just started) and frames left of the hit sounding.
     const float *keyLevels_ = nullptr;

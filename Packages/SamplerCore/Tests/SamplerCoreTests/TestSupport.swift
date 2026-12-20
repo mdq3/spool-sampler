@@ -24,7 +24,7 @@ final class Harness {
         let inserts: [(SCParamID, SCParamID)] = [(SC_P_CRUSH_ON, SC_P_CRUSH_MIX), (SC_P_RING_ON, SC_P_RING_MIX),
                                                  (SC_P_PITCH_ON, SC_P_PITCH_MIX), (SC_P_PHASER_ON, SC_P_PHASER_MIX),
                                                  (SC_P_CHORUS_ON, SC_P_CHORUS_MIX), (SC_P_FILTER_ON, SC_P_FILTER_MIX),
-                                                 (SC_P_COMP_ON, SC_P_COMP_MIX)]
+                                                 (SC_P_COMP_ON, SC_P_COMP_MIX), (SC_P_DIST_ON, SC_P_DIST_MIX)]
         for t: Int32 in 0..<Int32(SC_NUM_TRACKS) {
             for (on, mix) in inserts {
                 set(on, 1, track: t)

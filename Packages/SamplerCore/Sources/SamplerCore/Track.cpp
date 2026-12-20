@@ -627,7 +627,7 @@ void Track::bypassOffInserts() {
     static constexpr int kSwitches[][2] = {
         {SC_P_CRUSH_ON, SC_P_CRUSH_MIX},   {SC_P_RING_ON, SC_P_RING_MIX},     {SC_P_PITCH_ON, SC_P_PITCH_MIX},
         {SC_P_PHASER_ON, SC_P_PHASER_MIX}, {SC_P_CHORUS_ON, SC_P_CHORUS_MIX}, {SC_P_FILTER_ON, SC_P_FILTER_MIX},
-        {SC_P_COMP_ON, SC_P_COMP_MIX},
+        {SC_P_COMP_ON, SC_P_COMP_MIX},     {SC_P_DIST_ON, SC_P_DIST_MIX},
     };
     for (const auto &sw : kSwitches)
         if (base_[sw[0]] < 0.5f) eff_[sw[1]] = 0.0f;
@@ -1478,16 +1478,7 @@ void Track::process(const float *inL, const float *inR, const float *rsL, const 
     inserts_.process(sigL, sigR, n, base_, eff_, InsertChain::Clock{clockRunning_, clockQ_, clockQpf_});
     compReductionOut.store(inserts_.compReductionDb(), std::memory_order_relaxed);
 
-    // ---- drive → EQ → level/pan → buses
-    const float drive = eff_[SC_P_DRIVE];
-    if (drive > 0.001f) {
-        const float driveGain = 1.0f + drive * drive * 24.0f;
-        const float driveNorm = 1.0f / std::tanh(driveGain);
-        for (int i = 0; i < n; ++i) {
-            sigL[i] = std::tanh(sigL[i] * driveGain) * driveNorm;
-            sigR[i] = std::tanh(sigR[i] * driveGain) * driveNorm;
-        }
-    }
+    // ---- EQ → level/pan → buses
     const uint32_t eqW = eqScopeWrite.load(std::memory_order_relaxed);
     for (int i = 0; i < n; ++i)
         eqPre[(eqW + (uint32_t)i) % SC_SCOPE_SAMPLES].store(0.5f * (sigL[i] + sigR[i]), std::memory_order_relaxed);

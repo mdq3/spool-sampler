@@ -88,6 +88,8 @@ Design pillars
 - [ ] Per-track insert FX (tape saturation model, comb/resonator)
   - [x] Bitcrusher (bit depth + sample-rate hold) and ring modulator, before the filter, all modulatable
   - [x] Phaser (8-stage, feedback) and stereo chorus, after the ringmod, all modulatable
+  - [x] Distortion (soft / hard clip, sine and triangle wavefolders, rectifier; BIAS for even harmonics), replacing the
+        mixer strip's DRIVE (older projects load it as the distortion, last in the chain)
 - [ ] Scenes/snapshots of all params with morphing
 - [ ] Slice editing: transient detection, manual slice points
 - [x] When starting new project, reset the view

@@ -83,6 +83,11 @@ struct Table {
         set(SC_P_CHORUS_RATE, "Chorus Rate", "RATE", 0.05f, 5, 0.6f, SC_UNIT_HZ, M, false, 2.5f);
         set(SC_P_CHORUS_DEPTH, "Chorus Depth", "DEPTH", 0, 1, 0.5f, SC_UNIT_PERCENT, M);
         set(SC_P_CHORUS_MIX, "Chorus Mix", "MIX", 0, 1, 0.5f, SC_UNIT_PERCENT, M);
+        set(SC_P_DIST_ON, "Distortion On", "ON", 0, 1, 0, SC_UNIT_CHOICE, false, D);
+        set(SC_P_DIST_TYPE, "Distortion Type", "TYPE", 0, SC_DIST_TYPE_COUNT - 1, SC_DIST_SOFT, SC_UNIT_CHOICE, false, D);
+        set(SC_P_DIST_DRIVE, "Distortion Drive", "DRIVE", 0, 1, 0.5f, SC_UNIT_PERCENT, M);
+        set(SC_P_DIST_BIAS, "Distortion Bias", "BIAS", -1, 1, 0, SC_UNIT_BIPOLAR, M);
+        set(SC_P_DIST_MIX, "Distortion Mix", "MIX", 0, 1, 1, SC_UNIT_PERCENT, M);
 
         set(SC_P_FILTER_ON, "Filter On", "ON", 0, 1, 0, SC_UNIT_CHOICE, false, D);
         set(SC_P_FILTER, "Filter", "FILTER", -1, 1, 0, SC_UNIT_FILTER, M);
@@ -101,8 +106,11 @@ struct Table {
         set(SC_P_COMP_RELEASE, "Comp Release", "RELEASE", 10, 1000, 150, SC_UNIT_MS, M, false, kLogCurve);
         set(SC_P_COMP_MAKEUP, "Comp Makeup", "MAKEUP", 0, 24, 0, SC_UNIT_DB, M);
         set(SC_P_COMP_MIX, "Comp Mix", "MIX", 0, 1, 1, SC_UNIT_PERCENT, M);
-        set(SC_P_FX_ORDER, "FX Order", "ORDER", 0, SC_FX_ORDER_COUNT - 1, 0, SC_UNIT_INTEGER, false, D);
-        set(SC_P_DRIVE, "Drive", "DRIVE", 0, 1, 0, SC_UNIT_PERCENT, M);
+        // Default: distortion before the filter (the filter tames what it adds), the rest in SCInsert order.
+        static constexpr int32_t kDefaultOrder[SC_NUM_INSERTS] = {SC_FX_CRUSH, SC_FX_RING,   SC_FX_PITCH, SC_FX_PHASER,
+                                                                  SC_FX_CHORUS, SC_FX_DIST, SC_FX_FILTER, SC_FX_COMP};
+        set(SC_P_FX_ORDER, "FX Order", "ORDER", 0, SC_FX_ORDER_COUNT - 1, (float)encodeFxOrder(kDefaultOrder),
+            SC_UNIT_INTEGER, false, D);
         // EQ frequencies and Qs on a log scale (kLogCurve), as on the EQ's graph, so LFOs sweep them evenly.
         set(SC_P_EQ_ON, "EQ On", "ON", 0, 1, 0, SC_UNIT_CHOICE, false, D);
         set(SC_P_EQ_HP_FREQ, "EQ High Pass", "HIGH PASS", kEqHpOff, 2000, kEqHpOff, SC_UNIT_HZ, M, false, kLogCurve);
@@ -313,6 +321,7 @@ const char *choiceLabel(int id, int index) {
     static const char *offOn[] = {"Off", "On"};
     static const char *directions[] = {"Up", "Down", "Both"};
     static const char *filterTypes[] = {"DJ", "Comb"};
+    static const char *distTypes[] = {"Soft", "Hard", "Fold", "Tri Fold", "Rectify"};
     static const char *eqSlopes[] = {"12 dB", "24 dB"};
     static const char *scales[] = {"Off", "Chromatic", "Major", "Minor", "Dorian", "Mixolydian", "Major Pent",
                                    "Minor Pent"};
@@ -336,12 +345,14 @@ const char *choiceLabel(int id, int index) {
         return index >= 0 && index < kNoteCount ? noteValues[noteIndex(id, (float)index)] : nullptr;
     static_assert(std::size(orders) == SC_ORDER_COUNT && std::size(shapes) == SC_SHAPE_COUNT &&
                   std::size(sources) == SC_REC_SOURCE_COUNT && std::size(directions) == SC_DOUBLER_COUNT &&
-                  std::size(filterTypes) == SC_FILTER_TYPE_COUNT && std::size(clicks) == SC_CLICK_COUNT &&
+                  std::size(filterTypes) == SC_FILTER_TYPE_COUNT && std::size(distTypes) == SC_DIST_TYPE_COUNT &&
+                  std::size(clicks) == SC_CLICK_COUNT &&
                   std::size(launches) == SC_LAUNCH_COUNT && std::size(shimmerIntervals) == SC_SHIMMER_INTERVAL_COUNT);
     if (id == SC_P_ORDER) return pick(orders, SC_ORDER_COUNT);
     if (id == SC_P_REC_SOURCE) return pick(sources, SC_REC_SOURCE_COUNT);
     if (id == SC_P_PITCH_DIRECTION) return pick(directions, SC_DOUBLER_COUNT);
     if (id == SC_P_FILTER_TYPE) return pick(filterTypes, SC_FILTER_TYPE_COUNT);
+    if (id == SC_P_DIST_TYPE) return pick(distTypes, SC_DIST_TYPE_COUNT);
     if (id == SC_P_EQ_HP_SLOPE || id == SC_P_EQ_LP_SLOPE) return pick(eqSlopes, 2);
     if (id == SC_P_FILTER_KEY) return pick(scales, SC_SCALE_COUNT);
     if (id == SC_P_FILTER_ROOT) return pick(notes, 12);
@@ -354,7 +365,7 @@ const char *choiceLabel(int id, int index) {
     if (id == SC_P_SCRUB || id == SC_P_KEEP_PITCH || id == SC_P_SNAP_CALIPER || id == SC_P_BOUNCE || id == SC_P_HEAD2 || id == SC_G_DELAY_REVERSE || id == SC_P_MUTE ||
         id == SC_P_SOLO || id == SC_G_REC_DUCK_ON || id == SC_G_REC_ECHO_CANCEL || id == SC_P_CRUSH_ON ||
         id == SC_P_RING_ON || id == SC_P_PITCH_ON || id == SC_P_PHASER_ON || id == SC_P_CHORUS_ON || id == SC_P_FILTER_ON ||
-        id == SC_P_COMP_ON || id == SC_P_EQ_ON || id == SC_P_EQ_B1_SHAPE || id == SC_P_EQ_B3_SHAPE) // SHELF: Off is a bell
+        id == SC_P_DIST_ON ||         id == SC_P_COMP_ON || id == SC_P_EQ_ON || id == SC_P_EQ_B1_SHAPE || id == SC_P_EQ_B3_SHAPE) // SHELF: Off is a bell
         return pick(offOn, 2);
     if (isModParam(id)) {
         static const char *types[] = {"LFO", "Envelope"};

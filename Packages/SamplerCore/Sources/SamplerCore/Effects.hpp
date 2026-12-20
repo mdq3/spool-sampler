@@ -146,6 +146,59 @@ private:
     Ramp mix_, makeup_;
 };
 
+/// Waveshaping distortion (SCDistType): u = gain·x + bias goes through the shaper, less what silence gives (the
+/// shaper at `bias`), then a DC blocker. Run at twice the rate (halfband filters up and down) with first-order
+/// antiderivative antialiasing (ADAA) there: each sample is the mean of the shaper over the segment from the last u to
+/// this one, (F(u1) - F(u0)) / (u1 - u0). Together they keep the folds' harmonics from aliasing back down (a triangle
+/// fold's corners make them endless). The filters delay the wet signal `kLatency` samples; the dry signal is always
+/// delayed as much (even at MIX 0), so the track's timing never moves with MIX or the ON switch. Gain and bias ramp
+/// across each block, a new type crossfades over one block, MIX ramps; at MIX 0 only the dry delay runs.
+class Distortion {
+public:
+    struct Settings {
+        int type = 0; // SCDistType
+        float drive = 0.5f, bias = 0, mix = 1;
+    };
+    static constexpr int kTaps = 47;                  // halfband filter length (at twice the rate)
+    static constexpr int kLatency = (kTaps - 1) / 2;  // up + down: kTaps - 1 samples at twice the rate
+
+    void prepare(float sr);
+    void reset();
+    void process(float *l, float *r, int n, const Settings &s);
+
+    /// The gain into the shaper for a DRIVE (0..1): 1 + 24·DRIVE², 0..28 dB.
+    static float gain(float drive) { return 1.0f + 24.0f * drive * drive; }
+    /// The shaper, and an antiderivative of it.
+    static double shape(int type, double u);
+    static double antiderivative(int type, double u);
+    /// What the shaper's output is scaled by at a gain: SOFT is normalised so a full-scale input stays full scale.
+    static double outputScale(int type, double gain);
+
+private:
+    /// The ADAA of one type for one channel: its last F (the last u is shared).
+    double adaa(int type, double u, double u0, double &F0) const;
+
+    static constexpr int kEven = (kTaps + 1) / 2;     // the halfband's non-zero taps beside its centre
+    float sr_ = 48000;
+    bool active_ = false;
+    int type_ = 0;
+    // halfband taps at even offsets from the centre's neighbours (scaled for each use), and the centre
+    float hb_[kEven] = {};
+    float hbCentre_ = 0.5f;
+    struct Channel {
+        // Rings written twice over (at i and i + length), so the newest `length` samples are always contiguous.
+        float up[2 * kEven] = {};     // last base-rate inputs (upsampler)
+        float down[2 * kTaps] = {};   // last twice-rate shaped samples (downsampler)
+        int upW = 0, downW = 0;       // where the next sample goes
+        float dry[kLatency + 1] = {}; // dry delay ring
+        int dryW = 0;
+        double u0 = 0, F0 = 0, F0from = 0;
+        float dcX = 0, dcY = 0;
+    } ch_[2];
+    float dcR_ = 0.999f;
+    Ramp mix_, gain_, bias_;
+};
+
 /// 8-line feedback delay network reverb (Hadamard mixing, two allpass diffusers inside each line) with input
 /// diffusion, modulation and shimmer feedback (`Shimmer`, fed back into the input and also mixed into the output, so a high
 /// SHIMMER is heard as its own voice in the tail). Every length scales with SIZE.

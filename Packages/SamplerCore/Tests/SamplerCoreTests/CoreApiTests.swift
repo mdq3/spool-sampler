@@ -234,27 +234,6 @@ private func allBounded(_ x: [Float], limit: Float = 1) -> Bool {
         #expect(abs(rms(out.l) - rms(out.r)) < 1e-4)
     }
 
-    @Test func driveAddsHarmonicsAndStaysBounded() {
-        func render(drive: Float) -> [Float] {
-            let h = Harness()
-            h.dryOnly()
-            h.recordSine(seconds: 0.5)
-            h.set(SC_P_DRIVE, drive)
-            h.run(seconds: 0.1)
-            let out = h.run(seconds: 0.5)
-            #expect(allBounded(out.l) && allBounded(out.r))
-            return Array(out.l.suffix(9600))
-        }
-        let sr = 48_000.0
-        let clean = render(drive: 0), driven = render(drive: 1)
-        let cleanH3 = power(clean, 1320, sr) / power(clean, 440, sr)
-        let drivenH3 = power(driven, 1320, sr) / power(driven, 440, sr)
-        #expect(cleanH3 < 1e-4)
-        #expect(drivenH3 > 0.01) // a clipped sine's 3rd harmonic is around -10 dB
-        // Drive is normalized: louder, but not by more than its tanh makeup allows.
-        #expect(rms(driven) > rms(clean))
-    }
-
     @Test func masterLevelScalesOutput() {
         func render(master: Float) -> [Float] {
             let h = Harness()

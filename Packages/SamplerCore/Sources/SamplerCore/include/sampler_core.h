@@ -23,8 +23,8 @@ extern "C" {
 #define SC_GRAIN_HISTORY 64 /* grain spawns kept per track, see sc_grain_spawns */
 #define SC_MOD_FIELDS 13
 #define SC_SCOPE_SAMPLES 2048 /* live output history per track, see sc_scope */
-#define SC_NUM_INSERTS 7       /* effects in each track's reorderable insert chain */
-#define SC_FX_ORDER_COUNT 5040 /* SC_NUM_INSERTS! orders, see SC_P_FX_ORDER */
+#define SC_NUM_INSERTS 8        /* effects in each track's reorderable insert chain */
+#define SC_FX_ORDER_COUNT 40320 /* SC_NUM_INSERTS! orders, see SC_P_FX_ORDER */
 
 typedef struct SCEngine SCEngine;
 
@@ -50,7 +50,8 @@ typedef enum {
     SC_FX_PHASER,
     SC_FX_CHORUS,
     SC_FX_FILTER,
-    SC_FX_COMP
+    SC_FX_COMP,
+    SC_FX_DIST         /* distortion (added last, so saved chain numbers keep their meaning) */
 } SCInsert;
 
 typedef enum {
@@ -126,6 +127,12 @@ typedef enum {
     SC_P_CHORUS_RATE,   /* chorus LFO rate, Hz */
     SC_P_CHORUS_DEPTH,  /* delay sweep width, 0..1 */
     SC_P_CHORUS_MIX,    /* wet/dry crossfade (0 = dry, 0.5 = classic chorus, 1 = vibrato) */
+    /* distortion: a waveshaper (SCDistType) with first-order antiderivative antialiasing and a DC blocker after it */
+    SC_P_DIST_ON,
+    SC_P_DIST_TYPE,     /* SCDistType */
+    SC_P_DIST_DRIVE,    /* 0..1: gain into the shaper, 1 + 24·DRIVE² (0..28 dB); on the fold types, how many folds */
+    SC_P_DIST_BIAS,     /* -1..1: offset into the shaper (after the gain): even harmonics; moves the fold points */
+    SC_P_DIST_MIX,      /* wet/dry crossfade (0 = dry) */
     /* tone / output */
     SC_P_FILTER_ON,
     SC_P_FILTER,
@@ -148,9 +155,10 @@ typedef enum {
     SC_P_COMP_MAKEUP,   /* dB of gain after compressing (the wet signal only) */
     SC_P_COMP_MIX,      /* wet/dry crossfade (0 = dry; 1 = fully compressed; between: parallel compression) */
     SC_P_FX_ORDER,      /* order of the insert chain, 0..SC_FX_ORDER_COUNT-1: see sc_fx_order_decode.
-                           0 = crush → ring → pitch → phaser → chorus → filter → comp. Changes duck the track briefly. */
-    SC_P_DRIVE,
-    /* EQ: after the drive, before level/pan (not part of the reorderable insert chain). A high pass, three bands and
+                           0 = crush → ring → pitch → phaser → chorus → filter → comp → distortion (the
+                           SCInsert order); the default puts distortion before the filter. Changes duck the track
+                           briefly. */
+    /* EQ: after the insert chain, before level/pan (not part of the reorderable insert chain). A high pass, three bands and
        a low pass; sc_eq_response gives its curve, sc_eq_scope the signal either side of it. */
     SC_P_EQ_ON,         /* 0/1: bypasses the EQ (crossfaded) without touching its settings */
     SC_P_EQ_HP_FREQ,    /* high pass, Hz; its minimum is off */
@@ -348,6 +356,16 @@ typedef enum {
     SC_REC_RESAMPLE,    /* the master mix */
     SC_REC_SOURCE_COUNT
 } SCRecSource;
+
+/* The distortion insert's shaper (SC_P_DIST_TYPE). */
+typedef enum {
+    SC_DIST_SOFT = 0,   /* tanh, normalised so a full-scale input stays full scale (the former mixer DRIVE) */
+    SC_DIST_HARD,       /* hard clip */
+    SC_DIST_FOLD,       /* sine wavefolder: sin(pi/2 · x) */
+    SC_DIST_TRI_FOLD,   /* triangle wavefolder: reflects at ±1, sharper and brighter than FOLD */
+    SC_DIST_RECTIFY,    /* full-wave rectifier (soft): an octave up, gated-fuzz */
+    SC_DIST_TYPE_COUNT
+} SCDistType;
 
 /* The filter insert's type (SC_P_FILTER_TYPE). */
 typedef enum {

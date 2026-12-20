@@ -229,21 +229,22 @@ import Testing
 
     @Test func fxOrderRoundTripsAndRejectsBadChains() {
         let m = AppModel.offline()
-        #expect(m.fxOrder == [SC_FX_CRUSH, SC_FX_RING, SC_FX_PITCH, SC_FX_PHASER, SC_FX_CHORUS, SC_FX_FILTER, SC_FX_COMP])
-        let reordered = [SC_FX_COMP, SC_FX_FILTER, SC_FX_CHORUS, SC_FX_PITCH, SC_FX_CRUSH, SC_FX_PHASER, SC_FX_RING]
+        #expect(m.fxOrder == [SC_FX_CRUSH, SC_FX_RING, SC_FX_PITCH, SC_FX_PHASER, SC_FX_CHORUS, SC_FX_DIST, SC_FX_FILTER,
+                              SC_FX_COMP])
+        let reordered = [SC_FX_COMP, SC_FX_FILTER, SC_FX_CHORUS, SC_FX_DIST, SC_FX_PITCH, SC_FX_CRUSH, SC_FX_PHASER, SC_FX_RING]
         m.setFXOrder(reordered)
         #expect(m.fxOrder == reordered)
-        m.setFXOrder([SC_FX_CRUSH, SC_FX_CRUSH, SC_FX_PITCH, SC_FX_PHASER, SC_FX_CHORUS, SC_FX_FILTER, SC_FX_COMP])
+        m.setFXOrder([SC_FX_CRUSH, SC_FX_CRUSH, SC_FX_PITCH, SC_FX_PHASER, SC_FX_CHORUS, SC_FX_FILTER, SC_FX_COMP, SC_FX_DIST])
         #expect(m.fxOrder == reordered)
     }
 
     @Test func fxPageShowsTheTopEffectUntilOneIsPicked() {
         let m = AppModel.offline()
         #expect(m.fxSlot == SC_FX_CRUSH)
-        m.setFXOrder([SC_FX_PHASER, SC_FX_CHORUS, SC_FX_PITCH, SC_FX_CRUSH, SC_FX_FILTER, SC_FX_RING, SC_FX_COMP])
+        m.setFXOrder([SC_FX_PHASER, SC_FX_CHORUS, SC_FX_PITCH, SC_FX_CRUSH, SC_FX_FILTER, SC_FX_RING, SC_FX_COMP, SC_FX_DIST])
         #expect(m.fxSlot == SC_FX_PHASER)
         m.fxSlot = SC_FX_RING
-        m.setFXOrder([SC_FX_CRUSH, SC_FX_RING, SC_FX_PITCH, SC_FX_PHASER, SC_FX_CHORUS, SC_FX_FILTER, SC_FX_COMP])
+        m.setFXOrder([SC_FX_CRUSH, SC_FX_RING, SC_FX_PITCH, SC_FX_PHASER, SC_FX_CHORUS, SC_FX_FILTER, SC_FX_COMP, SC_FX_DIST])
         #expect(m.fxSlot == SC_FX_RING)
     }
 
