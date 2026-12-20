@@ -1,3 +1,4 @@
+import PlatformUI
 import SamplerCore
 import SwiftUI
 
@@ -141,6 +142,9 @@ struct WaveformView: View {
                          at: CGPoint(x: 10, y: 12), anchor: .leading)
             }
             .contentShape(Rectangle())
+            .pointerCursor { p in
+                caliperCursor(at: p.x, width: geo.size.width, enabled: !st.isEmpty && st.status != SC_TRACK_RECORDING)
+            }
             .gesture(dragGesture(width: geo.size.width, enabled: !st.isEmpty && st.status != SC_TRACK_RECORDING))
             .accessibilityElement()
             .accessibilityLabel("Track \(model.selectedTrack + 1) waveform")
@@ -227,6 +231,17 @@ struct WaveformView: View {
         // Grab tab at mid-height
         let tab = CGRect(x: isStart ? x : x - 6, y: h / 2 - 12, width: 6, height: 24)
         ctx.fill(Path(roundedRect: tab, cornerRadius: 2), with: .color(color))
+    }
+
+    /// What a drag from here would do (Mac): hold the tape in scrub mode, move the window from inside it, else move the
+    /// caliper it would pick (`CaliperGesture.pickTarget`).
+    private func caliperCursor(at x: CGFloat, width: CGFloat, enabled: Bool) -> PointerCursor? {
+        guard enabled, width > 0 else { return nil }
+        if model.isScrubMode || model.scrubTrack != nil { return model.scrubTrack != nil ? .grabbing : .grab }
+        let target = drag?.target ?? CaliperGesture.pickTarget(at: x, width: width, start: model.value(SC_P_START),
+                                                                end: model.value(SC_P_END))
+        if target == .window { return drag == nil ? .grab : .grabbing }
+        return .leftRight
     }
 
     /// Scrub mode: the finger holds the tape head. Otherwise it moves the calipers once the finger

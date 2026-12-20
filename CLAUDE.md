@@ -39,7 +39,8 @@ Packages/SpoolPlatform/          everything that differs between iOS and macOS (
   Sources/PlatformUI/            SwiftUI shims: Color(light:dark:), Image.template, .tapOrDoubleTap, .holdDrag,
                                  .contextMenuPreviewShape, .inlineNavigationTitle, .desktopWindowMinSize,
                                  CornerInsetReader, SystemSettings, AppActivity, .onScrollWheel, PointerModifiers,
-                                 .onPlainKey (single-key commands, AppModel.handleKey), .sheetCloseButton
+                                 .onPlainKey (single-key commands, AppModel.handleKey), .sheetCloseButton,
+                                 .pointerCursor (Mac cursors, fixed or by position)
   Tests/AudioHostTests/          DevicePlan, AudioDeviceSettings tests (swift test, macOS)
 Tests/SpoolTests/                app unit tests (AppModel, pages, param formatting)
 docs/ROADMAP.md                  phased plan

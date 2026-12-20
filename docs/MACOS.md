@@ -158,7 +158,7 @@ Done:
 - Tooltips with the keys on the transport buttons.
 
 Left from the plan: echo cancel Auto / On / Off in Settings (external speakers beside the built-in mic leak too; it
-runs only for the built-in speaker now). Pointer cursors: none yet (see the to-do below).
+runs only for the built-in speaker now).
 
 ### To do: native file dialogs for projects (macOS)
 Save and open projects with the system's dialogs (`NSSavePanel` / `NSOpenPanel`, or SwiftUI's `fileExporter` /
@@ -169,15 +169,13 @@ wherever the user puts it, with Open Recent, the window's title and proxy icon, 
 container; the Mac's projects would need moving out, or importing once. The sandbox already has
 `files.user-selected.read-write`. iOS keeps the projects sheet (or later moves to the Files app's picker).
 
-### To do: pointer cursors (macOS)
-The cursor shows what a drag or click there does, as Mac apps do: the arrow over plain controls, a left-right resize
-cursor over the waveform's calipers (START / END) and the sample editor's handles, an open / closed hand over what is
-dragged around (the FX rail's blocks while held, the tray's grab handle), up-down resize over knobs and faders (their
-drag is vertical), a crosshair or I-beam over the waveform where a click scrubs or places, and the pointing hand over
-links. On macOS 15 SwiftUI's `.pointerStyle(_:)` covers these (`.frameResize(position:)`, `.grabIdle` /
-`.grabActive`, `.columnResize`, `.rowResize`…); a PlatformUI shim (`.cursor(_:)`, nothing on iOS, or the iPad's
-`.hoverEffect` later) keeps them out of the shared views' `#if os`. Hit areas follow the views' own (`contentShape`),
-so a caliper's wider touch target shows the cursor where it can be grabbed.
+### Pointer cursors (macOS) — built (2026-12-20)
+`.pointerCursor(_:)` in PlatformUI (SwiftUI's `pointerStyle`, macOS 15; nothing on iOS), fixed or by where the pointer
+is (`onContinuousHover`): ↕ (`frameResize(position: .top)`) over knobs, faders, step bars and the tray's grab handle;
+↔ with a bar (`columnResize`) over the waveform where a drag moves a caliper (`CaliperGesture.pickTarget`), an open
+hand inside the loop window (a drag moves it) and in scrub mode, closed while dragging; a hand over EQ nodes and reverb
+pins within reach of a drag, closed while dragging; a crosshair on the delay pad (the puck jumps to the click); a
+closed hand on an effect block while it's being reordered. Buttons and the rest keep the arrow, as Mac apps do.
 
 ### 4. Desktop layout (later)
 A wide window with the device page beside the waveform, designed together with the iPad / landscape roadmap item. Mac

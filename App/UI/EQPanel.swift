@@ -1,3 +1,4 @@
+import PlatformUI
 import SamplerCore
 import SwiftUI
 
@@ -99,6 +100,8 @@ struct EQGraph: View {
                 }
             }
             .contentShape(Rectangle())
+            // A hand where a drag would catch a node.
+            .pointerCursor { grab != nil ? .grabbing : nearest($0, size, curves) != nil ? .grab : nil }
             // High priority: a drag on the graph moves a node rather than the tray or its scroll view.
             .highPriorityGesture(drag(in: size, curves))
             .simultaneousGesture(pinch)

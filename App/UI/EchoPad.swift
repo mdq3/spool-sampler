@@ -1,3 +1,4 @@
+import PlatformUI
 import SamplerCore
 import SwiftUI
 
@@ -37,6 +38,7 @@ struct EchoPad: View {
                 }
             }
             .contentShape(Rectangle())
+            .pointerCursor(.crosshair) // a click puts the puck there
             // High priority: a drag on the pad moves the puck rather than the tray or its scroll view.
             .highPriorityGesture(drag(pad))
         }

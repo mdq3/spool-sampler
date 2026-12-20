@@ -1,3 +1,4 @@
+import PlatformUI
 import SamplerCore
 import SwiftUI
 
@@ -57,6 +58,7 @@ struct PageTray: View {
                 .padding(.top, 12)
                 .frame(maxWidth: .infinity, minHeight: 40, alignment: .top)
                 .contentShape(Rectangle())
+                .pointerCursor(.upDown)
                 .gesture(swipe(rest: rest))
         }
         .contentShape(Rectangle())

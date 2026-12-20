@@ -71,6 +71,7 @@ struct Knob: View {
             .frame(width: size, height: size)
             .contentShape(Rectangle())
             .allowsHitTesting(!disabled)
+            .pointerCursor(disabled ? nil : .upDown)
             // High priority so a drag that starts on the knob turns it instead of scrolling the page.
             .highPriorityGesture(drag(currentNorm: norm))
             .onTapGesture(count: 2) { onChange(spec.defaultValue) }

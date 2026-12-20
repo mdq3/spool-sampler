@@ -1,3 +1,4 @@
+import PlatformUI
 import SamplerCore
 import SwiftUI
 
@@ -253,6 +254,7 @@ struct Fader: View {
             }
             .frame(width: w, height: h)
             .contentShape(Rectangle())
+            .pointerCursor(.upDown)
             // High priority so a drag on the fader moves it instead of scrolling the page.
             .highPriorityGesture(
                 DragGesture(minimumDistance: 2)

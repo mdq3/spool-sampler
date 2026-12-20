@@ -102,6 +102,7 @@ private struct FXRail: View {
                     .scaleEffect(lifted ? 1.05 : 1)
                     .offset(y: slot * Self.pitch + (lifted ? dragY : 0))
                     .zIndex(lifted ? 1 : 0)
+                    .pointerCursor(lifted ? .grabbing : nil)
                     .holdDrag { phase in reorder(fx, phase, order: order) }
                     // A tap ends before the hold would begin.
                     .tapOrDoubleTap { model.fxSlot = fx } doubleTap: { model.toggleFX(fx) }

@@ -1,3 +1,4 @@
+import PlatformUI
 import SamplerCore
 import SwiftUI
 
@@ -35,6 +36,7 @@ struct StepEditor: View {
                 glide(values: values, size: size)
             }
             .contentShape(Rectangle())
+            .pointerCursor(.upDown)
             .gesture(edit(size: size, count: params.count, semitone: semitone))
             .simultaneousGesture(SpatialTapGesture(count: 2).onEnded { g in
                 model.set(params[index(at: g.location.x, width: size.width, count: params.count)], 0)

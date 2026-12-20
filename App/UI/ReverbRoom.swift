@@ -1,3 +1,4 @@
+import PlatformUI
 import SamplerCore
 import SwiftUI
 
@@ -48,6 +49,8 @@ struct ReverbRoom: View {
             let room = Room(model: model, size: geo.size)
             Canvas { ctx, _ in draw(&ctx, room) }
                 .contentShape(Rectangle())
+                // A hand where a drag would catch a pin.
+                .pointerCursor { grab != nil ? .grabbing : pin(at: $0, room) != nil ? .grab : nil }
                 // High priority: a drag in the room moves a handle rather than the tray or its scroll view.
                 .highPriorityGesture(drag(room))
         }
