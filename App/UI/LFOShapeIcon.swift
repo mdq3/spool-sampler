@@ -1,6 +1,6 @@
+import PlatformUI
 import SamplerCore
 import SwiftUI
-import UIKit
 
 /// Small waveform pictures for the LFO shapes (`SCLfoShape`: Sine, Tri, Saw, Ramp, Square, Random (S&H), Glide,
 /// Pulse).
@@ -69,23 +69,22 @@ enum LFOShapeIcon {
 
     /// Template image for places that only take an `Image` (menu items). Cached per shape.
     @MainActor static func image(_ shape: Int) -> Image {
-        if let cached = cache[shape] { return Image(uiImage: cached) }
+        if let cached = cache[shape] { return cached }
         let size = CGSize(width: 22, height: 14), lineWidth: CGFloat = 1.6
-        let ui = UIGraphicsImageRenderer(size: size).image { ctx in
+        let image = Image.template(size: size) { cg in
             let rect = CGRect(origin: .zero, size: size).insetBy(dx: lineWidth, dy: lineWidth)
-            let cg = ctx.cgContext
             cg.addPath(path(shape, in: rect).cgPath)
             cg.setLineWidth(lineWidth)
             cg.setLineJoin(.round)
             cg.setLineCap(.round)
-            cg.setStrokeColor(UIColor.black.cgColor)
+            cg.setStrokeColor(CGColor(gray: 0, alpha: 1))
             cg.strokePath()
-        }.withRenderingMode(.alwaysTemplate)
-        cache[shape] = ui
-        return Image(uiImage: ui)
+        }
+        cache[shape] = image
+        return image
     }
 
-    @MainActor private static var cache: [Int: UIImage] = [:]
+    @MainActor private static var cache: [Int: Image] = [:]
 }
 
 /// The LFO shape drawn as a stroked line, sized by its frame.

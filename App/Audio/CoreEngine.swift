@@ -1,10 +1,6 @@
+import AudioHost
 import Foundation
 import SamplerCore
-
-/// Raw engine pointer captured by real-time render blocks.
-struct RealtimeHandle: @unchecked Sendable {
-    let raw: OpaquePointer
-}
 
 /// A track's tape on the clipboard.
 struct SampleClip: Sendable, Equatable {
@@ -163,3 +159,6 @@ final class CoreEngine {
         return out
     }
 }
+
+/// The audio host runs the core through these (all already part of the wrapper).
+extension CoreEngine: AudioHostCore {}

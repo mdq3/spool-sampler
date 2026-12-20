@@ -1,4 +1,6 @@
+import AudioHost
 import Foundation
+import PlatformUI
 import SwiftUI
 import Observation
 import SamplerCore
@@ -211,7 +213,7 @@ final class AppModel {
         if nav.mixerShown { spectra.refreshStrips(core: core) }
         // The DELAY and REVERB tabs' pictures keep collecting while their tabs are hidden (cheap: drawing happens only on
         // screen), so coming back shows what is ringing now rather than starting empty. Not in the background.
-        if UIApplication.shared.applicationState != .background {
+        if !AppActivity.isInBackground {
             // What goes into the delay: each track's output peak times its (modulated) delay send.
             let send = Int(SC_P_SEND_DELAY.rawValue)
             let level = tracks.map { $0.peak * $0.effective[send].value }.max() ?? 0

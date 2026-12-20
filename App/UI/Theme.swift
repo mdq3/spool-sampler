@@ -1,3 +1,4 @@
+import PlatformUI
 import SamplerCore
 import SwiftUI
 
@@ -70,12 +71,7 @@ enum Theme {
     }
 
     private static func dyn(light: UInt32, dark: UInt32) -> Color {
-        Color(UIColor { $0.userInterfaceStyle == .dark ? uiColor(dark) : uiColor(light) })
-    }
-
-    private static func uiColor(_ v: UInt32) -> UIColor {
-        UIColor(red: CGFloat((v >> 16) & 0xFF) / 255, green: CGFloat((v >> 8) & 0xFF) / 255,
-                blue: CGFloat(v & 0xFF) / 255, alpha: 1)
+        Color(light: light, dark: dark)
     }
 
     static func mono(_ size: CGFloat, weight: Font.Weight = .medium) -> Font {

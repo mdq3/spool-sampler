@@ -119,6 +119,7 @@ Design pillars
 - [ ] MIDI: clock in/out, CC learn, note → slice/grain pitch (playable "poly" mode)
 - [ ] Ableton Link
 - [ ] AUv3 version of the engine
+- [ ] macOS app (native SwiftUI target sharing the code; plan in `docs/MACOS.md`)
 - [ ] Inter-app/AirPlay routing polish, Bluetooth latency compensation
 
 ## Product website

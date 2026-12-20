@@ -1,41 +1,21 @@
+#if os(iOS)
 import AVFoundation
-import SamplerCore
 import UIKit
+
+typealias Driver = SessionDriver
 
 /// Owns the audio session and the AVAudioEngine graph:
 ///   inputNode → AVAudioSinkNode (pushes into core) … AVAudioSourceNode (core renders) → mainMixer → output
 @MainActor
-final class AudioEngine {
-    enum Status: Equatable {
-        case idle
-        case running(inputEnabled: Bool)
-        /// A call, Siri or another app's audio has the session: nothing renders until it ends.
-        case interrupted
-        case failed(String)
-
-        /// Whether the transport can act now. While interrupted or failed nothing renders, so a tap would only queue a
-        /// command to fire, out of the blue, once audio comes back. (Before the first start, and offline under tests,
-        /// commands are taken: they run at the first render.)
-        var takesCommands: Bool {
-            switch self {
-            case .idle, .running: true
-            case .interrupted, .failed: false
-            }
-        }
-    }
-
-    private(set) var status: Status = .idle
-    var onStatusChange: ((Status) -> Void)?
+final class SessionDriver: AudioDriver {
+    private var status: AudioEngine.Status = .idle
+    private let report: (AudioEngine.Status) -> Void
 
     private let engine = AVAudioEngine()
-    private let core: CoreEngine
+    private let core: any AudioHostCore
     private var sourceNode: AVAudioSourceNode?
     private var sinkNode: AVAudioSinkNode?
     private var micGranted = false
-    /// The user turned the microphone off for the app (not just "not asked yet").
-    var micDenied: Bool { AVAudioApplication.shared.recordPermission == .denied }
-    /// iOS showed its own microphone prompt this launch (only ever once per install).
-    private(set) var micAskedThisLaunch = false
     /// True while the app is in the background. Playback keeps running there (background audio
     /// mode), but the microphone is only used while the app is in the foreground.
     private var inBackground = false
@@ -49,13 +29,13 @@ final class AudioEngine {
     /// Where the session calls run, off the main thread.
     nonisolated private static let sessionQueue = DispatchQueue(label: "Spool.audioSession", qos: .userInitiated)
 
-    init(core: CoreEngine) {
+    init(core: any AudioHostCore, report: @escaping (AudioEngine.Status) -> Void) {
         self.core = core
+        self.report = report
     }
 
-    func start() async {
-        micAskedThisLaunch = AVAudioApplication.shared.recordPermission == .undetermined
-        micGranted = await AVAudioApplication.requestRecordPermission()
+    func start(micGranted: Bool) async {
+        self.micGranted = micGranted
         restart(reconfigure: true)
         await sessionJob?.value
         // Installed even if the first start failed, so coming back to the foreground retries.
@@ -192,20 +172,9 @@ final class AudioEngine {
     /// playback only, so the mic is released (playback continues).
     private func enterBackground() {
         inBackground = true
-        finishTakes()
+        core.finishTakes()
         guard sinkNode != nil || AVAudioSession.sharedInstance().category == .playAndRecord else { return }
         restart(reconfigure: true)
-    }
-
-    /// Finishes any recording/overdub (from either source): a new recording becomes a playing loop, an overdub drops
-    /// back to playing. While audio is stopped the command waits for the next render, which ends the take where it was.
-    private func finishTakes() {
-        for t in 0..<CoreEngine.trackCount {
-            let status = core.state(track: t).status
-            if status == SC_TRACK_RECORDING || status == SC_TRACK_OVERDUBBING {
-                core.send(SC_CMD_RECORD, track: t)
-            }
-        }
     }
 
     /// An interruption (a call, Siri, another app's audio) stopped the engine: end the takes there rather than carry
@@ -213,7 +182,7 @@ final class AudioEngine {
     /// that, coming back to the app does).
     private func interruption(began: Bool, shouldResume: Bool) {
         if began {
-            finishTakes()
+            core.finishTakes()
             setStatus(.interrupted)
         } else if shouldResume || UIApplication.shared.applicationState == .active {
             restart()
@@ -233,9 +202,9 @@ final class AudioEngine {
         core.setIoLatency(frames: Int(seconds * session.sampleRate))
     }
 
-    private func setStatus(_ s: Status) {
+    private func setStatus(_ s: AudioEngine.Status) {
         status = s
-        onStatusChange?(s)
+        report(s)
     }
 
     private func installObservers() {
@@ -280,11 +249,8 @@ final class AudioEngine {
                 return noErr
             }
             let right = buffers.count > 1 ? buffers[1].mData?.assumingMemoryBound(to: Float.self) : nil
-            // For the dropout count of the CPU meter: a buffer starting later than the last one ended was skipped.
-            if timestamp.pointee.mFlags.contains(.sampleTimeValid) {
-                sc_note_render_time(handle.raw, timestamp.pointee.mSampleTime, Int32(frameCount))
-            }
-            sc_render(handle.raw, left, right, Int32(frameCount))
+            let sampleTime = timestamp.pointee.mFlags.contains(.sampleTimeValid) ? timestamp.pointee.mSampleTime : nil
+            RealtimeIO.render(handle, sampleTime: sampleTime, frames: frameCount, left: left, right: right)
             return noErr
         }
     }
@@ -296,8 +262,9 @@ final class AudioEngine {
                 return noErr
             }
             let right = buffers.count > 1 ? buffers[1].mData?.assumingMemoryBound(to: Float.self) : nil
-            sc_process_input(handle.raw, left, right, Int32(frameCount))
+            RealtimeIO.input(handle, frames: frameCount, left: left, right: right)
             return noErr
         }
     }
 }
+#endif

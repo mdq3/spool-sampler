@@ -1,3 +1,5 @@
+import AudioHost
+import PlatformUI
 import SamplerCore
 import SwiftUI
 
@@ -36,7 +38,7 @@ struct HeaderBar: View {
             }
             .alert("No Microphone Access", isPresented: $micAlert) {
                 Button("Open Settings") {
-                    if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
+                    if let url = SystemSettings.microphoneAccess { openURL(url) }
                 }
                 Button("Not Now", role: .cancel) {}
             } message: {

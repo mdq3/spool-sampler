@@ -14,8 +14,7 @@ See `docs/ROADMAP.md` for the plan and what is done.
 project.yml                      XcodeGen spec (the .xcodeproj is generated, not committed)
 App/                             SwiftUI iOS app (target "Spool")
   SpoolApp.swift                 entry point
-  Audio/CoreEngine.swift         Swift wrapper over the C API (main thread side)
-  Audio/AudioEngine.swift        AVAudioSession + AVAudioEngine graph (sink node -> core -> source node)
+  Audio/CoreEngine.swift         Swift wrapper over the C API (main thread side); the audio host's `AudioHostCore`
   Model/AppModel.swift           @Observable UI state; mirrors params, polls telemetry at ~30 Hz
   Model/AppModel+*.swift         its param helpers, transport, EQ curves (Project.swift: save / load)
   Model/Navigation.swift …       its parts: Navigation (tray, page), SampleEditor, CpuStats, TrackTelemetry
@@ -26,8 +25,16 @@ Packages/SamplerCore/            Swift package with the C++ DSP core
   Sources/SamplerCore/include/sampler_core.h   THE public C API (only thing Swift sees)
   Sources/SamplerCore/*.cpp/.hpp               DSP implementation (C++20)
   Tests/SamplerCoreTests/        Swift Testing tests that drive the core offline (Harness etc. in TestSupport.swift)
+Packages/SpoolPlatform/          everything that differs between iOS and macOS (the app's own sources: no UIKit / AppKit,
+                                 no #if os); per-platform files in iOS/ and macOS/ folders, inside #if os(...)
+  Sources/AudioHost/             AudioEngine (public facade: status, mic permission) over a platform Driver:
+                                 iOS/SessionDriver (AVAudioSession + AVAudioEngine: sink node -> core -> source node),
+                                 macOS/HALDriver (placeholder: AUHAL, docs/MACOS.md); RealtimeIO: the I/O cycle's C calls
+  Sources/PlatformUI/            SwiftUI shims: Color(light:dark:), Image.template, TapOrDoubleTap, HoldDrag,
+                                 CornerInsetReader, SystemSettings, AppActivity
 Tests/SpoolTests/                app unit tests (AppModel, pages, param formatting)
 docs/ROADMAP.md                  phased plan
+docs/MACOS.md                    the macOS port: spike results, structure, phases
 ```
 
 ## Build & test
@@ -35,6 +42,7 @@ docs/ROADMAP.md                  phased plan
 ```bash
 xcodegen generate                       # regenerate Spool.xcodeproj after adding/removing files
 cd Packages/SamplerCore && swift test   # fast DSP tests on macOS, no simulator needed
+cd Packages/SpoolPlatform && swift build  # the platform package builds for macOS too (its iOS halves via xcodebuild)
 cd Packages/SamplerCore && swift test -c release --filter CpuLoad   # "everything on" render benchmark (prints x real time)
 xcodebuild -project Spool.xcodeproj -scheme Spool -destination 'platform=iOS Simulator,name=iPhone 17' build
 xcodebuild test -project Spool.xcodeproj -scheme Spool -destination 'platform=iOS Simulator,name=iPhone 17'  # app tests
@@ -57,8 +65,8 @@ the Xcode project must be regenerated (`xcodegen generate`) for new files in `Ap
   atomics written by the audio thread, polled by `AppModel.tick()`. That includes the header's CPU meter
   (`sc_cpu_load`: `Engine::render` times itself against the buffer's duration; the source node passes each buffer's
   sample time to `sc_note_render_time`, which counts skipped buffers as dropouts).
-- Input: `AVAudioSinkNode` pushes mic frames into a lock-free ring (`sc_process_input`);
-  `AVAudioSourceNode` pulls them during `sc_render`.
+- Input: each I/O cycle hands the mic's frames to a lock-free ring (`sc_process_input`) and then renders
+  (`sc_render`), both through `RealtimeIO` (AudioHost); on iOS from an `AVAudioSinkNode` and an `AVAudioSourceNode`.
 
 **Signal flow per track:** tape head (speed/brake, always running) → source (Loop | Chop |
 Grain, all reading the same loop buffer and following the tape speed) →
@@ -109,7 +117,7 @@ runs while anything plays or records (or always with the click On). With the cli
 and it starts writing on a downbeat; each track's SC_P_REC_BARS makes new loops whole bars, ending frame-exact
 (`Track::finishTake` / `recordUntil`), so they stay on the clock. Its SC_P_LAUNCH cues PLAY / RETRIGGER
 (`Engine::cued_`) to the next beat or bar (`Track::launch`). Live-input takes and overdubs are shifted back by the
-round trip (`sc_set_io_latency`, set by `AudioEngine` from the route, plus the echo canceller's block).
+round trip (`sc_set_io_latency`, set by the audio host's driver from the route, plus the echo canceller's block).
 Grain DENSITY and delay TIME each have a SYNC (Free / Tempo): on Tempo a second param, a note value (`SC_UNIT_NOTE`,
 `sc_note_quarters`), takes the knob's place (`AppModel.shownParam`). Synced grains spawn as the clock crosses each note
 (`Clock::blockQuarters`, handed to tracks by `Track::setClock`); an LFO on DENSITY moves the note value then.
@@ -142,7 +150,7 @@ The code reachable from `sc_render` / `sc_process_input` must never:
 allocate or free memory, lock a mutex, call Objective-C/Swift runtime, log/print, or do file I/O.
 All buffers are preallocated in `prepare()`. Keep per-sample work cheap; put coefficient math in
 the per-block section. In Swift, render blocks are built in `nonisolated static` functions so they
-are never main-actor isolated, and only call C functions with a captured raw handle.
+are never main-actor isolated, and only call C functions (`RealtimeIO`) with a captured `RealtimeHandle`.
 
 `sc_set_sample_rate` reallocates and must only be called while audio is stopped.
 
