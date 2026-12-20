@@ -184,7 +184,10 @@ A wide window with the device page beside the waveform, designed together with t
 window sizes added to `docs/LAYOUT_TESTING.md` then.
 
 ### 5. Shipping
-Developer ID + notarisation, or the Mac App Store (universal purchase with iOS). Mac app icon variant.
+Developer ID + notarisation, or the Mac App Store (universal purchase with iOS). The Mac icon is in place: the iOS
+artwork on Apple's rounded tile (824 on a 1024 canvas, with a shadow), at the `mac` sizes 16…512 @1x/@2x in
+`AppIcon.appiconset` (a single "macos" 1024 entry is ignored by the Mac's asset compiler). Remake them if the artwork
+changes; a Mac-specific design (macOS 26's layered Icon Composer icons) can come with shipping.
 
 ## Docs to update along the way
 `CLAUDE.md` (the package, the two targets, Mac build / test commands, the Mac audio host); `docs/ROADMAP.md`.
