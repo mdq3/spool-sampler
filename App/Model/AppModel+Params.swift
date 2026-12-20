@@ -167,6 +167,24 @@ extension AppModel {
         (0..<Int(SC_SEQ_STEPS)).map { sc_mod_param(Int32(slot), SCModField(SC_MOD_STEP1.rawValue + UInt32($0))) }
     }
 
+    /// How long a sequence slot's step lasts, in seconds, so the step editor can draw GLIDE against it: a Clock step is
+    /// its note value at the tempo, a Slice step one slice of the loop's pass at SPEED, any other an eighth of the pass
+    /// (Level steps wait for hits: drawn as if they came that often). A quarter second without a loop to go by.
+    func seqStepSeconds(slot: Int) -> Double {
+        let fallback = 0.25
+        guard let trigger = seqTrigger(slot: slot) else { return fallback }
+        if trigger == SC_ENV_CLOCK {
+            let note = sc_mod_param(Int32(slot), SC_MOD_NOTE)
+            return Double(sc_note_quarters(note, Int32(value(note).rounded()))) * 60 / Double(max(1, value(SC_G_TEMPO)))
+        }
+        let start = Double(value(SC_P_START)), end = Double(value(SC_P_END))
+        let window = (end > start ? end - start : 1 - start + end) * Double(selected.state.lengthSeconds)
+        let speed = Double(abs(value(SC_P_SPEED)))
+        guard window > 0, speed > 0.001 else { return fallback }
+        let steps = trigger == SC_ENV_SLICE ? max(1, Double(value(SC_P_SLICES).rounded())) : Double(SC_SEQ_STEPS)
+        return window / speed / steps
+    }
+
     /// A sequence aimed at semitones (a pitch): the step value one semitone takes, so the step editor can snap to
     /// whole ones. A full bar is DEPTH's share of the destination's range: DEPTH sets how far the bars reach. Nil for
     /// any other destination, or at DEPTH 0.

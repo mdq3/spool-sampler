@@ -131,7 +131,8 @@ the steps over the tape phase, Slice takes the playing slice's index (Chop: `sli
 Clock counts notes from bar 0, Level steps on per hit (back to the first on PLAY / retrigger, `seqRestart_`). The step
 playing is `SCTrackState.modSteps`. Its page is `SequenceControls`, all in the half tray (the tray's height only ever depends on the page): TYPE,
 TRIGGER, DEST and ON as the usual row, then the steps on `StepEditor` (a drag edits the one
-bar it starts on) with DEPTH, GLIDE and what the trigger listens to in a column of knobs beside them; aimed at a semitone param it snaps to whole semitones of DEPTH's reach
+bar it starts on; a line through the bars draws the glided output, against `AppModel.seqStepSeconds`,
+each slide centred between its bars: half a GLIDE early) with DEPTH, GLIDE and what the trigger listens to in a column of knobs beside them; aimed at a semitone param it snaps to whole semitones of DEPTH's reach
 (`AppModel.seqSemitone`). Tune against `SequenceModTests`.
 
 ## Real-time rules (audio thread code in the core)

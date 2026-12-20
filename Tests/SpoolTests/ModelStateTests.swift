@@ -604,3 +604,31 @@ import Testing
         #expect(g == nil)
     }
 }
+
+@Suite struct StepEditorGlideTests {
+    @Test func noGlideJumpsAtEachStep() {
+        let line = StepEditor.glideLine([0.5, -0.5], glide: 0)
+        #expect(line.map { $0.x } == [0, 0, 1, 1, 2])
+        #expect(line.map { $0.y } == [0.5, 0.5, 0.5, -0.5, -0.5])
+    }
+
+    @Test func aShortGlideRampsThenHolds() {
+        let line = StepEditor.glideLine([1, 0], glide: 0.25)
+        #expect(line.map { $0.x } == [0, 0.25, 1, 1.25, 2])
+        #expect(line.map { $0.y } == [1, 1, 1, 0, 0])
+    }
+
+    @Test func centringMovesEachSlideBetweenTheBarsAndStopsAtTheEnds() {
+        // Half a step of glide, drawn a quarter step early: the slide runs from ¾ of the way through the first step to
+        // ¼ into the second, and the line is level at both edges (nothing runs round from the last step to the first).
+        let line = StepEditor.centred(StepEditor.glideLine([1, 0], glide: 0.5), by: 0.25, count: 2)
+        #expect(line.map { $0.x } == [0, 0.25, 0.75, 1.25, 1.75, 2])
+        #expect(line.map { $0.y } == [1, 1, 1, 0, 0, 0])
+    }
+
+    @Test func aGlideLongerThanAStepNeverReachesTheBar() {
+        // Twice a step: the second step ends halfway from the first's value to its own.
+        let line = StepEditor.glideLine([1, -1], glide: 2)
+        #expect(line.last?.y == 0)
+    }
+}

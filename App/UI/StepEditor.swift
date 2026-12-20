@@ -32,6 +32,7 @@ struct StepEditor: View {
                         fill: k == editing ? Theme.ui : k == playing ? accent : accent.opacity(0.55),
                         lit: k == playing || k == editing)
                 }
+                glide(values: values, size: size)
             }
             .contentShape(Rectangle())
             .gesture(edit(size: size, count: params.count, semitone: semitone))
@@ -82,6 +83,57 @@ struct StepEditor: View {
                 .frame(width: w - Self.gap, height: h)
                 .offset(x: Self.inset + CGFloat(k) * w + Self.gap / 2, y: value >= 0 ? mid - h : mid)
         }
+    }
+
+    /// The value the slot sends out over a pass, through the bars' tops: each step ramps from where the last one left
+    /// it over GLIDE (against how long a step lasts, `AppModel.seqStepSeconds`), so a long GLIDE draws slopes, and
+    /// one longer than a step never reaches the bar. Each slide is drawn centred between the two bars (`centred`), half
+    /// a GLIDE before it is heard: the line shows how smooth the steps are, the lit step when they play.
+    private func glide(values: [Float], size: CGSize) -> some View {
+        let glideSeconds = Double(model.value(sc_mod_param(Int32(slot), SC_MOD_GLIDE))) / 1000
+        let g = glideSeconds / model.seqStepSeconds(slot: slot)
+        let points = Self.centred(Self.glideLine(values, glide: g), by: min(g, 1) / 2, count: values.count)
+        let w = (size.width - 2 * Self.inset) / CGFloat(values.count)
+        let mid = size.height / 2
+        return Path { p in
+            for (i, pt) in points.enumerated() {
+                let at = CGPoint(x: Self.inset + CGFloat(pt.x) * w, y: mid - CGFloat(pt.y) * half(size))
+                if i == 0 { p.move(to: at) } else { p.addLine(to: at) }
+            }
+        }
+        .stroke(Theme.playhead.opacity(0.8), style: StrokeStyle(lineWidth: 1.5, lineCap: .round, lineJoin: .round))
+        .allowsHitTesting(false)
+    }
+
+    /// The glided value over a pass of the steps, as a line: x in steps (0…count), y the value. `glide` is GLIDE over a
+    /// step's length. It starts at the first step's value; each later step heads for its own at the rate that would get
+    /// there in GLIDE from where it starts (`StepSeq` in the core).
+    nonisolated static func glideLine(_ values: [Float], glide: Double) -> [(x: Double, y: Float)] {
+        guard var at = values.first else { return [] }
+        var line: [(x: Double, y: Float)] = []
+        for (k, v) in values.enumerated() {
+            let x = Double(k)
+            line.append((x, at))
+            if glide <= 0 {
+                line.append((x, v))
+                at = v
+            } else if glide <= 1 {
+                line.append((x + glide, v))
+                at = v
+            } else {
+                at += (v - at) / Float(glide)
+            }
+        }
+        line.append((Double(values.count), at))
+        return line
+    }
+
+    /// A line (x 0…count) moved `shift` steps earlier, cut at 0 and held level to the end at `count`: it stops at the
+    /// editor's edges rather than running round from the last step to the first.
+    nonisolated static func centred(_ line: [(x: Double, y: Float)], by shift: Double, count: Int) -> [(x: Double, y: Float)] {
+        guard shift > 0, let first = line.first, let last = line.last else { return line }
+        let moved = line.map { (x: $0.x - shift, y: $0.y) }
+        return [(0, first.y)] + moved.filter { $0.x > 0 } + [(Double(count), last.y)]
     }
 
     private func half(_ size: CGSize) -> CGFloat { size.height / 2 - Self.inset }
