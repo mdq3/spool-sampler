@@ -34,6 +34,17 @@ import Testing
         #expect(again.savedName(of: again.output) == "USB Interface")
     }
 
+    @Test func listeningOnIsKeptAndAppliedWithoutARestart() {
+        let s = AudioDeviceSettings(defaults: defaults)
+        #expect(s.listeningOn == .automatic)
+        var restarts = 0, applied = 0
+        s.onChange = { restarts += 1 }
+        s.onListeningChange = { applied += 1 }
+        s.listeningOn = .speakers
+        #expect(restarts == 0 && applied == 1)
+        #expect(AudioDeviceSettings(defaults: defaults).listeningOn == .speakers)
+    }
+
     @Test func eachChangeRestartsOnce() {
         let s = AudioDeviceSettings(defaults: defaults)
         var restarts = 0

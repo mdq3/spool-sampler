@@ -113,6 +113,15 @@ import Testing
         #expect(!plan.needsAggregate)
     }
 
+    @Test func theMicHearsSpeakersAsChosenOrDetected() throws {
+        let speakers = try #require(DevicePlan.make(devices: Self.all, defaultOutput: 84, defaultInput: 91, micGranted: true))
+        let interface = try #require(DevicePlan.make(devices: Self.all, defaultOutput: 120, defaultInput: 120, micGranted: true))
+        #expect(speakers.micHearsOutput(.automatic))
+        #expect(!interface.micHearsOutput(.automatic)) // can't tell: assumed headphones
+        #expect(interface.micHearsOutput(.speakers)) // monitors on the interface
+        #expect(!speakers.micHearsOutput(.headphones))
+    }
+
     @Test func choicesSurviveSaving() {
         for c in [DeviceChoice.systemDefault, .none, .device(uid: "USB-Interface")] {
             #expect(DeviceChoice(saved: c.saved) == c)

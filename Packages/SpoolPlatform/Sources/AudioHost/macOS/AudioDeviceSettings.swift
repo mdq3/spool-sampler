@@ -26,6 +26,8 @@ public final class AudioDeviceSettings {
         public let bufferFrames: Int
         /// The round trip, mic to speaker, that takes are shifted back by (`sc_set_io_latency`).
         public let roundTripFrames: Int
+        /// The output is the built-in speaker: what Listening On's Automatic takes as speakers.
+        public let builtInSpeaker: Bool
 
         public var bufferMilliseconds: Double { Double(bufferFrames) / sampleRate * 1000 }
         public var roundTripMilliseconds: Double { Double(roundTripFrames) / sampleRate * 1000 }
@@ -50,6 +52,14 @@ public final class AudioDeviceSettings {
     public var input: DeviceChoice {
         didSet { guard input != oldValue else { return }; save(input, Keys.input, inputs); onChange?() }
     }
+    /// Whether the mic hears the output (speakers: echo cancel and the duck apply). Applied at once, no restart.
+    public var listeningOn: ListeningOn {
+        didSet {
+            guard listeningOn != oldValue else { return }
+            defaults.set(listeningOn.rawValue, forKey: Keys.listening)
+            onListeningChange?()
+        }
+    }
     public var bufferFrames: Int {
         didSet {
             guard bufferFrames != oldValue else { return }
@@ -65,12 +75,14 @@ public final class AudioDeviceSettings {
     }
 
     @ObservationIgnored var onChange: (() -> Void)?
+    @ObservationIgnored var onListeningChange: (() -> Void)?
     @ObservationIgnored private let defaults: UserDefaults
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
         output = DeviceChoice(saved: defaults.string(forKey: Keys.output))
         input = DeviceChoice(saved: defaults.string(forKey: Keys.input))
+        listeningOn = defaults.string(forKey: Keys.listening).flatMap(ListeningOn.init) ?? .automatic
         let frames = defaults.integer(forKey: Keys.buffer)
         bufferFrames = Self.bufferChoices.contains(frames) ? frames : Self.defaultBufferFrames
     }
@@ -104,6 +116,7 @@ public final class AudioDeviceSettings {
         static let input = "audio.input"
         static let buffer = "audio.bufferFrames"
         static let names = "audio.deviceNames"
+        static let listening = "audio.listeningOn"
     }
 }
 #endif

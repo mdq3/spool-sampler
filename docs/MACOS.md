@@ -157,8 +157,10 @@ Done:
 - The projects sheet has a Done button on the Mac (`.sheetCloseButton`, Esc) and a minimum size.
 - Tooltips with the keys on the transport buttons.
 
-Left from the plan: echo cancel Auto / On / Off in Settings (external speakers beside the built-in mic leak too; it
-runs only for the built-in speaker now).
+Echo cancel (added after): Settings' **Listening On**, Automatic / Speakers / Headphones (`ListeningOn`, saved, applied
+without a restart), says whether the mic hears the output (`sc_set_mute_on_mic_overdub`, `DevicePlan.micHearsOutput`):
+on speakers the TAPE page's ECHO CANCEL and DUCK apply. Automatic takes only the built-in speaker as speakers; desk
+monitors or a display's speakers are Speakers, by hand. (Not a second echo cancel switch: the TAPE page's is the one.)
 
 ### To do: projects as files and iCloud (all platforms), with the Mac's native file dialogs
 Goal: a project made on the iPhone, iPad or Mac opens on any of them, and the Mac saves and opens projects with the

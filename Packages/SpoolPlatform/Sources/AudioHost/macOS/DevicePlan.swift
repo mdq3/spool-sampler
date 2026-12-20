@@ -52,6 +52,12 @@ public enum DeviceChoice: Hashable, Sendable {
     }
 }
 
+/// What the output plays into, as far as the mic is concerned: speakers it hears (echo cancel and the duck then
+/// apply, per the TAPE page's switches) or headphones it doesn't. Automatic: speakers for the built-in speaker only.
+public enum ListeningOn: String, CaseIterable, Hashable, Sendable {
+    case automatic, speakers, headphones
+}
+
 /// Which devices the driver opens and how, decided from the devices there are.
 struct DevicePlan: Equatable, Sendable {
     var output: DeviceInfo
@@ -95,6 +101,15 @@ struct DevicePlan: Equatable, Sendable {
     }
 
     static let builtInSpeaker: UInt32 = 0x6973_706B // 'ispk'
+
+    /// Whether the mic hears the output (`sc_set_mute_on_mic_overdub`): the user's say, else the built-in speaker.
+    func micHearsOutput(_ listening: ListeningOn) -> Bool {
+        switch listening {
+        case .automatic: outputIsBuiltInSpeaker
+        case .speakers: true
+        case .headphones: false
+        }
+    }
 
     /// The round trip from a rendered frame to the mic's frame of the same moment (`sc_set_io_latency`): the output's
     /// and the input's latency, plus a buffer (the output is rendered a buffer ahead of the hardware). Takes and

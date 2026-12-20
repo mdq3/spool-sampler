@@ -42,11 +42,14 @@ final class HALDriver: AudioDriver {
     /// when the devices no longer match it. Notifications come for many reasons, our own aggregate settling in among
     /// them; restarting on each would loop.
     private var planned: DevicePlan?
+    /// The plan audio is running on (an input left out, if it was): what Listening On's Automatic looks at.
+    private var running: DevicePlan?
 
     init(core: any AudioHostCore, report: @escaping (AudioEngine.Status) -> Void) {
         self.core = core
         self.report = report
         settings.onChange = { [weak self] in self?.settingsChanged() }
+        settings.onListeningChange = { [weak self] in self?.applyListening() }
     }
 
     func start(micGranted: Bool) async {
@@ -159,7 +162,8 @@ final class HALDriver: AudioDriver {
         try check(AudioUnitInitialize(unit), "start the I/O unit")
         try check(AudioOutputUnitStart(unit), "start audio")
 
-        core.setMuteOnMicOverdub(plan.outputIsBuiltInSpeaker)
+        running = plan
+        applyListening()
         core.setIoLatency(frames: plan.ioLatency(bufferFrames: Int(frames)))
         // The real devices only, never our aggregate: its changes are ours.
         listenToDevices([plan.output.id] + (planned?.input.map { [$0.id] } ?? []))
@@ -167,17 +171,19 @@ final class HALDriver: AudioDriver {
                                                          reason: "Playing and recording audio")
         settings.setRunning(.init(output: plan.output.name, input: inputChannels > 0 ? plan.input?.name : nil,
                                   sampleRate: rate, bufferFrames: Int(frames),
-                                  roundTripFrames: plan.ioLatency(bufferFrames: Int(frames))))
+                                  roundTripFrames: plan.ioLatency(bufferFrames: Int(frames)),
+                                  builtInSpeaker: plan.outputIsBuiltInSpeaker))
         log.info("""
             running: \(plan.output.name, privacy: .public) \(rate) Hz, input \(plan.input?.name ?? "none", privacy: .public) \
             (\(inputChannels) ch\(self.aggregate != nil ? ", aggregate" : "", privacy: .public)), \(frames) frames, \
-            speaker \(plan.outputIsBuiltInSpeaker), io latency \(plan.ioLatency(bufferFrames: Int(frames)))
+            mic hears output \(plan.micHearsOutput(self.settings.listeningOn)), io latency \(plan.ioLatency(bufferFrames: Int(frames)))
             """)
         setStatus(.running(inputEnabled: inputChannels > 0))
     }
 
     private func stopIO() {
         settings.setRunning(nil)
+        running = nil
         AudioDevices.stopListening(deviceListeners)
         deviceListeners = []
         if let unit {
@@ -247,6 +253,12 @@ final class HALDriver: AudioDriver {
         settings.refresh(devices: devices, defaultOutput: defaultOutput, defaultInput: defaultInput)
         return DevicePlan.make(devices: devices, defaultOutput: defaultOutput, defaultInput: defaultInput,
                                micGranted: micGranted, output: settings.output, input: settings.input)
+    }
+
+    /// Tells the core whether the mic hears the output (echo cancel and the duck then apply): Settings' Listening On.
+    private func applyListening() {
+        guard let running else { return }
+        core.setMuteOnMicOverdub(running.micHearsOutput(settings.listeningOn))
     }
 
     /// A device or the buffer size was chosen in Settings.

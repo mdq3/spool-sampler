@@ -23,6 +23,14 @@ struct AudioSettingsView: View {
                     deviceRows(devices.inputs, chosen: devices.input)
                 }
                 .disabled(!devices.micGranted)
+                // Whether the mic hears the output: on speakers, the TAPE page's ECHO CANCEL and DUCK apply.
+                Picker("Listening On", selection: $devices.listeningOn) {
+                    Text("Automatic (\(devices.running?.builtInSpeaker == true ? "Speakers" : "Headphones"))")
+                        .tag(ListeningOn.automatic)
+                    Divider()
+                    Text("Speakers").tag(ListeningOn.speakers)
+                    Text("Headphones").tag(ListeningOn.headphones)
+                }
                 if !devices.micGranted {
                     LabeledContent {
                         Button("Open Privacy Settings") {
