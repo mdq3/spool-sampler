@@ -261,6 +261,13 @@ extension AppModel {
             let shown = shownParams(fx)
             for p in fx.params where !shown.contains(p) { unused.insert(p.rawValue) }
         }
+        // Other slots' settings that their type doesn't use (an envelope has no RATE).
+        for m in 0..<Int(SC_NUM_MODS) {
+            let used = Page.modDestFields(type: modType(slot: m))
+            for field in Page.modDestFields where !used.contains(field) {
+                unused.insert(sc_mod_param(Int32(m), field).rawValue)
+            }
+        }
         let vowel = filterType() == SC_FILTER_FORMANT
         return Page.modDestGroups(mode: mode, slot: slot).compactMap { group in
             let options: [ChoiceGroup.Option] = group.options.compactMap { option in

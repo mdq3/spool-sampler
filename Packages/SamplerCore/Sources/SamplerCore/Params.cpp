@@ -180,12 +180,12 @@ struct Table {
             set(modParam(m, SC_MOD_THRESH), threshNames[m], "THRESH", -60, 0, -24, SC_UNIT_DB);
             set(modParam(m, SC_MOD_NOTE), noteNames[m], "EVERY", 0, kNoteCount - 1, 10, SC_UNIT_NOTE, false, D); // 1/4
             set(modParam(m, SC_MOD_ENV_DEPTH), envDepthNames[m], "DEPTH", -1, 1, 0.5f, SC_UNIT_BIPOLAR, M);
-            // Sequence (SC_MOD_TYPE_SEQ): what picks its step, the glide between steps, and each step's value
-            // (drawn on the step editor; not destinations: a pattern isn't something to wobble).
+            // Sequence (SC_MOD_TYPE_SEQ): what picks its step, the glide between steps (modulatable, like RATE), and
+            // each step's value (drawn on the step editor; not destinations: a pattern isn't something to wobble).
             std::snprintf(seqNames[m][0], sizeof seqNames[m][0], "LFO %d Seq Trigger", m + 1);
             std::snprintf(seqNames[m][1], sizeof seqNames[m][1], "LFO %d Glide", m + 1);
             set(modParam(m, SC_MOD_SEQ_TRIGGER), seqNames[m][0], "TRIGGER", 0, 3, SC_ENV_LOOP, SC_UNIT_CHOICE, false, D);
-            set(modParam(m, SC_MOD_GLIDE), seqNames[m][1], "GLIDE", 0, 1000, 5, SC_UNIT_MS, false, false, 3.0f);
+            set(modParam(m, SC_MOD_GLIDE), seqNames[m][1], "GLIDE", 0, 1000, 5, SC_UNIT_MS, M, false, 3.0f);
             for (int k = 0; k < SC_SEQ_STEPS; ++k) {
                 std::snprintf(stepNames[m][k], sizeof stepNames[m][k], "LFO %d Step %d", m + 1, k + 1);
                 std::snprintf(stepShort[k], sizeof stepShort[k], "STEP %d", k + 1);

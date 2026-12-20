@@ -36,7 +36,7 @@ import Testing
         let params = Page.modDestGroups(mode: SC_MODE_LOOP, slot: slot)
             .flatMap { $0.options.map { sc_mod_dest_param(Int32($0.value)) } }
         for m in 0..<Int32(SC_NUM_MODS) {
-            for field in [SC_MOD_RATE, SC_MOD_DEPTH, SC_MOD_ENV_DEPTH] {
+            for field in Page.modDestFields {
                 #expect(params.contains(sc_mod_param(m, field)) == (Int(m) != slot))
             }
         }

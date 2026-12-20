@@ -325,7 +325,7 @@ extension Page {
     static func modDestGroups(mode: SCPlayMode?, slot: Int? = nil) -> [ChoiceGroup] {
         let groups = modDestGroupsByMode[mode?.rawValue ?? UInt32.max] ?? []
         guard let slot else { return groups }
-        let own = Set([SC_MOD_RATE, SC_MOD_DEPTH, SC_MOD_ENV_DEPTH].compactMap { field -> Int? in
+        let own = Set(modDestFields.compactMap { field -> Int? in
             let p = sc_mod_param(Int32(slot), field)
             return (1...max(1, Int(sc_mod_dest_count()))).first { sc_mod_dest_param(Int32($0)) == p }
         })
@@ -386,10 +386,9 @@ extension Page {
                 add("DELAY", [SC_P_SEND_DELAY])
             }
         }
-        // Other LFOs' rate and depth, and an envelope's depth ("LFO 2 Rate" reads "2 Rate" under LFO).
-        add("LFO", (0..<Int32(SC_NUM_MODS)).flatMap {
-            [sc_mod_param($0, SC_MOD_RATE), sc_mod_param($0, SC_MOD_DEPTH), sc_mod_param($0, SC_MOD_ENV_DEPTH)]
-        })
+        // Other slots' rate, depth, envelope depth and glide ("LFO 2 Rate" reads "2 Rate" under LFO); the model keeps
+        // only those of each slot's type (`AppModel.modDestGroups`).
+        add("LFO", (0..<Int32(SC_NUM_MODS)).flatMap { m in modDestFields.map { sc_mod_param(m, $0) } })
         // The EQ last: many settings, reached for least.
         add("EQ", EQBand.all.flatMap(\.params))
         // Anything modulatable that isn't on a page yet.
@@ -407,6 +406,19 @@ extension Page {
     }
 
     static func isModDestParam(_ id: SCParamID) -> Bool { isModField(id, SC_MOD_DEST) }
+
+    /// A slot's own settings that other slots can aim at.
+    static let modDestFields = [SC_MOD_RATE, SC_MOD_DEPTH, SC_MOD_ENV_DEPTH, SC_MOD_GLIDE]
+
+    /// Which of those a slot of a type uses: an LFO its RATE and DEPTH, an envelope its own DEPTH, a sequence its DEPTH
+    /// and GLIDE.
+    static func modDestFields(type: SCModType) -> [SCModField] {
+        switch type {
+        case SC_MOD_TYPE_ENV: [SC_MOD_ENV_DEPTH]
+        case SC_MOD_TYPE_SEQ: [SC_MOD_DEPTH, SC_MOD_GLIDE]
+        default: [SC_MOD_RATE, SC_MOD_DEPTH]
+        }
+    }
 
     /// The LFO slot a param belongs to, if it is one of an LFO's fields.
     static func modSlot(of id: SCParamID) -> Int? {

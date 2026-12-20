@@ -54,7 +54,9 @@ import Testing
         #expect(sc_param_info(last).minValue == -1 && sc_param_info(last).maxValue == 1)
         // Steps are drawn, not modulated: not LFO destinations.
         #expect(sc_param_info(last).isModulatable == 0 && destIndex(of: last) == 0)
-        #expect(sc_param_info(sc_mod_param(3, SC_MOD_GLIDE)).isModulatable == 0)
+        // GLIDE is one, like RATE: another slot can move it.
+        let glide = sc_mod_param(3, SC_MOD_GLIDE)
+        #expect(sc_param_info(glide).isModulatable != 0 && destIndex(of: glide) != 0)
     }
 
     @Test func otherSlotsHaveNoStep() {

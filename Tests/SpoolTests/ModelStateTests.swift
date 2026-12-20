@@ -310,6 +310,24 @@ import Testing
         #expect(m.display(sc_mod_param(1, SC_MOD_TYPE), 1) == "Envelope")
     }
 
+    @Test func otherSlotsOfferOnlyWhatTheirTypeUses() {
+        let m = AppModel.offline()
+        func offered(_ slot: Int32) -> Set<UInt32> {
+            Set(m.modDestGroups(slot: 0).flatMap { $0.options.map { sc_mod_dest_param(Int32($0.value)).rawValue } }
+                .filter { Page.modSlot(of: SCParamID(rawValue: $0)) == Int(slot) })
+        }
+        func fields(_ slot: Int32, _ f: [SCModField]) -> Set<UInt32> { Set(f.map { sc_mod_param(slot, $0).rawValue }) }
+        #expect(offered(1) == fields(1, [SC_MOD_RATE, SC_MOD_DEPTH])) // an LFO
+        m.set(sc_mod_param(1, SC_MOD_TYPE), Float(SC_MOD_TYPE_ENV.rawValue))
+        #expect(offered(1) == fields(1, [SC_MOD_ENV_DEPTH]))
+        m.set(sc_mod_param(1, SC_MOD_TYPE), Float(SC_MOD_TYPE_SEQ.rawValue))
+        #expect(offered(1) == fields(1, [SC_MOD_DEPTH, SC_MOD_GLIDE]))
+        // Already aimed at one its type doesn't use: still listed, so the menu shows what's chosen.
+        let rate = (1...Int32(sc_mod_dest_count())).first { sc_mod_dest_param($0) == sc_mod_param(1, SC_MOD_RATE) }!
+        m.set(sc_mod_param(0, SC_MOD_DEST), Float(rate))
+        #expect(offered(1).contains(sc_mod_param(1, SC_MOD_RATE).rawValue))
+    }
+
     @Test func aSlotTurnedSequenceShowsItsControlsAndSteps() {
         let m = AppModel.offline()
         m.nav.modSlot = 2

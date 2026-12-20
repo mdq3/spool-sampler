@@ -612,7 +612,7 @@ void Track::updateParams(int n) {
             }
             step = ((step % steps) + steps) % steps;
             sq.step = seqStep = step;
-            value = sq.advance(base_[modParam(m, SC_MOD_STEP1 + step)], base_[modParam(m, SC_MOD_GLIDE)], n, sr_);
+            value = sq.advance(base_[modParam(m, SC_MOD_STEP1 + step)], eff_[modParam(m, SC_MOD_GLIDE)], n, sr_);
             depth = eff_[modParam(m, SC_MOD_DEPTH)];
             envs_[m] = Envelope{};
             lfos_[m].advance((int)base_[modParam(m, SC_MOD_SHAPE)], eff_[modParam(m, SC_MOD_RATE)],
