@@ -64,6 +64,12 @@ extension AppModel {
         }
     }
 
+    /// A control's caption: its short name, but the formant filter's FILTER picks the vowel.
+    func caption(_ p: SCParamID, track: Int? = nil) -> String {
+        if p == SC_P_FILTER && filterType(track: track) == SC_FILTER_FORMANT { return "VOWEL" }
+        return spec(p).shortName
+    }
+
     /// A track's filter type.
     func filterType(track: Int? = nil) -> SCFilterType {
         SCFilterType(rawValue: UInt32(value(SC_P_FILTER_TYPE, track: track).rounded()))
@@ -103,6 +109,10 @@ extension AppModel {
 
     func display(_ p: SCParamID, _ v: Float) -> String {
         let s = spec(p)
+        // The formant filter's FILTER as an LFO destination: it picks the vowel.
+        if Page.isModDestParam(p), sc_mod_dest_param(Int32(v.rounded())) == SC_P_FILTER, filterType() == SC_FILTER_FORMANT {
+            return "Filter Vowel"
+        }
         if s.unit == SC_UNIT_MOD_RATE {
             let slot = (Int(p.rawValue) - Int(SC_P_MOD1_SHAPE.rawValue)) / Int(SC_MOD_FIELDS)
             let synced = value(sc_mod_param(Int32(slot), SC_MOD_SYNC)) > 0.5
@@ -188,6 +198,27 @@ extension AppModel {
 
     func modDestName(slot: Int) -> String {
         let p = sc_mod_param(Int32(slot), SC_MOD_DEST)
-        return spec(p).format(value(p))
+        return display(p, value(p))
+    }
+
+    /// An LFO's destination list for the current track (`Page.modDestGroups`), as its effects are set: an effect setting
+    /// its type or key doesn't use is left out (unless it is the one chosen), and the formant filter's FILTER reads
+    /// Vowel.
+    func modDestGroups(slot: Int) -> [ChoiceGroup] {
+        let chosen = Int(value(sc_mod_param(Int32(slot), SC_MOD_DEST)).rounded())
+        var unused = Set<UInt32>()
+        for fx in SCInsert.all {
+            let shown = shownParams(fx)
+            for p in fx.params where !shown.contains(p) { unused.insert(p.rawValue) }
+        }
+        let vowel = filterType() == SC_FILTER_FORMANT
+        return Page.modDestGroups(mode: mode, slot: slot).compactMap { group in
+            let options: [ChoiceGroup.Option] = group.options.compactMap { option in
+                let p = sc_mod_dest_param(Int32(option.value))
+                if unused.contains(p.rawValue) && option.value != chosen { return nil }
+                return p == SC_P_FILTER && vowel ? .init(value: option.value, label: "Vowel") : option
+            }
+            return options.isEmpty ? nil : ChoiceGroup(title: group.title, options: options)
+        }
     }
 }

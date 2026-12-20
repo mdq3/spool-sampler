@@ -26,7 +26,7 @@ struct ParamControl: View {
         let spec = model.spec(p)
         let value = model.value(p, track: track)
         let accent = spec.isGlobal ? Theme.global : Theme.tracks[track ?? model.selectedTrack]
-        let caption = label ?? spec.shortName
+        let caption = label ?? model.caption(p, track: track)
         let disabled = model.isDisabled(p, track: track)
         let set = { (v: Float) in model.set(p, v, track: track) }
         if p == SC_P_FILTER_KEY {
@@ -41,7 +41,7 @@ struct ParamControl: View {
                 accent: accent,
                 label: caption,
                 optionLabel: { model.display(p, Float($0)) },
-                groups: Page.isModDestParam(p) ? Page.modDestGroups(mode: model.mode, slot: Page.modSlot(of: p)) : nil,
+                groups: Page.modSlot(of: p).flatMap { Page.isModDestParam(p) ? model.modDestGroups(slot: $0) : nil },
                 offered: model.offeredChoices(p),
                 style: Page.columnSpan(p) > 1 ? .split : .dropdown,
                 disabled: disabled,

@@ -349,7 +349,7 @@ extension Page {
         func add(_ title: String, _ params: [SCParamID]) {
             let options: [ChoiceGroup.Option] = params.compactMap { p in
                 guard let i = destIndex[p.rawValue], placed.insert(i).inserted else { return nil }
-                return .init(value: i, label: groupLabel(ParamSpec(p).name, in: title))
+                return .init(value: i, label: destLabels[p.rawValue] ?? groupLabel(ParamSpec(p).name, in: title))
             }
             guard !options.isEmpty else { return }
             if let k = groups.firstIndex(where: { $0.title == title }) {
@@ -376,17 +376,21 @@ extension Page {
                 add("MIX", Page.mixerParams)
                 add("REVERB", [SC_P_SEND_REVERB])
                 add("DELAY", [SC_P_SEND_DELAY])
-                add("EQ", EQBand.all.flatMap(\.params))
             }
         }
         // Other LFOs' rate and depth, and an envelope's depth ("LFO 2 Rate" reads "2 Rate" under LFO).
         add("LFO", (0..<Int32(SC_NUM_MODS)).flatMap {
             [sc_mod_param($0, SC_MOD_RATE), sc_mod_param($0, SC_MOD_DEPTH), sc_mod_param($0, SC_MOD_ENV_DEPTH)]
         })
+        // The EQ last: many settings, reached for least.
+        add("EQ", EQBand.all.flatMap(\.params))
         // Anything modulatable that isn't on a page yet.
         add("OTHER", dests.filter { !placed.contains($0) }.map { sc_mod_dest_param(Int32($0)) })
         return groups
     }
+
+    /// Labels under a group that its title makes plain: the formant filter's SIZE under FILTER.
+    private static let destLabels: [UInt32: String] = [SC_P_FILTER_SIZE.rawValue: "Size"]
 
     private static func groupLabel(_ name: String, in title: String) -> String {
         let prefix = title + " "

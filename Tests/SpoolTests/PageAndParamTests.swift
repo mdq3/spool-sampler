@@ -58,6 +58,27 @@ import Testing
         let eq = Page.modDestGroups(mode: nil).first { $0.title == "EQ" }
         #expect(eq?.options.map(\.label).prefix(4) == ["High Pass", "High Pass Q", "Band 1 Freq", "Band 1 Gain"])
         #expect(eq?.options.last?.label == "Low Pass Q")
+        // The EQ comes last, after the LFOs.
+        #expect(Page.modDestGroups(mode: nil).last?.title == "EQ")
+        let filter = Page.modDestGroups(mode: nil).first { $0.title == "FILTER" }
+        #expect(filter?.options.map(\.label).contains("Size") == true)
+    }
+
+    /// The destination list holds only what the track's filter type uses; on the formant type FILTER reads Vowel.
+    @MainActor @Test func modDestinationsFollowTheFilterType() {
+        let m = AppModel.offline()
+        func filterLabels() -> [String] {
+            m.modDestGroups(slot: 0).first { $0.title == "FILTER" }?.options.map(\.label) ?? []
+        }
+        #expect(!filterLabels().contains("Size") && filterLabels().contains("Filter"))
+        m.set(SC_P_FILTER_TYPE, SC_FILTER_FORMANT)
+        #expect(filterLabels().contains("Size") && filterLabels().contains("Vowel") && !filterLabels().contains("Filter"))
+        // Aimed at SIZE, it stays listed (and chosen) after switching back to DJ.
+        let size = (1...Int(sc_mod_dest_count())).first { sc_mod_dest_param(Int32($0)) == SC_P_FILTER_SIZE }!
+        m.set(sc_mod_param(0, SC_MOD_DEST), Float(size))
+        m.set(SC_P_FILTER_TYPE, SC_FILTER_DJ)
+        #expect(filterLabels().contains("Size"))
+        #expect(!m.modDestGroups(slot: 1).flatMap(\.options).contains { $0.value == size })
     }
 
     @Test func eqBandsCoverEveryEQParam() {
@@ -279,6 +300,9 @@ import Testing
         #expect(m.display(SC_P_FILTER, 0.25) == "A/E")
         #expect(m.display(SC_P_FILTER, 0.45) == "E")
         #expect(m.display(SC_P_FILTER, 1) == "I")
+        #expect(m.caption(SC_P_FILTER) == "VOWEL")
+        m.set(SC_P_FILTER_TYPE, SC_FILTER_DJ)
+        #expect(m.caption(SC_P_FILTER) == "FILTER")
     }
 
     @MainActor @Test func keySnapStepsFilterThroughNotes() {
