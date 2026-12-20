@@ -102,9 +102,9 @@ private struct FXRail: View {
                     .scaleEffect(lifted ? 1.05 : 1)
                     .offset(y: slot * Self.pitch + (lifted ? dragY : 0))
                     .zIndex(lifted ? 1 : 0)
-                    .gesture(HoldDrag { phase in reorder(fx, phase, order: order) })
-                    // Both UIKit recognizers: a tap ends before the hold would begin.
-                    .gesture(TapOrDoubleTap { model.fxSlot = fx } doubleTap: { model.toggleFX(fx) })
+                    .holdDrag { phase in reorder(fx, phase, order: order) }
+                    // A tap ends before the hold would begin.
+                    .tapOrDoubleTap { model.fxSlot = fx } doubleTap: { model.toggleFX(fx) }
                     .modifier(BlockAccessibility(fx: fx, value: mixText(fx), selected: model.fxSlot == fx, on: model.fxIsOn(fx),
                                                  select: { model.fxSlot = fx }, toggle: { model.toggleFX(fx) },
                                                  move: { move(fx, by: $0, in: order) }))
@@ -156,7 +156,7 @@ private struct FXRail: View {
     }
 
     /// Hold, then drag: the block follows the finger and the others close up around its new slot.
-    private func reorder(_ fx: SCInsert, _ phase: HoldDrag.Phase, order: [SCInsert]) {
+    private func reorder(_ fx: SCInsert, _ phase: HoldDragPhase, order: [SCInsert]) {
         switch phase {
         case .lifted:
             dragging = fx

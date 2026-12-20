@@ -1,5 +1,8 @@
 import SwiftUI
 
+/// How soon the second tap of a double tap must follow the first.
+let tapOrDoubleTapWindow: TimeInterval = 0.3
+
 #if os(iOS)
 import UIKit
 
@@ -7,27 +10,27 @@ import UIKit
 /// double tap runs both. Unlike SwiftUI's `onTapGesture(count: 2)` next to a single tap, the single tap
 /// isn't held back while it waits to see whether a second one comes. A UIKit recognizer, so it lets a
 /// swipe go to a scroll view and a hold go to a context menu or a hold-to-drag.
-public struct TapOrDoubleTap: UIGestureRecognizerRepresentable {
+struct TapOrDoubleTapRecognizer: UIGestureRecognizerRepresentable {
     /// How soon the second tap must follow the first.
-    public static let window: TimeInterval = 0.3
+    static let window = tapOrDoubleTapWindow
 
     let tap: () -> Void
     let doubleTap: () -> Void
 
-    public init(tap: @escaping () -> Void, doubleTap: @escaping () -> Void) {
+    init(tap: @escaping () -> Void, doubleTap: @escaping () -> Void) {
         self.tap = tap
         self.doubleTap = doubleTap
     }
 
-    public func makeCoordinator(converter: CoordinateSpaceConverter) -> Coordinator { Coordinator() }
+    func makeCoordinator(converter: CoordinateSpaceConverter) -> Coordinator { Coordinator() }
 
-    public func makeUIGestureRecognizer(context: Context) -> UITapGestureRecognizer {
+    func makeUIGestureRecognizer(context: Context) -> UITapGestureRecognizer {
         let g = UITapGestureRecognizer()
         g.cancelsTouchesInView = false
         return g
     }
 
-    public func handleUIGestureRecognizerAction(_ recognizer: UITapGestureRecognizer, context: Context) {
+    func handleUIGestureRecognizerAction(_ recognizer: UITapGestureRecognizer, context: Context) {
         guard recognizer.state == .ended else { return }
         let now = ProcessInfo.processInfo.systemUptime
         let c = context.coordinator
@@ -41,51 +44,47 @@ public struct TapOrDoubleTap: UIGestureRecognizerRepresentable {
         }
     }
 
-    @MainActor public final class Coordinator {
+    @MainActor final class Coordinator {
         var lastTap: TimeInterval?
         let haptic = UIImpactFeedbackGenerator(style: .medium)
+    }
+}
+
+extension View {
+    /// A tap that acts at once, plus `doubleTap` when a second tap follows quickly (the second tap runs both).
+    public func tapOrDoubleTap(tap: @escaping () -> Void, doubleTap: @escaping () -> Void) -> some View {
+        gesture(TapOrDoubleTapRecognizer(tap: tap, doubleTap: doubleTap))
     }
 }
 #elseif os(macOS)
 import AppKit
 
-/// A click that acts at once, plus a second action when a second click follows quickly (see the iOS version).
-public struct TapOrDoubleTap: NSGestureRecognizerRepresentable {
-    /// How soon the second click must follow the first.
-    public static let window: TimeInterval = 0.3
+extension View {
+    /// A click that acts at once, plus `doubleTap` when a second click follows quickly (the second click runs both).
+    public func tapOrDoubleTap(tap: @escaping () -> Void, doubleTap: @escaping () -> Void) -> some View {
+        modifier(TapOrDoubleTapModifier(tap: tap, doubleTap: doubleTap))
+    }
+}
 
+/// With a mouse a click never competes with scrolling, so SwiftUI's tap does; the double is timed by hand, as on iOS,
+/// so the first click isn't held back.
+private struct TapOrDoubleTapModifier: ViewModifier {
     let tap: () -> Void
     let doubleTap: () -> Void
+    @State private var lastTap: TimeInterval?
 
-    public init(tap: @escaping () -> Void, doubleTap: @escaping () -> Void) {
-        self.tap = tap
-        self.doubleTap = doubleTap
-    }
-
-    public func makeCoordinator(converter: CoordinateSpaceConverter) -> Coordinator { Coordinator() }
-
-    public func makeNSGestureRecognizer(context: Context) -> NSClickGestureRecognizer {
-        let g = NSClickGestureRecognizer()
-        g.delaysPrimaryMouseButtonEvents = false
-        return g
-    }
-
-    public func handleNSGestureRecognizerAction(_ recognizer: NSClickGestureRecognizer, context: Context) {
-        guard recognizer.state == .ended else { return }
-        let now = ProcessInfo.processInfo.systemUptime
-        let c = context.coordinator
-        tap()
-        if let last = c.lastTap, now - last < Self.window {
-            c.lastTap = nil // a third click starts over
-            NSHapticFeedbackManager.defaultPerformer.perform(.generic, performanceTime: .now)
-            doubleTap()
-        } else {
-            c.lastTap = now
+    func body(content: Content) -> some View {
+        content.onTapGesture {
+            let now = ProcessInfo.processInfo.systemUptime
+            tap()
+            if let last = lastTap, now - last < tapOrDoubleTapWindow {
+                lastTap = nil // a third click starts over
+                NSHapticFeedbackManager.defaultPerformer.perform(.generic, performanceTime: .now)
+                doubleTap()
+            } else {
+                lastTap = now
+            }
         }
-    }
-
-    @MainActor public final class Coordinator {
-        var lastTap: TimeInterval?
     }
 }
 #endif

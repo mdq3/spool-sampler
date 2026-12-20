@@ -33,7 +33,7 @@ struct ModSlotBar: View {
                 .frame(maxWidth: .infinity)
                 .segment(selected: selected)
                 // Tap to edit it, double tap to switch it on / off.
-                .gesture(TapOrDoubleTap { model.nav.modSlot = slot } doubleTap: { model.toggleLFO(slot: slot) })
+                .tapOrDoubleTap { model.nav.modSlot = slot } doubleTap: { model.toggleLFO(slot: slot) }
                 .accessibilityElement(children: .combine)
                 .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
                 .accessibilityAction { model.nav.modSlot = slot }

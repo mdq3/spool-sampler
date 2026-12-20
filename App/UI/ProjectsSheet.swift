@@ -1,3 +1,4 @@
+import PlatformUI
 import SwiftUI
 
 /// Header button: the current project's name (or UNTITLED); opens the projects sheet.
@@ -100,7 +101,7 @@ struct ProjectsSheet: View {
             .disabled(model.projectBusy)
             .overlay { if model.projectBusy { ProgressView().tint(Theme.ui) } }
             .navigationTitle("Projects")
-            .navigationBarTitleDisplayMode(.inline)
+            .inlineNavigationTitle()
         }
         // Grab handle, like the page trays': the sheet swipes down to close.
         .safeAreaInset(edge: .top, spacing: 0) {

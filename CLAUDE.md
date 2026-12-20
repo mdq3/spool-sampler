@@ -12,7 +12,7 @@ See `docs/ROADMAP.md` for the plan and what is done.
 
 ```
 project.yml                      XcodeGen spec (the .xcodeproj is generated, not committed)
-App/                             SwiftUI iOS app (target "Spool")
+App/                             SwiftUI app: target "Spool" (iOS) and "SpoolMac" (macOS), the same sources
   SpoolApp.swift                 entry point
   Audio/CoreEngine.swift         Swift wrapper over the C API (main thread side); the audio host's `AudioHostCore`
   Model/AppModel.swift           @Observable UI state; mirrors params, polls telemetry at ~30 Hz
@@ -21,6 +21,7 @@ App/                             SwiftUI iOS app (target "Spool")
   Model/ParamSpec.swift          param metadata (read from the core) + display formatting
   Model/Page.swift               which params appear on each device page
   UI/                            views: track pads, waveform, transport, knob grid
+  Mac/                           macOS target only: Info.plist, entitlements, About panel credits
 Packages/SamplerCore/            Swift package with the C++ DSP core
   Sources/SamplerCore/include/sampler_core.h   THE public C API (only thing Swift sees)
   Sources/SamplerCore/*.cpp/.hpp               DSP implementation (C++20)
@@ -29,9 +30,13 @@ Packages/SpoolPlatform/          everything that differs between iOS and macOS (
                                  no #if os); per-platform files in iOS/ and macOS/ folders, inside #if os(...)
   Sources/AudioHost/             AudioEngine (public facade: status, mic permission) over a platform Driver:
                                  iOS/SessionDriver (AVAudioSession + AVAudioEngine: sink node -> core -> source node),
-                                 macOS/HALDriver (placeholder: AUHAL, docs/MACOS.md); RealtimeIO: the I/O cycle's C calls
-  Sources/PlatformUI/            SwiftUI shims: Color(light:dark:), Image.template, TapOrDoubleTap, HoldDrag,
+                                 macOS/HALDriver (one AUHAL unit, full duplex, on the default devices; two devices are
+                                 joined in a private aggregate; AVAudioEngine can't, docs/MACOS.md), macOS/AudioDevices
+                                 (HAL calls), macOS/DevicePlan (pure decisions, tested); RealtimeIO: the cycle's C calls
+  Sources/PlatformUI/            SwiftUI shims: Color(light:dark:), Image.template, .tapOrDoubleTap, .holdDrag,
+                                 .contextMenuPreviewShape, .inlineNavigationTitle, .desktopWindowMinSize,
                                  CornerInsetReader, SystemSettings, AppActivity
+  Tests/AudioHostTests/          DevicePlan tests (swift test, macOS)
 Tests/SpoolTests/                app unit tests (AppModel, pages, param formatting)
 docs/ROADMAP.md                  phased plan
 docs/MACOS.md                    the macOS port: spike results, structure, phases
@@ -42,10 +47,11 @@ docs/MACOS.md                    the macOS port: spike results, structure, phase
 ```bash
 xcodegen generate                       # regenerate Spool.xcodeproj after adding/removing files
 cd Packages/SamplerCore && swift test   # fast DSP tests on macOS, no simulator needed
-cd Packages/SpoolPlatform && swift build  # the platform package builds for macOS too (its iOS halves via xcodebuild)
+cd Packages/SpoolPlatform && swift test   # the platform package on macOS (its iOS halves build via xcodebuild)
 cd Packages/SamplerCore && swift test -c release --filter CpuLoad   # "everything on" render benchmark (prints x real time)
 xcodebuild -project Spool.xcodeproj -scheme Spool -destination 'platform=iOS Simulator,name=iPhone 17' build
 xcodebuild test -project Spool.xcodeproj -scheme Spool -destination 'platform=iOS Simulator,name=iPhone 17'  # app tests
+xcodebuild test -project Spool.xcodeproj -scheme SpoolMac -destination 'platform=macOS'   # the same app tests on the Mac
 ```
 
 Always run `swift test` after touching the core, and build the app after touching the C header

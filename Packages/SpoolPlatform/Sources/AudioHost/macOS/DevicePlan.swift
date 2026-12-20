@@ -1,0 +1,70 @@
+#if os(macOS)
+import CoreAudio
+
+/// What the driver needs to know of an audio device, read from the HAL (`AudioDevices.info`). Plain values, so the
+/// decisions below can be tested with made-up devices.
+struct DeviceInfo: Equatable, Sendable {
+    var id: AudioObjectID
+    var uid: String
+    var name: String
+    /// `kAudioDeviceTransportType…` (built-in, USB, Bluetooth, aggregate…).
+    var transport: UInt32
+    /// The output's data source (`'ispk'` built-in speaker, `'hdpn'` headphones), where the device has one.
+    var outputDataSource: UInt32?
+    var inputChannels: Int
+    var outputChannels: Int
+    var nominalRate: Double
+    /// Frames from a buffer handed to the device to the sound coming out: device latency + safety offset + stream
+    /// latency, output side.
+    var outputLatency: Int
+    /// Frames from the sound arriving to its buffer being handed over, input side (the same three).
+    var inputLatency: Int
+}
+
+/// Which devices the driver opens and how, decided from the devices there are.
+struct DevicePlan: Equatable, Sendable {
+    var output: DeviceInfo
+    /// Nil: output only (no mic permission, no input device, or one that has no input).
+    var input: DeviceInfo?
+
+    /// AVAudioEngine and AUHAL run input and output on one device: two different devices are joined in a private
+    /// aggregate device, with the output as its clock (docs/MACOS.md).
+    var needsAggregate: Bool { input.map { $0.id != output.id } ?? false }
+
+    /// The devices to use: the system's default output, and its default input if the mic may be used.
+    static func make(devices: [DeviceInfo], defaultOutput: AudioObjectID, defaultInput: AudioObjectID,
+                     micGranted: Bool) -> DevicePlan? {
+        guard let output = devices.first(where: { $0.id == defaultOutput && $0.outputChannels > 0 }) else { return nil }
+        let input = micGranted ? devices.first { $0.id == defaultInput && $0.inputChannels > 0 } : nil
+        return DevicePlan(output: output, input: input)
+    }
+
+    /// Whether `other` would open the same devices the same way: the same devices, rates, channels and output data
+    /// source. Latencies are left out: what a device reports can shift while it is part of an aggregate, and that is
+    /// no reason to start over.
+    func sameDevices(as other: DevicePlan) -> Bool {
+        Self.same(output, other.output) && input.map { a in other.input.map { Self.same(a, $0) } ?? false } ?? (other.input == nil)
+    }
+
+    private static func same(_ a: DeviceInfo, _ b: DeviceInfo) -> Bool {
+        a.id == b.id && a.uid == b.uid && a.nominalRate == b.nominalRate && a.inputChannels == b.inputChannels
+            && a.outputChannels == b.outputChannels && a.outputDataSource == b.outputDataSource
+    }
+
+    /// The built-in speaker is playing: the mic hears the playback, so the core mutes it while recording from the mic
+    /// and cancels its echo (`sc_set_mute_on_mic_overdub`). Headphones (a data source of their own, or a device of
+    /// their own on Apple silicon) and other outputs don't.
+    var outputIsBuiltInSpeaker: Bool {
+        output.transport == kAudioDeviceTransportTypeBuiltIn && output.outputDataSource == Self.builtInSpeaker
+    }
+
+    static let builtInSpeaker: UInt32 = 0x6973_706B // 'ispk'
+
+    /// The round trip from a rendered frame to the mic's frame of the same moment (`sc_set_io_latency`): the output's
+    /// and the input's latency, plus a buffer (the output is rendered a buffer ahead of the hardware). Takes and
+    /// overdubs are shifted back by it, so playing in time with the loops lands in time.
+    func ioLatency(bufferFrames: Int) -> Int {
+        output.outputLatency + (input?.inputLatency ?? 0) + bufferFrames
+    }
+}
+#endif

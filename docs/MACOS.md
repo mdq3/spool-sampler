@@ -112,7 +112,20 @@ Created `SpoolPlatform`; moved the iOS audio code (`iOS/SessionDriver.swift`, be
 Mac until phase 2); `macOS/HALDriver.swift` is a placeholder reporting a failure. The package builds for macOS with
 `swift build`. The iOS app builds and its 190 tests pass.
 
-### 2. It runs on the Mac
+### 2. It runs on the Mac — built (2026-12-20)
+Done: `SpoolMac` / `SpoolMacTests` targets (product and module both named Spool, so the app tests run unchanged);
+`HALDriver` on the default devices; `DevicePlan` tests; the window (`defaultSize`, min size, no New Window). The
+gesture shims became view modifiers (`.tapOrDoubleTap`, `.holdDrag`): attaching an `NSGestureRecognizerRepresentable`
+with `.gesture` needs macOS 26, so on macOS they are plain SwiftUI gestures (a mouse has no scroll-versus-tap
+conflict). The app tests pass on both platforms. Still to check by hand: a mic take, an overdub, save / load.
+
+Learnt the hard way: HAL change notifications come for many reasons, our own aggregate settling in among them.
+Restarting on each one looped (a fresh aggregate every ~40 ms, the clock stalled, takes cut off). The driver now
+listens to the real devices only, never its aggregate, and restarts only when the plan changes
+(`DevicePlan.sameDevices`: devices, rates, channels, data source; not latencies). Its restarts are logged:
+`log stream --predicate 'subsystem == "com.mdq3.spool"'`.
+
+Planned:
 - `SpoolMac` / `SpoolMacTests` targets; the macOS halves of the shims.
 - `HALDriver`: the system default input and output, joined in a private aggregate when they differ; output only
   without mic permission; 256-frame buffer; restart on default-device changes and when a device disappears; IO latency

@@ -1,3 +1,4 @@
+import PlatformUI
 import SamplerCore
 import SwiftUI
 
@@ -44,7 +45,7 @@ private struct SampleMenu: ViewModifier {
         let empty = menu.empty
         let number = track + 1
         content
-            .contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: Theme.Radius.block))
+            .contextMenuPreviewShape(RoundedRectangle(cornerRadius: Theme.Radius.block))
             .contextMenu {
                 Button(menu.muted ? "Unmute" : "Mute",
                        systemImage: menu.muted ? "speaker.wave.2" : "speaker.slash") { model.toggleMute(track: track) }

@@ -22,5 +22,6 @@ let package = Package(
         ),
         /// Small SwiftUI pieces built on UIKit / AppKit: colours, images, gesture recognizers, system links.
         .target(name: "PlatformUI"),
+        .testTarget(name: "AudioHostTests", dependencies: ["AudioHost"]),
     ]
 )
