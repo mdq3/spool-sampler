@@ -7,8 +7,8 @@ import SwiftUI
 /// - Its far roof drops with DAMP: the room closes down towards the end of the tail, where the highs have gone.
 /// The box stays centred and grows or shrinks about its centre; the three are set with knobs under it. SHIMMER shows
 /// as its edges wobbling (`drawShimmer`).
-/// Each track is a pin on the floor in its lane; push it back into the room for more send (shown at the top while
-/// dragged, never on the room), double tap it for the default.
+/// Each track is a pin on the floor in its lane; push it back into the room for more send (shown at the top left while
+/// dragged, over the room), double tap it for the default.
 /// The spectrogram's ridges are the return's spectrum, lows on the left: a new one starts at the front opening and
 /// travels back to reach the end wall 3 s later, whatever the DECAY (`ReverbSpectrogram`).
 struct ReverbRoom: View {
@@ -28,8 +28,6 @@ struct ReverbRoom: View {
     private static let alongDir = CGVector(dx: c30, dy: -0.5)
     /// How close a touch must start to a pin to take it.
     private static let reach: CGFloat = 28
-    /// Room kept above the box for the dragged pin's send.
-    private static let readoutRoom: CGFloat = 16
 
     /// A pin being dragged: its track, the room and its send when it began (`origin`: where, so a cancelled drag isn't
     /// mistaken for the next one).
@@ -53,7 +51,7 @@ struct ReverbRoom: View {
                 // High priority: a drag in the room moves a handle rather than the tray or its scroll view.
                 .highPriorityGesture(drag(room))
         }
-        .overlay(alignment: .top) { pinReadout.allowsHitTesting(false) }
+        .overlay(alignment: .topLeading) { pinReadout.allowsHitTesting(false) }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Reverb sends")
         .accessibilityValue((0..<CoreEngine.trackCount).map {
@@ -61,18 +59,21 @@ struct ReverbRoom: View {
         }.joined(separator: ", "))
     }
 
-    /// The send of the pin being dragged, at the top in the middle.
+    /// The send of the pin being dragged, at the top left.
     @ViewBuilder private var pinReadout: some View {
         if let t = grab?.track {
             let v = model.value(SC_P_SEND_REVERB, track: t)
-            (Text("T\(t + 1) SEND ").font(Theme.Fonts.label) + Text(model.display(SC_P_SEND_REVERB, v)).font(Theme.Fonts.value))
+            (Text("T\(t + 1) SEND ").font(Self.readoutLabel) + Text(model.display(SC_P_SEND_REVERB, v)).font(Self.readoutValue))
                 .foregroundStyle(Theme.tracks[t])
         }
     }
 
+    private static let readoutLabel = Theme.mono(12, weight: .semibold)
+    private static let readoutValue = Theme.mono(13)
+
     // MARK: - Geometry
 
-    /// The box as the params set it, centred in the view (below the pin's readout) and fitted so the largest box fits.
+    /// The box as the params set it, centred in the view and fitted so the largest box fits.
     struct Room {
         let center: CGPoint
         let unit: CGFloat
@@ -92,9 +93,9 @@ struct ReverbRoom: View {
             let hMax = ReverbRoom.heightRange.upperBound
             let margin: CGFloat = 6, below: CGFloat = 0
             let spanX = size.width - 2 * margin
-            let spanY = size.height - 2 * margin - below - ReverbRoom.readoutRoom
+            let spanY = size.height - 2 * margin - below
             unit = max(0.2, min(spanX / ((lMax + wMax) * ReverbRoom.c30), spanY / ((lMax + wMax) * 0.5 + hMax)))
-            center = CGPoint(x: size.width / 2, y: margin + ReverbRoom.readoutRoom + spanY / 2)
+            center = CGPoint(x: size.width / 2, y: margin + spanY / 2)
         }
 
         /// A point in the room (l along it from the front, w across it from the near side, h up) on screen.
