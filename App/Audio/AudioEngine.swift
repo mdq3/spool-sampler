@@ -41,6 +41,13 @@ final class AudioEngine {
     private var inBackground = false
     private var useInput: Bool { micGranted && !inBackground }
     private var observers: [NSObjectProtocol] = []
+    /// Session work runs one job at a time, in order: activating the session can block for a while (another app's
+    /// audio, a Bluetooth route), so it runs off the main thread, and a restart must not overlap another.
+    private var sessionJob: Task<Void, Never>?
+    /// A restart queued behind the job in progress, by whether it reconfigures; later requests merge into it.
+    private var queuedRestart: Bool?
+    /// Where the session calls run, off the main thread.
+    nonisolated private static let sessionQueue = DispatchQueue(label: "Spool.audioSession", qos: .userInitiated)
 
     init(core: CoreEngine) {
         self.core = core
@@ -49,21 +56,25 @@ final class AudioEngine {
     func start() async {
         micAskedThisLaunch = AVAudioApplication.shared.recordPermission == .undetermined
         micGranted = await AVAudioApplication.requestRecordPermission()
-        do {
-            try configureSession()
-            try rebuildAndStart()
-        } catch {
-            setStatus(.failed(error.localizedDescription))
-        }
+        restart(reconfigure: true)
+        await sessionJob?.value
         // Installed even if the first start failed, so coming back to the foreground retries.
         installObservers()
     }
 
     // MARK: - Session & graph
 
-    private func configureSession() throws {
+    /// Runs `work` on `sessionQueue` and waits for it there, so the main thread stays free.
+    nonisolated private static func onSessionQueue(_ work: @escaping @Sendable () throws -> Void) async throws {
+        try await withCheckedThrowingContinuation { (done: CheckedContinuation<Void, Error>) in
+            sessionQueue.async { done.resume(with: Result { try work() }) }
+        }
+    }
+
+    /// Sets the category and activates the session. Blocking: call on `sessionQueue`.
+    nonisolated private static func configureSession(input: Bool) throws {
         let session = AVAudioSession.sharedInstance()
-        if useInput {
+        if input {
             try session.setCategory(.playAndRecord, mode: .default, options: [.defaultToSpeaker, .allowBluetoothA2DP])
         } else {
             // Without mic permission an input-enabled session can stall the IO unit; play back only
@@ -75,7 +86,8 @@ final class AudioEngine {
         try session.setActive(true)
     }
 
-    private func rebuildAndStart() throws {
+    /// Rebuilds the graph and starts it, with the mic node if `input` (the session must be set up for it).
+    private func rebuildAndStart(input: Bool) throws {
         engine.stop()
         if let sourceNode { engine.detach(sourceNode) }
         if let sinkNode { engine.detach(sinkNode) }
@@ -98,7 +110,7 @@ final class AudioEngine {
         sourceNode = source
 
         var inputEnabled = false
-        if useInput {
+        if input {
             let input = engine.inputNode
             let inputFormat = input.inputFormat(forBus: 0)
             if inputFormat.channelCount > 0, inputFormat.sampleRate > 0 {
@@ -122,15 +134,42 @@ final class AudioEngine {
     /// Re-activates the session and rebuilds the graph. Can fail while the app is in the background
     /// (e.g. an interruption ends but iOS won't let a backgrounded app start recording); in that case
     /// the status shows the error and `resumeIfNeeded()` tries again when the app becomes active.
+    /// Queued behind any session job in progress; restarts asked for meanwhile merge into one.
     private func restart(reconfigure: Bool = false) {
+        if let queued = queuedRestart {
+            queuedRestart = queued || reconfigure
+            return
+        }
+        queuedRestart = reconfigure
+        enqueue { [self] in
+            let reconfigure = queuedRestart ?? reconfigure
+            queuedRestart = nil
+            await performRestart(reconfigure: reconfigure)
+        }
+    }
+
+    /// Runs `job` once the session jobs before it are done.
+    private func enqueue(_ job: @escaping @MainActor @Sendable () async -> Void) {
+        let previous = sessionJob
+        sessionJob = Task {
+            await previous?.value
+            await job()
+        }
+    }
+
+    private func performRestart(reconfigure: Bool) async {
         do {
             if reconfigure {
                 engine.stop() // don't change the session category under a running engine
-                try configureSession()
+                let input = useInput
+                try await Self.onSessionQueue { try Self.configureSession(input: input) }
+                // The mic as the session was set up for it, even if the app went to the background meanwhile
+                // (that queued another restart, which drops it).
+                try rebuildAndStart(input: input)
             } else {
-                try AVAudioSession.sharedInstance().setActive(true)
+                try await Self.onSessionQueue { try AVAudioSession.sharedInstance().setActive(true) }
+                try rebuildAndStart(input: useInput)
             }
-            try rebuildAndStart()
         } catch {
             setStatus(.failed(error.localizedDescription))
         }
@@ -140,12 +179,16 @@ final class AudioEngine {
     /// interruption whose "ended" notification never arrived (iOS doesn't guarantee one).
     private func resumeIfNeeded() {
         inBackground = false
-        // The user may have turned the mic on in Settings meanwhile.
-        micGranted = AVAudioApplication.shared.recordPermission == .granted
-        let failed = if case .failed = status { true } else { false }
-        let inputMissing = micGranted && AVAudioSession.sharedInstance().category != .playAndRecord
-        guard failed || inputMissing || !engine.isRunning else { return }
-        restart(reconfigure: true)
+        // Checked once the session jobs before it are done (both foreground notifications call this, right after
+        // the restart going to the background queued): restart at most once.
+        enqueue { [self] in
+            // The user may have turned the mic on in Settings meanwhile.
+            micGranted = AVAudioApplication.shared.recordPermission == .granted
+            let failed = if case .failed = status { true } else { false }
+            let inputMissing = micGranted && AVAudioSession.sharedInstance().category != .playAndRecord
+            guard failed || inputMissing || !engine.isRunning else { return }
+            await performRestart(reconfigure: true)
+        }
     }
 
     /// Called when the app goes to the background: drop the input node and switch the session to
