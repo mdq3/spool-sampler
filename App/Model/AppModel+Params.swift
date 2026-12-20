@@ -39,15 +39,11 @@ extension AppModel {
     func showsModulation(_ p: SCParamID) -> Bool { spec(p).isModulatable || p == SC_P_GRAIN_NOTE }
 
     /// Whether a control is greyed out and ignores input because another setting makes it do nothing: DUCK AMOUNT
-    /// while DUCK is off; the compressor's NOTE unless it is keyed by the clock; the comb's KEY while the filter is the
-    /// DJ type, and its ROOT unless KEY is a scale.
+    /// while DUCK is off; the comb's ROOT unless KEY is a scale. (Effect settings that only one of an effect's types or
+    /// keys uses are left off its panel instead: `shownParams`.)
     func isDisabled(_ p: SCParamID, track: Int? = nil) -> Bool {
         if p == SC_G_REC_DUCK { return value(SC_G_REC_DUCK_ON) < 0.5 }
         if p == SC_G_SHIMMER_TONE || p == SC_G_SHIMMER_INTERVAL || p == SC_G_SHIMMER_DETUNE { return value(SC_G_SHIMMER) <= 0 }
-        if p == SC_P_COMP_NOTE {
-            return Int(value(SC_P_COMP_KEY, track: track).rounded()) != Int(SC_COMP_KEY_CLOCK.rawValue)
-        }
-        if p == SC_P_FILTER_KEY { return !isComb(track: track) }
         if p == SC_P_FILTER_ROOT {
             return !isComb(track: track)
                 || Int(value(SC_P_FILTER_KEY, track: track).rounded()) <= Int(SC_SCALE_CHROMATIC.rawValue)
@@ -55,15 +51,31 @@ extension AppModel {
         return false
     }
 
+    /// An effect's settings on its panel: those its type (or key) uses. The filter's KEY is the comb's and its SIZE the
+    /// formant type's; the compressor's NOTE is there only while it is keyed by the clock.
+    func shownParams(_ insert: SCInsert, track: Int? = nil) -> [SCParamID] {
+        insert.params.filter { p in
+            switch p {
+            case SC_P_FILTER_KEY: isComb(track: track)
+            case SC_P_FILTER_SIZE: filterType(track: track) == SC_FILTER_FORMANT
+            case SC_P_COMP_NOTE: Int(value(SC_P_COMP_KEY, track: track).rounded()) == Int(SC_COMP_KEY_CLOCK.rawValue)
+            default: true
+            }
+        }
+    }
+
+    /// A track's filter type.
+    func filterType(track: Int? = nil) -> SCFilterType {
+        SCFilterType(rawValue: UInt32(value(SC_P_FILTER_TYPE, track: track).rounded()))
+    }
+
     /// Whether a track's FILTER steps through notes: the comb type with a KEY.
     func filterSnapsToNotes(track: Int? = nil) -> Bool {
         isComb(track: track) && value(SC_P_FILTER_KEY, track: track) > 0.5
     }
 
-    /// Whether a track's filter is the comb type (else the DJ filter).
-    func isComb(track: Int? = nil) -> Bool {
-        UInt32(value(SC_P_FILTER_TYPE, track: track).rounded()) == SC_FILTER_COMB.rawValue
-    }
+    /// Whether a track's filter is the comb type.
+    func isComb(track: Int? = nil) -> Bool { filterType(track: track) == SC_FILTER_COMB }
 
     /// FILTER snapped to the track's KEY and ROOT.
     func snapFilter(_ v: Float, track: Int? = nil) -> Float {
@@ -99,6 +111,7 @@ extension AppModel {
         if p == SC_P_FILTER && isComb() {
             return filterSnapsToNotes() ? ParamSpec.formatCombNote(v) : ParamSpec.formatComb(v)
         }
+        if p == SC_P_FILTER && filterType() == SC_FILTER_FORMANT { return ParamSpec.formatVowel(v) }
         return s.format(v)
     }
 

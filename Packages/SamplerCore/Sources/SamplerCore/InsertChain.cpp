@@ -202,6 +202,9 @@ void InsertChain::resetFilterState() {
     for (auto &f : lp_) f.reset();
     for (auto &f : hp_) f.reset();
     for (auto &c : comb_) c.clear();
+    for (auto &ch : formant_)
+        for (auto &f : ch) f.reset();
+    for (float &g : formantGain_) g = 0;
     combDelay_ = sr_ / combDelayHz(eff_[SC_P_FILTER]);
     combG_ = 0;
 }
@@ -237,9 +240,70 @@ void InsertChain::fxComb(float *sigL, float *sigR, int n) {
     combG_ = gTarget;
 }
 
+namespace {
+/// A vowel's first three formants (a tenor's): centre frequencies (Hz), levels (dB) and bandwidths (Hz).
+struct Vowel {
+    float hz[3], db[3], bw[3];
+};
+/// In FILTER's order, -1 … 1: U, O, A (centre), E, I.
+constexpr Vowel kVowels[] = {
+    {{350, 600, 2700}, {0, -20, -17}, {40, 60, 100}},  // U
+    {{400, 800, 2600}, {0, -10, -12}, {40, 80, 100}},  // O
+    {{650, 1080, 2650}, {0, -6, -7}, {80, 90, 120}},   // A
+    {{400, 1700, 2600}, {0, -14, -12}, {70, 80, 100}}, // E
+    {{290, 1870, 2800}, {0, -15, -18}, {40, 90, 100}}, // I
+};
+constexpr int kVowelCount = sizeof(kVowels) / sizeof(kVowels[0]);
+} // namespace
+
+void InsertChain::fxFormant(float *sigL, float *sigR, int n) {
+    // Three band passes in parallel, at a blend of the two vowels either side of FILTER's position. SIZE moves them all
+    // together (bandwidths too, so their shapes hold); RESONANCE narrows them, from 2.8x a voice's bandwidths to a
+    // third of them. The sum is made up towards the input's loudness: a band pass of Q passes about 1/Q of a broad
+    // spectrum, so the gain is kFormantLoudness/sqrt(sum of each formant's g²/Q), capped at
+    // kFormantMaxMakeup (+20 dB: a lone tone right on a sharp formant still rings out, as on the DJ filter's resonance).
+    const float pos = (clampf(eff_[SC_P_FILTER], -1.0f, 1.0f) + 1.0f) * 0.5f * (float)(kVowelCount - 1);
+    const int v0 = std::min((int)pos, kVowelCount - 2);
+    const float t = pos - (float)v0;
+    const Vowel &a = kVowels[v0], &b = kVowels[v0 + 1];
+    const float size = std::exp2(-0.75f * clampf(eff_[SC_P_FILTER_SIZE], -1.0f, 1.0f));
+    const float narrow = std::exp2((0.5f - eff_[SC_P_RESONANCE]) * 3.0f);
+    float gain[kFormants], power = 0;
+    for (int k = 0; k < kFormants; ++k) {
+        const float hz = std::exp(std::log(a.hz[k]) + (std::log(b.hz[k]) - std::log(a.hz[k])) * t) * size;
+        const float bw = (a.bw[k] + (b.bw[k] - a.bw[k]) * t) * size * narrow;
+        const float q = clampf(hz / bw, 0.5f, 40.0f);
+        for (auto &ch : formant_) ch[k].set(hz, q, sr_);
+        gain[k] = std::pow(10.0f, (a.db[k] + (b.db[k] - a.db[k]) * t) / 20.0f);
+        power += gain[k] * gain[k] / q;
+    }
+    const float makeup = std::min(kFormantMaxMakeup, kFormantLoudness / std::sqrt(power));
+    float step[kFormants];
+    for (int k = 0; k < kFormants; ++k) {
+        gain[k] *= makeup;
+        step[k] = (gain[k] - formantGain_[k]) / (float)n;
+    }
+    filterMix_.target(eff_[SC_P_FILTER_MIX], n);
+    float *sig[2] = {sigL, sigR};
+    for (int i = 0; i < n; ++i) {
+        const float m = filterMix_.next();
+        for (int k = 0; k < kFormants; ++k) formantGain_[k] += step[k];
+        for (int c = 0; c < 2; ++c) {
+            float wet = 0;
+            for (int k = 0; k < kFormants; ++k) wet += formantGain_[k] * formant_[c][k].band(sig[c][i]);
+            sig[c][i] = m >= 1.0f ? wet : sig[c][i] + (wet - sig[c][i]) * m;
+        }
+    }
+    for (int k = 0; k < kFormants; ++k) formantGain_[k] = gain[k];
+}
+
 void InsertChain::fxFilter(float *sigL, float *sigR, int n) {
     if (filterType_ == SC_FILTER_COMB) {
         fxComb(sigL, sigR, n);
+        return;
+    }
+    if (filterType_ == SC_FILTER_FORMANT) {
+        fxFormant(sigL, sigR, n);
         return;
     }
     // DJ filter: LP below centre, HP above. Always runs, so its state is warm when MIX comes up.

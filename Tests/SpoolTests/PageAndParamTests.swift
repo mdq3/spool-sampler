@@ -225,11 +225,13 @@ import Testing
         #expect(SC_FX_PITCH.rows == [[SC_P_PITCH_SHIFT, SC_P_PITCH_INTERVAL], [SC_P_PITCH_DIRECTION],
                                      [SC_P_PITCH_DOUBLE, SC_P_PITCH_MIX]])
         #expect(SC_FX_PHASER.rows == [[SC_P_PHASER_RATE, SC_P_PHASER_DEPTH], [SC_P_PHASER_FEEDBACK, SC_P_PHASER_MIX]])
-        #expect(SC_FX_FILTER.rows == [[SC_P_FILTER_TYPE], [SC_P_FILTER, SC_P_RESONANCE],
-                                     [SC_P_FILTER_KEY, SC_P_FILTER_MIX]])
+        // KEY's cell is shared with SIZE (one or the other is shown, or neither: an empty cell), so MIX stays put.
+        #expect(SC_FX_FILTER.rows == [[SC_P_FILTER_TYPE], [SC_P_FILTER, SC_P_RESONANCE], [SC_P_FILTER_KEY, SC_P_FILTER_MIX]])
+        #expect(SCInsert.alternatives(SC_P_FILTER_KEY) == [SC_P_FILTER_KEY, SC_P_FILTER_SIZE])
         #expect(SC_FX_COMP.rows == [[SC_P_COMP_KEY, SC_P_COMP_NOTE], [SC_P_COMP_THRESH, SC_P_COMP_RATIO],
                                    [SC_P_COMP_ATTACK, SC_P_COMP_RELEASE], [SC_P_COMP_MAKEUP, SC_P_COMP_MIX]])
         #expect(SCInsert.containing(SC_P_COMP_NOTE) == SC_FX_COMP)
+        #expect(SCInsert.containing(SC_P_FILTER_SIZE) == SC_FX_FILTER)
         #expect(SC_FX_COMP.title == "COMPRESSOR" && SC_FX_COMP.shortTitle == "COMP")
         #expect(SC_FX_FILTER.shortTitle == SC_FX_FILTER.title)
         #expect(SC_FX_DIST.title == "DISTORTION" && SC_FX_DIST.shortTitle == "DISTORT")
@@ -256,13 +258,34 @@ import Testing
         #expect(ParamSpec(SC_P_FILTER_TYPE).format(1) == "Comb")
     }
 
+    /// Each filter type's panel holds only what it uses: KEY for the comb, SIZE for the formant type.
+    @MainActor @Test func filterPanelShowsEachTypesOwnSettings() {
+        let m = AppModel.offline()
+        #expect(m.shownParams(SC_FX_FILTER) == [SC_P_FILTER_TYPE, SC_P_FILTER, SC_P_RESONANCE])
+        m.set(SC_P_FILTER_TYPE, SC_FILTER_COMB)
+        #expect(m.shownParams(SC_FX_FILTER) == [SC_P_FILTER_TYPE, SC_P_FILTER, SC_P_RESONANCE, SC_P_FILTER_KEY])
+        m.set(SC_P_FILTER_TYPE, SC_FILTER_FORMANT)
+        #expect(m.shownParams(SC_FX_FILTER) == [SC_P_FILTER_TYPE, SC_P_FILTER, SC_P_RESONANCE, SC_P_FILTER_SIZE])
+        #expect(ParamSpec(SC_P_FILTER_TYPE).format(2) == "Formant")
+    }
+
+    /// The formant type reads FILTER as the vowel it sits on, or the two it blends.
+    @MainActor @Test func formantTypeShowsFilterAsVowels() {
+        let m = AppModel.offline()
+        m.set(SC_P_FILTER_TYPE, SC_FILTER_FORMANT)
+        #expect(m.display(SC_P_FILTER, -1) == "U")
+        #expect(m.display(SC_P_FILTER, 0) == "A")
+        #expect(m.display(SC_P_FILTER, 0.05) == "A")
+        #expect(m.display(SC_P_FILTER, 0.25) == "A/E")
+        #expect(m.display(SC_P_FILTER, 0.45) == "E")
+        #expect(m.display(SC_P_FILTER, 1) == "I")
+    }
+
     @MainActor @Test func keySnapStepsFilterThroughNotes() {
         let m = AppModel.offline()
-        #expect(m.isDisabled(SC_P_FILTER_KEY)) // DJ type: KEY does nothing
         let a3 = Float(log(220.0 / 30) / log(4000 / 30.0))
         m.set(SC_P_FILTER, a3 + 0.003)
         m.set(SC_P_FILTER_TYPE, SC_FILTER_COMB)
-        #expect(!m.isDisabled(SC_P_FILTER_KEY))
         #expect(m.value(SC_P_FILTER) == a3 + 0.003) // not snapped until KEY is on
         m.set(SC_P_FILTER_KEY, 1) // turning KEY on snaps the current pitch
         #expect(abs(m.value(SC_P_FILTER) - a3) < 1e-4)

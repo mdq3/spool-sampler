@@ -179,8 +179,9 @@ extension SCInsert: @retroactive Identifiable {
         case SC_FX_CHORUS:
             Info(key: "chorus", title: "CHORUS", params: [SC_P_CHORUS_RATE, SC_P_CHORUS_DEPTH], on: SC_P_CHORUS_ON, mix: SC_P_CHORUS_MIX)
         case SC_FX_FILTER:
-            // KEY's control also sets ROOT (`KeySelector`).
-            Info(key: "filter", title: "FILTER", params: [SC_P_FILTER_TYPE, SC_P_FILTER, SC_P_RESONANCE, SC_P_FILTER_KEY],
+            // KEY's control also sets ROOT (`KeySelector`). KEY is the comb's, SIZE the formant type's (`AppModel.shownParams`).
+            Info(key: "filter", title: "FILTER", params: [SC_P_FILTER_TYPE, SC_P_FILTER, SC_P_RESONANCE, SC_P_FILTER_KEY,
+                                                         SC_P_FILTER_SIZE],
                  on: SC_P_FILTER_ON, mix: SC_P_FILTER_MIX)
         case SC_FX_COMP:
             // What it listens to and, keyed by the clock, how often; then the curve, its speeds and MAKEUP (MIX beside it).
@@ -213,12 +214,14 @@ extension SCInsert: @retroactive Identifiable {
     /// The effect's own settings; every effect also has a MIX (`mixParam`), shown apart.
     var params: [SCParamID] { info.params }
 
-    /// The FX panel's grid with three or more settings: settings then MIX, two to a row, except that a
-    /// wide control (`Page.columnSpan` > 1) takes a row of its own.
+    /// The FX panel's grid with three or more settings: its cells (`cells`) then MIX, two to a row, except that a wide
+    /// control (`Page.columnSpan` > 1) takes a row of its own. The grid is the same whatever is shown: a setting its
+    /// current type or key doesn't use (`AppModel.shownParams`) leaves its cell empty, so nothing moves when it comes
+    /// and goes.
     var rows: [[SCParamID]] {
         var rows: [[SCParamID]] = []
         var row: [SCParamID] = []
-        for p in params + [mixParam] {
+        for p in cells + [mixParam] {
             if Page.columnSpan(p) > 1 {
                 if !row.isEmpty { rows.append(row); row = [] }
                 rows.append([p])
@@ -229,6 +232,15 @@ extension SCInsert: @retroactive Identifiable {
         }
         if !row.isEmpty { rows.append(row) }
         return rows
+    }
+
+    /// The panel's cells, each named by its first setting: one per setting, but settings that are never shown together
+    /// share one (`alternatives`).
+    var cells: [SCParamID] { params.filter { $0 != SC_P_FILTER_SIZE } }
+
+    /// The settings that take turns in a cell: the filter's KEY (comb) and SIZE (formant).
+    static func alternatives(_ cell: SCParamID) -> [SCParamID] {
+        cell == SC_P_FILTER_KEY ? [SC_P_FILTER_KEY, SC_P_FILTER_SIZE] : [cell]
     }
 
     /// Bypasses the effect without touching its settings.

@@ -271,6 +271,7 @@ private struct FXDevice: View {
 
     var body: some View {
         let params = insert.params
+        let shown = model.shownParams(insert)
         let columns = [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)]
         VStack(alignment: .leading, spacing: 14) {
             if params.count >= 3 {
@@ -281,8 +282,8 @@ private struct FXDevice: View {
                                 ParamControl(param: row[0], size: Self.knobSize)
                                     .gridCellColumns(2)
                             } else {
-                                ForEach(row, id: \.rawValue) { p in
-                                    ParamControl(param: p, size: Self.knobSize)
+                                ForEach(row, id: \.rawValue) { cell in
+                                    self.cell(cell, shown: shown)
                                         .frame(maxWidth: .infinity)
                                 }
                             }
@@ -300,6 +301,20 @@ private struct FXDevice: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    /// A grid cell: whichever of its settings is shown, else an invisible stand-in that keeps the cell's size, so the
+    /// grid never shifts as settings come and go.
+    @ViewBuilder private func cell(_ cell: SCParamID, shown: [SCParamID]) -> some View {
+        if cell == insert.mixParam {
+            ParamControl(param: cell, size: Self.knobSize)
+        } else if let p = SCInsert.alternatives(cell).first(where: shown.contains) {
+            ParamControl(param: p, size: Self.knobSize)
+        } else {
+            ParamControl(param: cell, size: Self.knobSize)
+                .hidden()
+                .accessibilityHidden(true)
+        }
     }
 }
 

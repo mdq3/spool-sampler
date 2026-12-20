@@ -499,6 +499,8 @@ import Testing
         data.tracks[0].params["Brake"] = 1.5
         data.tracks[0].modDestinations[1] = "Spread"
         data.tracks[0].params[m.spec(sc_mod_param(1, SC_MOD_ON)).name] = 1
+        data.tracks[0].params.removeValue(forKey: m.spec(SC_P_FILTER_SIZE).name)
+        data.tracks[0].params["Vowel Size"] = -0.4
         data.globals.removeValue(forKey: m.spec(SC_G_DELAY_WIDTH).name)
         data.globals["Delay Width"] = 0.3
         let id = UUID()
@@ -507,6 +509,7 @@ import Testing
         #expect(m.value(SC_P_ORDER, track: 0) == Float(SC_ORDER_RANDOM.rawValue))
         #expect(m.value(SC_P_GRAIN_SPREAD, track: 0) == 0.9)
         #expect(m.value(SC_P_BRAKE, track: 0) == 1.5)
+        #expect(m.value(SC_P_FILTER_SIZE, track: 0) == -0.4)
         #expect(m.value(SC_G_DELAY_WIDTH) == 0.3)
         // An LFO aimed at the old name keeps its destination and stays on.
         let dest = m.value(sc_mod_param(1, SC_MOD_DEST), track: 0)

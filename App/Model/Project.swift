@@ -382,6 +382,7 @@ extension AppModel {
         Int(SC_P_EQ_B1_SHAPE.rawValue): "EQ Band 1 Shape",
         Int(SC_P_EQ_B3_SHAPE.rawValue): "EQ Band 3 Shape",
         Int(SC_P_BRAKE.rawValue): "Brake",
+        Int(SC_P_FILTER_SIZE.rawValue): "Vowel Size",
     ]
 
     /// Whether `name` is what param `p` is saved under now, or was before a rename.

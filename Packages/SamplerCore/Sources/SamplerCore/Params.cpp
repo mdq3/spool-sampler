@@ -96,6 +96,7 @@ struct Table {
         set(SC_P_FILTER_TYPE, "Filter Type", "TYPE", 0, SC_FILTER_TYPE_COUNT - 1, SC_FILTER_DJ, SC_UNIT_CHOICE, false, D);
         set(SC_P_FILTER_KEY, "Comb Key Snap", "KEY", 0, SC_SCALE_COUNT - 1, 0, SC_UNIT_CHOICE, false, D);
         set(SC_P_FILTER_ROOT, "Comb Key Root", "ROOT", 0, 11, 0, SC_UNIT_CHOICE, false, D);
+        set(SC_P_FILTER_SIZE, "Formant Size", "SIZE", -1, 1, 0, SC_UNIT_BIPOLAR, M);
         set(SC_P_COMP_ON, "Compressor On", "ON", 0, 1, 0, SC_UNIT_CHOICE, false, D);
         set(SC_P_COMP_KEY, "Comp Sidechain", "KEY", 0, SC_COMP_KEY_TRACK1 + SC_NUM_TRACKS - 1, SC_COMP_KEY_SELF,
             SC_UNIT_CHOICE, false, D);
@@ -320,7 +321,7 @@ const char *choiceLabel(int id, int index) {
     static const char *sources[] = {"Input", "Resample"};
     static const char *offOn[] = {"Off", "On"};
     static const char *directions[] = {"Up", "Down", "Both"};
-    static const char *filterTypes[] = {"DJ", "Comb"};
+    static const char *filterTypes[] = {"DJ", "Comb", "Formant"};
     static const char *distTypes[] = {"Soft", "Hard", "Fold", "Tri Fold", "Rectify"};
     static const char *eqSlopes[] = {"12 dB", "24 dB"};
     static const char *scales[] = {"Off", "Chromatic", "Major", "Minor", "Dorian", "Mixolydian", "Major Pent",

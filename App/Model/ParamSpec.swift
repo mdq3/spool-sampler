@@ -64,6 +64,17 @@ struct ParamSpec: Identifiable, Sendable {
 
     /// FILTER's value with the comb filter type: the comb's pitch, signed by its feedback polarity
     /// ("−" hollow, "+" bright).
+    /// The formant filter's FILTER: the vowel it sits on, or the two it is between ("A/E") when well inside the blend.
+    /// The core's order, -1 … 1: U, O, A, E, I.
+    static func formatVowel(_ v: Float) -> String {
+        let vowels = ["U", "O", "A", "E", "I"]
+        let pos = (min(max(v, -1), 1) + 1) * 2
+        let below = min(Int(pos), vowels.count - 2), t = pos - Float(below)
+        if t < 0.2 { return vowels[below] }
+        if t > 0.8 { return vowels[below + 1] }
+        return "\(vowels[below])/\(vowels[below + 1])"
+    }
+
     static func formatComb(_ v: Float) -> String {
         let hz = sc_comb_hz(v)
         let text = hz >= 1000 ? String(format: "%.1fk", hz / 1000) : "\(Int(hz.rounded()))Hz"

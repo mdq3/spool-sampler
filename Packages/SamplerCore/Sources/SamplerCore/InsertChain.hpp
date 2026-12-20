@@ -42,6 +42,7 @@ private:
     void fxFilter(float *sigL, float *sigR, int n);
     void fxComp(float *sigL, float *sigR, int n);
     void fxComb(float *sigL, float *sigR, int n);
+    void fxFormant(float *sigL, float *sigR, int n);
     void resetFilterState();
 
     float sr_ = 48000;
@@ -76,6 +77,11 @@ private:
     int compHitLeft_ = 0;
 
     SVF lp_[2], hp_[2];
+    // formant filter: three band passes per channel, and each one's gain (ramped across each block)
+    static constexpr int kFormants = 3;
+    SVF formant_[2][kFormants];
+    float formantGain_[kFormants] = {};
+    static constexpr float kFormantLoudness = 2.25f, kFormantMaxMakeup = 10.0f; // tuned in FormantFilterTests
     // filter type as applied (SC_P_FILTER_TYPE); a change ducks the chain like a change of order
     int filterType_ = SC_FILTER_DJ;
     // comb filter: one feedback delay line per channel (a power of two long, for the lowest comb pitch)

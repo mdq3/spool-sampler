@@ -90,6 +90,7 @@ Design pillars
   - [x] Phaser (8-stage, feedback) and stereo chorus, after the ringmod, all modulatable
   - [x] Distortion (soft / hard clip, sine and triangle wavefolders, rectifier; BIAS for even harmonics), replacing the
         mixer strip's DRIVE (older projects load it as the distortion, last in the chain)
+  - [x] Formant filter type: FILTER morphs U-O-A-E-I, RESONANCE sharpens, SIZE moves the formants
 - [ ] Scenes/snapshots of all params with morphing
 - [ ] Slice editing: transient detection, manual slice points
 - [x] When starting new project, reset the view

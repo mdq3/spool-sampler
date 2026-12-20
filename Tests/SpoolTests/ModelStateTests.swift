@@ -248,7 +248,8 @@ import Testing
         #expect(m.fxSlot == SC_FX_RING)
     }
 
-    /// The compressor's KEY offers Self, Clock and the other tracks; its NOTE greys out unless it is keyed by the clock.
+    /// The compressor's KEY offers Self, Clock and the other tracks; its NOTE is on the panel only while it is keyed by the
+    /// clock.
     @Test func compressorKeyAndNote() {
         let m = AppModel.offline()
         m.selectedTrack = 1
@@ -256,9 +257,9 @@ import Testing
         #expect(m.offeredChoices(SC_P_COMP_KEY) == [0, 1, first, first + 2, first + 3])
         #expect((m.offeredChoices(SC_P_COMP_KEY) ?? []).map { m.display(SC_P_COMP_KEY, Float($0)) }
             == ["Self", "Clock", "T1", "T3", "T4"])
-        #expect(m.isDisabled(SC_P_COMP_NOTE))
+        #expect(!m.shownParams(SC_FX_COMP).contains(SC_P_COMP_NOTE))
         m.set(SC_P_COMP_KEY, Float(SC_COMP_KEY_CLOCK.rawValue))
-        #expect(!m.isDisabled(SC_P_COMP_NOTE))
+        #expect(m.shownParams(SC_FX_COMP).contains(SC_P_COMP_NOTE))
         #expect(m.display(SC_P_COMP_NOTE, m.value(SC_P_COMP_NOTE)) == "1/4")
     }
 

@@ -144,6 +144,8 @@ typedef enum {
     SC_P_FILTER_KEY,    /* comb type: snap the comb's pitch (after modulation) to the nearest note of a scale.
                            0 = off, 1 = chromatic, then the scales of SCCombScale */
     SC_P_FILTER_ROOT,   /* comb type: the key's root note, 0 = C … 11 = B (unused when off or chromatic) */
+    SC_P_FILTER_SIZE,   /* formant type: -1..1, the voice's size: every formant moved together, up to 0.75 octave down
+                           (larger, +) or up (smaller, -) */
     /* compressor: a stereo-linked peak compressor with a 6 dB soft knee. Its gain reduction is SCTrackState.compReduction. */
     SC_P_COMP_ON,
     SC_P_COMP_KEY,      /* what it listens to (SCCompKey): its own input, the clock, or another track's output */
@@ -371,6 +373,7 @@ typedef enum {
 typedef enum {
     SC_FILTER_DJ = 0,   /* FILTER: low pass below centre, high pass above */
     SC_FILTER_COMB,     /* a tuned feedback comb */
+    SC_FILTER_FORMANT,    /* formants: FILTER morphs U → O → A → E → I (A at centre), RESONANCE sharpens them */
     SC_FILTER_TYPE_COUNT
 } SCFilterType;
 

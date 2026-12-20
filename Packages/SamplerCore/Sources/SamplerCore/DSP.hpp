@@ -117,6 +117,15 @@ struct SVF {
         lp = v2;
         hp = v0 - k * v1 - v2;
     }
+    /// The band pass alone, peak gain 1 at the cutoff.
+    float band(float v0) {
+        const float v3 = v0 - ic2;
+        const float v1 = a1 * ic1 + a2 * v3;
+        const float v2 = ic2 + a2 * ic1 + a3 * v3;
+        ic1 = 2.0f * v1 - ic1;
+        ic2 = 2.0f * v2 - ic2;
+        return k * v1;
+    }
     void reset() { ic1 = ic2 = 0; }
 };
 
