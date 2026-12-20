@@ -291,18 +291,8 @@ int32_t sc_output_muted(const SCEngine *e) { return e && e->engine.outputMuted()
 
 float sc_echo_reduction_db(const SCEngine *e) { return e ? e->engine.echoReductionDb() : 0; }
 
-int32_t sc_echo_path_profile(const SCEngine *e, float *energies, int32_t maxCount) {
-    if (!e || !energies || maxCount <= 0) return 0;
-    return e->engine.echoCanceller().pathProfile(energies, maxCount);
-}
-
 int32_t sc_echo_resets(const SCEngine *e) { return e ? e->engine.echoCanceller().resets() : 0; }
 
-int32_t sc_echo_filter_updates(const SCEngine *e) { return e ? e->engine.echoCanceller().foregroundUpdates() : 0; }
-
-int32_t sc_echo_stats(const SCEngine *e, float *out, int32_t maxCount) {
-    return e && out && maxCount > 0 ? e->engine.echoCanceller().stats(out, maxCount) : 0;
-}
 
 void sc_eq_response(const SCEngine *e, int32_t track, const float *hz, float *db, int32_t count) {
     if (!db || count <= 0) return;

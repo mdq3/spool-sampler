@@ -149,34 +149,6 @@ void EchoCanceller::runBlock() {
     else
         processChannel(ch_[1]);
 
-    if (++profileCountdown_ >= 375) { // about twice a second at 48 kHz
-        profileCountdown_ = 0;
-        publishProfile();
-    }
-    {
-        float outEnergy = 0;
-        for (int i = 0; i < kB; ++i) outEnergy += ch_[0].out[i] * ch_[0].out[i];
-        const Channel &c = ch_[0];
-        ++statBlocks_;
-        ++sinceReset_;
-        cohSum_ += lastCoherence_;
-        cohMin_ = std::min(cohMin_, lastCoherence_);
-        playingBlocks_ += c.playingHold > 0;
-        warmBlocks_ += c.warmUp > 0;
-        micSum_ += inEnergy;
-        outSum_ += outEnergy;
-        if (statBlocks_ >= 1500) {
-            const float nb = (float)statBlocks_;
-            const auto dB = [](float e) { return 10.0f * std::log10(e / kB + 1e-12f); };
-            const float v[kStats] = {cohSum_ / nb, cohMin_, playingBlocks_ / nb, warmBlocks_ / nb, dB(micSum_ / nb),
-                                     dB(outSum_ / nb), dB(resetMic_), dB(resetErr_), resetCoh_, (float)sinceReset_,
-                                     dB(resetFloor_), dB(resetRef_)};
-            for (int i = 0; i < kStats; ++i) stats_[i].store(v[i], std::memory_order_relaxed);
-            cohSum_ = micSum_ = outSum_ = 0;
-            cohMin_ = 1;
-            statBlocks_ = playingBlocks_ = warmBlocks_ = 0;
-        }
-    }
     if (refEnergy_ > kRefFloor) {
         float outEnergy = 0;
         for (int i = 0; i < kB; ++i) outEnergy += ch_[0].out[i] * ch_[0].out[i];
@@ -184,28 +156,6 @@ void EchoCanceller::runBlock() {
         dOut_ = 0.97f * dOut_ + 0.03f * outEnergy;
         reductionDb_.store(10.0f * std::log10((dIn_ + 1e-12f) / (dOut_ + 1e-12f)), std::memory_order_relaxed);
     }
-}
-
-void EchoCanceller::publishProfile() {
-    const Channel &c = ch_[0];
-    for (int p = 0; p < partitions_; ++p) {
-        const float *wr = &c.fgRe[(size_t)p * kK], *wi = &c.fgIm[(size_t)p * kK];
-        float e = 0;
-        for (int k = 0; k < kK; ++k) e += wr[k] * wr[k] + wi[k] * wi[k];
-        profile_[p].store(e, std::memory_order_relaxed);
-    }
-}
-
-int EchoCanceller::stats(float *out, int maxCount) const {
-    const int n = std::min(maxCount, kStats);
-    for (int i = 0; i < n; ++i) out[i] = stats_[i].load(std::memory_order_relaxed);
-    return n;
-}
-
-int EchoCanceller::pathProfile(float *energies, int maxCount) const {
-    const int n = std::min(maxCount, partitions_);
-    for (int p = 0; p < n; ++p) energies[p] = profile_[p].load(std::memory_order_relaxed);
-    return n;
 }
 
 void EchoCanceller::echoEstimate(const float *wRe, const float *wIm, float *y) {
@@ -290,14 +240,6 @@ void EchoCanceller::processChannel(Channel &c) {
                           : 0;
     if (c.divergeBlocks > kDivergeBlocks) {
         c.divergeBlocks = 0;
-        if (&c == &ch_[0]) {
-            resetMic_ = c.micSlow;
-            resetErr_ = c.errSlow;
-            resetFloor_ = c.micFloor;
-            resetRef_ = c.refSlow;
-            resetCoh_ = lastCoherence_;
-            sinceReset_ = 0;
-        }
         std::fill(c.fgRe.begin(), c.fgRe.end(), 0.0f);
         std::fill(c.fgIm.begin(), c.fgIm.end(), 0.0f);
         std::fill(c.bgRe.begin(), c.bgRe.end(), 0.0f);
@@ -333,7 +275,6 @@ void EchoCanceller::processChannel(Channel &c) {
         den += c.syy[k];
     }
     const float coherence = den > 1e-15f ? num / den : 0.0f;
-    if (&c == &ch_[0]) lastCoherence_ = coherence;
     if (!holdBlock_ && c.warmUp == 0 && refEnergy_ > kRefFloor && coherence < kPlayingCoherence)
         c.playingHold = kPlayingHoldBlocks;
     const bool playing = c.playingHold > 0;
@@ -391,7 +332,6 @@ void EchoCanceller::processChannel(Channel &c) {
         std::copy(c.bgRe.begin(), c.bgRe.end(), c.fgRe.begin());
         std::copy(c.bgIm.begin(), c.bgIm.end(), c.fgIm.begin());
         c.fgErr = c.bgErr;
-        fgUpdates_.fetch_add(1, std::memory_order_relaxed);
         // Crossfade this block from the old foreground's output to the new one's.
         for (int i = 0; i < kB; ++i) {
             const float w = (float)(i + 1) / kB;

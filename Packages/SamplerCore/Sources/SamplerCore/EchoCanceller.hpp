@@ -45,19 +45,9 @@ public:
     /// 0 while inactive or with no playback. Any thread.
     float reductionDb() const { return reductionDb_.load(std::memory_order_relaxed); }
 
-    // Diagnostics (any thread).
-    int partitions() const { return partitions_; }
-    /// The foreground filter's energy per partition (kB frames each, earliest first), refreshed about twice a second:
-    /// where the speaker-to-mic path sits in the filter. Returns the number written.
-    int pathProfile(float *energies, int maxCount) const;
-    /// Times the filters were started over because cancelling made the mic louder, and times the foreground filter
-    /// took on the background one, since the canceller was created.
+    /// Times the filters were started over because cancelling made the mic louder, since the canceller was created.
+    /// Any thread.
     int resets() const { return resets_.load(std::memory_order_relaxed); }
-    int foregroundUpdates() const { return fgUpdates_.load(std::memory_order_relaxed); }
-    /// Diagnostics, refreshed about every 2 s: [mean coherence, lowest coherence, share of blocks judged playing,
-    /// share warming up, mean mic level dB, mean output level dB, then for the latest reset: mic level dB, error
-    /// level dB, coherence, blocks since it, mic noise floor dB, playback level dB]. Returns the count written.
-    int stats(float *out, int maxCount) const;
 
 private:
     struct Channel {
@@ -100,16 +90,8 @@ private:
     bool holdBlock_ = false;       // the block being gathered had held frames (see process)
     float dIn_ = 0, dOut_ = 0;     // smoothed mic energy in / out, for reductionDb
     std::atomic<float> reductionDb_{0};
-    std::atomic<int> resets_{0}, fgUpdates_{0};
-    static constexpr int kStats = 12;
-    std::atomic<float> stats_[kStats] = {};
-    float cohSum_ = 0, cohMin_ = 1, micSum_ = 0, outSum_ = 0, lastCoherence_ = 1;
-    int statBlocks_ = 0, playingBlocks_ = 0, warmBlocks_ = 0, sinceReset_ = 0;
-    float resetMic_ = 0, resetErr_ = 0, resetCoh_ = 0, resetFloor_ = 0, resetRef_ = 0;
+    std::atomic<int> resets_{0};
     static constexpr int kMaxPartitions = 512;
-    std::atomic<float> profile_[kMaxPartitions] = {};
-    int profileCountdown_ = 0;
-    void publishProfile();
     // Scratch.
     float re_[kN], im_[kN], tmpRe_[kK], tmpIm_[kK], y_[kB], e_[kB];
 };

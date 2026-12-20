@@ -87,8 +87,7 @@ learns the speaker-to-mic path from the engine's own output and subtracts it (no
 the output is mono while it runs). It stops learning while something is played into the mic, judged by the coherence
 of the mic with its echo estimate, and starts over only when cancelling keeps making the mic louder. The output is
 ducked by `SC_G_REC_DUCK` while a track records from the mic (switch `SC_G_REC_DUCK_ON`). Tune it against
-`EchoCancelTests` (a simulated speaker, room and player); `sc_echo_stats` and the DEBUG log in `AudioEngine` show how it
-behaves on a device.
+`EchoCancelTests` (a simulated speaker, room and player).
 The metronome click (`Clock`, ducked with the loops) is handled apart by `ClickCanceller`, on the same switch: one echo
 template per click accent, learnt from the clicks (the engine knows each one's waveform and start frame; the ping is
 made spectrally narrow, and its band and its overtones' are learnt). It subtracts the click's echo before
@@ -97,8 +96,7 @@ while a click it can't yet cancel well is coming back; it doesn't learn from a c
 `ClickCanceller::retune` rebuilds what follows from it on the audio thread and starts the templates over. Keep the click a
 smooth, tonal ping (no noise or sharp attacks): the canceller depends on its narrow band. Then it suppresses the residue: narrow cuts at the click's pitch
 and overtones while its echo comes back, only as deep as the expected residue makes up what is in the band (a note
-played there masks it and is left alone). Tune it against `ClickCancelTests`; `sc_click_cancel_stats` is in the DEBUG
-log too.
+played there masks it and is left alone). Tune it against `ClickCancelTests` (they read `sc_click_cancel_stats`).
 
 **Tape head model.** Each track has one tape head (`pos_`) moving at
 `speed × transport (brake)` inside a circular loop window (`START`, `LENGTH`, both

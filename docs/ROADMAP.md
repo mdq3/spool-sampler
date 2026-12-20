@@ -38,7 +38,7 @@ Design pillars
       (adaptive filter, no gating) that takes the playback out of the mic; mono output while cancelling, learning
       paused while something is played into the mic (coherence), no resets from quiet passages
 - [ ] Echo canceller: optional residual suppression knob, if the leftover bleed bothers on device
-- [ ] Echo canceller: once it has been stable in real sessions, remove the diagnostics (the DEBUG echo log in
+- [x] Echo canceller: once it has been stable in real sessions, remove the diagnostics (the DEBUG echo log in
       `AudioEngine.swift`, its wrappers in `CoreEngine.swift`, and `sc_echo_stats`, `sc_echo_path_profile` and
       `sc_echo_filter_updates` in the C API; keep `EchoCancelTests` and the `sc_echo_resets` /
       `sc_echo_reduction_db` they use)
@@ -117,6 +117,11 @@ Design pillars
 - [ ] Ableton Link
 - [ ] AUv3 version of the engine
 - [ ] Inter-app/AirPlay routing polish, Bluetooth latency compensation
+
+## Product website
+
+- [ ] Use marketing guide to create screenshots of app https://developer.apple.com/app-store/marketing/guidelines/
+- [ ] Create website
 
 ## Known limitations of the first iteration
 

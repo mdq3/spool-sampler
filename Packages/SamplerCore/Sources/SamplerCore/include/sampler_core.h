@@ -532,17 +532,8 @@ int32_t sc_output_muted(const SCEngine *engine); /* 1 while that duck is in effe
  * difference between left and right a second path to the mic, which it can't cancel). sc_echo_reduction_db: how far it brings the mic level down, in dB (smoothed), i.e. the
  * echo reduction while nothing is played into the mic; 0 while it isn't running or nothing plays. Any thread. */
 float sc_echo_reduction_db(const SCEngine *engine);
-/* Echo canceller diagnostics. sc_echo_path_profile: the filter's energy per 64-frame partition, earliest first
- * (where the speaker-to-mic path sits; refreshed about twice a second); returns the count written. sc_echo_resets:
- * times it started over because cancelling made the mic louder; sc_echo_filter_updates: times its working filter took
- * on the one that is learning. Any thread. */
-int32_t sc_echo_path_profile(const SCEngine *engine, float *energies, int32_t maxCount);
+/* Times the echo canceller started over because cancelling made the mic louder. Any thread. */
 int32_t sc_echo_resets(const SCEngine *engine);
-int32_t sc_echo_filter_updates(const SCEngine *engine);
-/* Diagnostics of the echo canceller, refreshed about every 2 s: mean and lowest coherence of the mic with the echo
- * estimate, share of the time something was judged played into the mic, share warming up, mean mic and output levels
- * (dB), then for the latest reset: mic level, error level (dB), coherence, blocks of 64 frames since. Any thread. */
-int32_t sc_echo_stats(const SCEngine *engine, float *out, int32_t maxCount);
 /* The metronome click canceller (runs with the echo canceller): [clicks learnt per accent (3), resets, last click's
    band level over its echo window vs before it (dB), last residue vs the echo expected (dB), clicks not learnt from, what started on the last click and was still
    there at the end of its window vs the window (dB: something played, not learnt from, when well over what was there before and the

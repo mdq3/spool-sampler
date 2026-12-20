@@ -271,8 +271,7 @@ All Low.
 
 - [ ] **T8. Small coverage holes** — Low
   - Never set in a core test: `SC_P_GRAIN_PITCH`, `SC_G_DELAY_LEVEL`, `SC_P_EQ_B1_Q`, `SC_P_EQ_B3_Q`. The brake's
-    ramp is not measured. Never called: `sc_echo_stats`, `sc_echo_path_profile`, `sc_echo_filter_updates`,
-    `sc_effective_params`, `sc_master_peak`, `sc_meter_beats`, `sc_meter_unit`, `sc_rec_bars_count`.
+    ramp is not measured. Never called: `sc_effective_params`, `sc_master_peak`, `sc_meter_beats`, `sc_meter_unit`, `sc_rec_bars_count`.
   - The EQ graph's drag maths lives in the view and is untested (`EQPanel.swift:269-307`), while the tested
     `AppModel.eqStageDB` / `eqCurve` are not what the view uses (`EQPanel.swift:143-150`).
 
