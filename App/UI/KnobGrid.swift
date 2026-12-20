@@ -23,6 +23,15 @@ struct PageControls: View {
                 .frame(maxWidth: .infinity)
                 .padding(.top, 18)
         }
+        if model.nav.page == .mod, model.seqTrigger(slot: model.nav.modSlot) != nil, let params = sections.first?.params {
+            SequenceControls(slot: model.nav.modSlot, params: params)
+                .padding(.top, 4)
+        } else {
+            grid(sections)
+        }
+    }
+
+    private func grid(_ sections: [ParamSection]) -> some View {
         VStack(alignment: .leading, spacing: 20) {
             ForEach(sections) { section in
                 VStack(alignment: .leading, spacing: 10) {
@@ -34,10 +43,6 @@ struct PageControls: View {
                     }
                     KnobGrid(params: section.params)
                 }
-            }
-            // A sequence slot's steps, below its controls: taller than the half tray has left, so the tray scrolls.
-            if model.nav.page == .mod, model.seqTrigger(slot: model.nav.modSlot) != nil {
-                StepEditor(slot: model.nav.modSlot).frame(height: StepEditor.height)
             }
         }
         .padding(.top, 4)
@@ -123,6 +128,33 @@ struct ColumnsLayout: Layout {
                                            proposal: ProposedViewSize(width: w, height: height))
             }
             y += height + verticalSpacing
+        }
+    }
+}
+
+/// A sequence slot's page, all in the half tray: its first four controls (TYPE, TRIGGER, DEST, ON) as the usual row,
+/// then the steps with the rest (DEPTH, GLIDE and what the trigger listens to) in a column of knobs beside them.
+struct SequenceControls: View {
+    let slot: Int
+    /// `Page.modParams` for the slot.
+    let params: [SCParamID]
+
+    var body: some View {
+        let knobs = Array(params.dropFirst(4))
+        // Three knobs (a trigger that listens to something) are drawn a little smaller to share the column.
+        let knobSize: CGFloat = knobs.count > 2 ? 44 : 54
+        VStack(spacing: 14) {
+            KnobGrid(params: Array(params.prefix(4)))
+            HStack(alignment: .top, spacing: 10) {
+                StepEditor(slot: slot)
+                VStack(spacing: knobs.count > 2 ? 4 : 12) {
+                    ForEach(knobs, id: \.rawValue) { p in
+                        ParamControl(param: p, size: knobSize)
+                    }
+                }
+                .frame(width: 64)
+            }
+            .frame(height: StepEditor.height)
         }
     }
 }

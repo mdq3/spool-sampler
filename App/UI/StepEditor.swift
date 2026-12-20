@@ -4,15 +4,15 @@ import SwiftUI
 /// A sequence slot's eight steps, drawn as bars up or down from a centre line. A drag edits the bar it starts on (the
 /// finger sets its height, however far it strays sideways), lit as the app's accent while held; double tap a bar to
 /// set it back to 0. The step playing is lit. Aimed at a pitch (semitones), bars snap to whole semitones of
-/// what DEPTH lets them reach, with a line at each octave. Taller than the half tray has room for below the knobs:
-/// the tray scrolls to it.
+/// what DEPTH lets them reach, with a line at each octave. Laid out with the slot's other controls by
+/// `SequenceControls`.
 struct StepEditor: View {
     @Environment(AppModel.self) private var model
     let slot: Int
     /// The step being edited: the bar the drag started on; nil when not editing.
     @State private var editing: Int?
 
-    static let height: CGFloat = 200
+    static let height: CGFloat = 190
     private static let inset: CGFloat = 6
     private static let gap: CGFloat = 3
 
