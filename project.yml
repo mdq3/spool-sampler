@@ -44,6 +44,11 @@ targets:
             UTTypeConformsTo: [com.apple.package, public.composite-content]
             UTTypeTagSpecification:
               public.filename-extension: [spool]
+          - UTTypeIdentifier: com.mdq3.spool.archive
+            UTTypeDescription: Spool Project Archive
+            UTTypeConformsTo: [public.data, public.archive]
+            UTTypeTagSpecification:
+              public.filename-extension: [spoolz]
         # Spool opens its projects from Files and AirDrop, as a copy brought into its projects folder
         # (AppModel.openHandedFile): not in place.
         CFBundleDocumentTypes:
@@ -52,6 +57,10 @@ targets:
             LSHandlerRank: Owner
             LSTypeIsPackage: true
             LSItemContentTypes: [com.mdq3.spool.project]
+          - CFBundleTypeName: Spool Project Archive
+            CFBundleTypeRole: Editor
+            LSHandlerRank: Owner
+            LSItemContentTypes: [com.mdq3.spool.archive]
         LSSupportsOpeningDocumentsInPlace: false
         UILaunchScreen: {}
         UIStatusBarStyle: UIStatusBarStyleLightContent
@@ -121,6 +130,11 @@ targets:
             UTTypeConformsTo: [com.apple.package, public.composite-content]
             UTTypeTagSpecification:
               public.filename-extension: [spool]
+          - UTTypeIdentifier: com.mdq3.spool.archive
+            UTTypeDescription: Spool Project Archive
+            UTTypeConformsTo: [public.data, public.archive]
+            UTTypeTagSpecification:
+              public.filename-extension: [spoolz]
         # Spool opens its projects (Finder, the Dock, File > Open Recent): App/Mac/ProjectFiles.
         CFBundleDocumentTypes:
           - CFBundleTypeName: Spool Project
@@ -128,6 +142,10 @@ targets:
             LSHandlerRank: Owner
             LSTypeIsPackage: true
             LSItemContentTypes: [com.mdq3.spool.project]
+          - CFBundleTypeName: Spool Project Archive
+            CFBundleTypeRole: Editor
+            LSHandlerRank: Owner
+            LSItemContentTypes: [com.mdq3.spool.archive]
     # The licences iOS shows in Settings, read by the Acknowledgements window (App/Mac/AboutWindows.swift). Copied by a
     # script: as a resource, XcodeGen can't reach a file inside Settings.bundle.
     postBuildScripts:

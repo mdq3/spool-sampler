@@ -9,6 +9,8 @@ import PlatformUI
 final class AppDelegate: NSObject, NSApplicationDelegate {
     let model = AppModel()
     lazy var files = ProjectFiles(model: model)
+    /// Puts up Spool's window (set by `MacCommands`).
+    var openMainWindow: (() -> Void)?
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
 
@@ -19,8 +21,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func application(_ application: NSApplication, open urls: [URL]) {
-        guard let url = urls.first(where: { $0.pathExtension == ProjectStore.fileExtension }) else { return }
+        let kinds = [ProjectStore.fileExtension, ProjectStore.archiveExtension]
+        guard let url = urls.first(where: { kinds.contains($0.pathExtension) }) else { return }
         model.reopensLastProject = false // opened at launch: this one, not the one open last time
+        // Started by opening the file: SwiftUI leaves the window down then. Put it up (it starts the audio too).
+        if MainWindow.current?.isVisible != true { openMainWindow?() }
         files.run { await $0.open(url) }
     }
 }

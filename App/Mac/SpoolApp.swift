@@ -12,7 +12,7 @@ struct SpoolApp: App {
             .defaultSize(width: ContentView.maxWidth, height: 920)
             .windowResizability(.contentMinSize)
             .commands {
-                MacCommands()
+                MacCommands(delegate: delegate)
                 FileCommands(files: delegate.files)
             }
         Window("About Spool", id: AboutView.windowID) {

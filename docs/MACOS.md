@@ -173,6 +173,15 @@ system's dialogs instead of the projects sheet. The two shape each other, so the
   made fit for a file (`ProjectStore.fileName`). Projects saved before (folders named by a UUID) are moved into
   `Name.spool` packages the first time the list is read; builds from before this change no longer see them. A save is
   staged in the system's item-replacement folder for the destination (where a sandboxed app may write) and swapped in.
+- **Smaller, and sent as one file — done (2026-12-20).** Tapes are saved as 24-bit Apple Lossless in their `.caf`
+  files (about a third of the 32-bit float they were; older projects' float files still load, and are converted the
+  next time they are saved). A tape louder than full scale is scaled down to fit and back up on loading
+  (`ProjectData.Track.tapeScale`). Share (each card in the iPhone's projects sheet; the Mac's File > Share…, the
+  project as saved) sends one `.spoolz`: the package zipped, stored (`ZipArchive`, a plain zip: renamed `.zip`, any
+  unzip tool opens it), type `com.mdq3.spool.archive`, made only once a way to send it is picked (`SharedProject`,
+  Transferable). Spool opens a `.spoolz` on both: the iPhone brings it into its projects folder (as a `.spool`); the
+  Mac opens it as an untitled project named as it was (`AppModel.openArchive`), saved where the Save dialog says.
+  Still to do: a document icon for both types (the share sheet shows a blank one).
 - **iCloud Drive, not CloudKit.** Projects are files with large audio in them: iCloud Drive syncs files and keeps
   them in a folder the user sees (Files, Finder), downloading on demand; CloudKit would mean a database and
   re-implementing that. The app's ubiquity container's `Documents` shows as a "Spool" folder in iCloud Drive.
@@ -189,7 +198,11 @@ system's dialogs instead of the projects sheet. The two shape each other, so the
   are sheets on the window. The header's project button opens the Open dialog. The title bar names the project, with
   its file's icon (drag it, ⌘-click it for the folder) and the close button's dot while it is edited. A `.spool`
   opened from Finder or dropped on the Dock icon opens in the window (`CFBundleDocumentTypes`, Mac only;
-  `AppDelegate.application(_:open:)`), instead of the last project at launch. Code: `App/Mac/ProjectFiles.swift` (the
+  `AppDelegate.application(_:open:)`), instead of the last project at launch. The window is a single `Window` on the
+  Mac (`PlatformUI/MainScene`); started by opening a file, SwiftUI doesn't put it up, so the delegate does
+  (`openWindow`, handed over by `MacCommands`). Closing it quits from a run-loop timer, never from a main-queue block:
+  the quit waits for its async question on the main queue, which a waiting block of that queue would hold up (the
+  stuck quit of 2026-12-20). Code: `App/Mac/ProjectFiles.swift` (the
   dialogs and questions), `FileCommands.swift` (the menu); iOS keeps its items (`App/iOS/ProjectCommands.swift`).
   The last-open project and the recent ones are kept as security-scoped bookmarks (`PlatformUI/FileAccess`,
   entitlement `files.bookmarks.app-scope`), in the projects folder (`.last-open`, `.recent`), so they are found after

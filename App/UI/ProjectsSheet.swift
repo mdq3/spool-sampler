@@ -22,7 +22,7 @@ struct ProjectButton: View {
             HStack(spacing: 6) {
                 Image(systemName: "folder")
                     .font(.system(size: 12, weight: .semibold))
-                Text((model.projectName ?? "Untitled").uppercased())
+                Text(model.displayName.uppercased())
                     .font(Theme.mono(11, weight: .semibold))
                     .lineLimit(1)
                     .truncationMode(.tail)
@@ -276,6 +276,11 @@ struct ProjectCard: View {
                 } else {
                     placeholder
                 }
+                ShareLink(item: SharedProject(url: project.id), preview: SharePreview(project.name)) {
+                    label("SHARE", "square.and.arrow.up", tint: Theme.ui)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Share \(project.name)")
                 button("DELETE", "trash", tint: Theme.record, action: delete)
             }
         }
@@ -289,16 +294,18 @@ struct ProjectCard: View {
     }
 
     private func button(_ title: String, _ icon: String, tint: Color, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            VStack(spacing: 4) {
-                Image(systemName: icon).font(.system(size: 15, weight: .semibold))
-                Text(title).font(Theme.Fonts.button)
-            }
-            .foregroundStyle(tint)
-            .frame(maxWidth: .infinity, minHeight: 52)
-            .background(isCurrent ? Theme.panel : Theme.panelHi, in: RoundedRectangle(cornerRadius: Theme.Radius.panel))
-        }
+        Button(action: action) { label(title, icon, tint: tint) }
         .buttonStyle(.plain)
         .accessibilityLabel("\(title.capitalized) \(project.name)")
+    }
+
+    private func label(_ title: String, _ icon: String, tint: Color) -> some View {
+        VStack(spacing: 4) {
+            Image(systemName: icon).font(.system(size: 15, weight: .semibold))
+            Text(title).font(Theme.Fonts.button)
+        }
+        .foregroundStyle(tint)
+        .frame(maxWidth: .infinity, minHeight: 52)
+        .background(isCurrent ? Theme.panel : Theme.panelHi, in: RoundedRectangle(cornerRadius: Theme.Radius.panel))
     }
 }

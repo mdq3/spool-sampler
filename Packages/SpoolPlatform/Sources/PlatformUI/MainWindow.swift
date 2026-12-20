@@ -20,6 +20,8 @@ public extension View {
 /// The window marked with `closingQuitsApp` (the app's own, not Settings or About): where the quit puts its sheets.
 @MainActor public enum MainWindow {
     public internal(set) static weak var current: NSWindow?
+    /// The main scene's id (`MainScene`), for `openWindow(id:)`.
+    public static let id = "main"
 }
 
 private struct MainWindowModifier: ViewModifier {
@@ -63,8 +65,10 @@ private final class CloseInterceptor: NSObject, NSWindowDelegate {
     weak var original: NSWindowDelegate?
 
     func windowShouldClose(_ sender: NSWindow) -> Bool {
-        // Next turn of the run loop: not from inside the close, as the quit may put up a sheet on this window.
-        DispatchQueue.main.async { NSApp.terminate(nil) }
+        // Next turn of the run loop: not from inside the close, as the quit may put up a sheet on this window. From a
+        // run-loop timer, not the main dispatch queue: the quit waits (in a run loop of its own) for the app's answer,
+        // which is async work on the main queue, and that can't run while a block of the same queue waits for it.
+        NSApp.perform(#selector(NSApplication.terminate(_:)), with: nil, afterDelay: 0)
         return false
     }
 

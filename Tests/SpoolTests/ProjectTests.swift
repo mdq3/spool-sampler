@@ -6,6 +6,36 @@ import Testing
 /// Saving, loading and deleting projects (all four tapes + every param).
 @MainActor
 @Suite struct ProjectTests {
+    /// A tape as saved and loaded again: 24-bit Apple Lossless, so the same within 24-bit rounding.
+    private func sameTape(_ a: SampleClip?, _ b: SampleClip) -> Bool {
+        guard let a, a.left.count == b.left.count, a.right.count == b.right.count else { return false }
+        let scale = max(1, b.left.map(abs).max() ?? 0, b.right.map(abs).max() ?? 0)
+        return zip(a.left + a.right, b.left + b.right).allSatisfy { abs($0 - $1) <= 2e-7 * scale }
+    }
+
+    /// Tapes are saved as 24-bit Apple Lossless (far smaller than the 32-bit float they are), loading the same within
+    /// 24-bit rounding, and a tape louder than full scale is scaled to fit and back.
+    @Test func tapesAreSavedLosslessAndSmall() async throws {
+        let store = tempStore()
+        let a = AppModel.offline(projectStore: store)
+        a.recordSine(track: 0, seconds: 1)
+        let quiet = try #require(a.core.copySample(track: 0))
+        let loud = SampleClip(left: quiet.left.map { $0 * 6 }, right: quiet.right.map { $0 * 6 })
+        #expect(a.core.pasteSample(loud, track: 2))
+        a.settle()
+        try await a.saveProject(name: "Small", asNew: true)
+        let url = try #require(a.currentProject).id
+        let file = url.appendingPathComponent("track1.caf")
+        let bytes = try #require(try FileManager.default.attributesOfItem(atPath: file.path)[.size] as? Int)
+        #expect(bytes < quiet.left.count * 2 * 4 / 2) // under half the float size (a sine packs much smaller still)
+
+        let b = AppModel.offline(projectStore: store)
+        try await b.loadProject(try #require(store.list().first))
+        for _ in 0..<4 { b.settle() }
+        #expect(sameTape(b.core.copySample(track: 0), quiet))
+        #expect(sameTape(b.core.copySample(track: 2), loud))
+    }
+
     private func tempStore() -> ProjectStore {
         ProjectStore(directory: FileManager.default.temporaryDirectory
             .appendingPathComponent("spool-projects-\(UUID().uuidString)", isDirectory: true))
@@ -123,6 +153,38 @@ import Testing
         #expect(approxEqual(m.value(SC_P_LEVEL, track: 0), 0.1))
     }
 
+    /// A project shared as a `.spoolz` (one file) arrives whole: on the iPhone brought into the projects folder and
+    /// opened; on the Mac opened as an untitled project named as it was, unsaved until it is saved somewhere.
+    @Test func sharedArchiveOpensOnBothPlatforms() async throws {
+        let maker = AppModel.offline(projectStore: tempStore())
+        maker.recordSine(track: 1)
+        maker.set(SC_P_LEVEL, 0.55, track: 1)
+        try await maker.saveProject(name: "Gift", asNew: true)
+        let tape = try #require(maker.core.copySample(track: 1))
+        let archive = try ProjectStore.makeArchive(of: try #require(maker.currentProject).id)
+        #expect(archive.lastPathComponent == "Gift.spoolz")
+
+        let phone = AppModel.offline(projectStore: tempStore())
+        phone.settle()
+        await phone.openHandedFile(archive)
+        for _ in 0..<4 { phone.settle() }
+        #expect(phone.projectName == "Gift")
+        #expect(phone.projectStore.list().map(\.name) == ["Gift"])
+        #expect(approxEqual(phone.value(SC_P_LEVEL, track: 1), 0.55))
+        #expect(sameTape(phone.core.copySample(track: 1), tape))
+
+        let mac = AppModel.offline(projectStore: tempStore())
+        mac.settle()
+        try await mac.openArchive(archive)
+        for _ in 0..<4 { mac.settle() }
+        #expect(mac.currentProject == nil)
+        #expect(mac.displayName == "Gift")
+        #expect(mac.unsavedWork != nil)
+        #expect(sameTape(mac.core.copySample(track: 1), tape))
+        mac.newProject()
+        #expect(mac.displayName == "Untitled")
+    }
+
     /// The edited flag (the Mac's dot) follows the settings and the tapes without copying them all the time: on for a
     /// change, off once saved, and off again for a take cleared away.
     @Test func editedFollowsChangesCheaply() async throws {
@@ -233,8 +295,8 @@ import Testing
         try await b.loadProject(b.projects[0])
         settleLoad(b)
 
-        #expect(b.core.copySample(track: 0)?.left == tape0.left)
-        #expect(b.core.copySample(track: 2)?.right == tape2.right)
+        #expect(sameTape(b.core.copySample(track: 0), tape0))
+        #expect(sameTape(b.core.copySample(track: 2), tape2))
         #expect(b.status(0) == SC_TRACK_STOPPED)
         #expect(b.status(2) == SC_TRACK_STOPPED)
         #expect(b.status(1) == SC_TRACK_EMPTY)
@@ -571,7 +633,7 @@ import Testing
         await b.reopenLastProject()
         settleLoad(b)
         #expect(b.currentProject?.id == first.id)
-        #expect(b.core.copySample(track: 1)?.left == tape.left)
+        #expect(sameTape(b.core.copySample(track: 1), tape))
         #expect(approxEqual(b.value(SC_P_LEVEL, track: 1), 0.4))
     }
 

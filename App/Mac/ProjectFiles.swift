@@ -2,11 +2,6 @@ import AppKit
 import PlatformUI
 import UniformTypeIdentifiers
 
-extension UTType {
-    /// A Spool project (`ProjectStore.typeIdentifier`, declared in Info.plist).
-    static let spoolProject = UTType(exportedAs: ProjectStore.typeIdentifier)
-}
-
 /// The Mac's project files, done the system's way: File > New, Open… (the Open dialog), Open Recent, Save (the Save
 /// dialog for a project never saved) and Save As…, a `.spool` opened from Finder, and the question before work
 /// would be lost (New, Open, quitting): Save, Don't Save, Cancel. The dialogs and questions are sheets on Spool's
@@ -23,6 +18,9 @@ final class ProjectFiles {
     }
 
     func refreshRecent() { recent = model.projectStore.recent }
+
+    /// The open project's file (nil until it is saved): what File > Share sends.
+    var currentProject: URL? { model.currentProject?.id }
 
     func clearRecent() {
         model.projectStore.clearRecent()
@@ -43,7 +41,7 @@ final class ProjectFiles {
     func open() async {
         guard await confirmUnsaved() else { return }
         let panel = NSOpenPanel()
-        panel.allowedContentTypes = [.spoolProject]
+        panel.allowedContentTypes = [.spoolProject, .spoolArchive]
         panel.allowsMultipleSelection = false
         panel.canChooseDirectories = false
         guard await present(panel) == .OK, let url = panel.url else { return }
@@ -59,7 +57,11 @@ final class ProjectFiles {
 
     private func load(_ url: URL) async {
         do {
-            try await model.openProject(at: url)
+            if url.pathExtension == ProjectStore.archiveExtension {
+                try await model.openArchive(url) // untitled: saved where the Save dialog says
+            } else {
+                try await model.openProject(at: url)
+            }
         } catch {
             await report(error, "The project “\(ProjectStore.name(of: url))” couldn't be opened.")
         }
@@ -85,7 +87,7 @@ final class ProjectFiles {
         let panel = NSSavePanel()
         panel.allowedContentTypes = [.spoolProject]
         panel.canCreateDirectories = true
-        panel.nameFieldStringValue = model.projectName ?? "Untitled"
+        panel.nameFieldStringValue = model.displayName
         if let folder = model.currentProject?.id.deletingLastPathComponent() { panel.directoryURL = folder }
         guard await present(panel) == .OK, let url = panel.url else { return false }
         do {
@@ -102,7 +104,7 @@ final class ProjectFiles {
     func confirmUnsaved() async -> Bool {
         guard model.unsavedWork != nil else { return true }
         let alert = NSAlert()
-        alert.messageText = "Do you want to save the changes made to “\(model.projectName ?? "Untitled")”?"
+        alert.messageText = "Do you want to save the changes made to “\(model.displayName)”?"
         alert.informativeText = "Your changes will be lost if you don't save them."
         alert.addButton(withTitle: "Save")
         let dontSave = alert.addButton(withTitle: "Don't Save")

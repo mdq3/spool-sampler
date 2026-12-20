@@ -44,6 +44,7 @@ Packages/SpoolPlatform/          everything that differs between iOS and macOS (
                                  CornerInsetReader, SystemSettings, AppActivity, .onScrollWheel, PointerModifiers,
                                  .onPlainKey (single-key commands, AppModel.handleKey), .sheetCloseButton,
                                  .pointerCursor (Mac cursors, fixed or by position), SettingsButton (Mac only),
+                                 MainScene (the one window: a Window on the Mac), FileAccess (bookmarks),
                                  .closingQuitsApp (Mac: closing the window quits, App/Mac/AppDelegate asks to save)
   Tests/AudioHostTests/          DevicePlan, AudioDeviceSettings tests (swift test, macOS)
 Tests/SpoolTests/                app unit tests (AppModel, pages, param formatting)

@@ -45,6 +45,9 @@ struct ProjectData: Codable, Sendable, Equatable {
         var hasSample: Bool
         /// The sample's tempo grid, if it has one (missing in older projects).
         var take: TakeGrid?
+        /// What the saved tape is multiplied by on loading (missing: 1). A tape louder than full scale is saved scaled
+        /// down to fit the file's 24-bit whole numbers (Apple Lossless) and scaled back up on loading.
+        var tapeScale: Float? = nil
     }
 
     var version = Self.currentVersion
@@ -67,6 +70,35 @@ struct ProjectStore: Sendable {
     /// The project file type (declared in each app's Info.plist, `project.yml`).
     static let typeIdentifier = "com.mdq3.spool.project"
     static let fileExtension = "spool"
+    /// A project as one file, to send (mail, messages, anything): its package zipped (`ZipArchive`), opened by Spool
+    /// on any device. Unzips as any zip (renamed `.zip`) to the `.spool`.
+    static let archiveTypeIdentifier = "com.mdq3.spool.archive"
+    static let archiveExtension = "spoolz"
+
+    /// The project at `url` as a `.spoolz`, made in a folder of its own in the temporary folder (the caller's to clear).
+    static func makeArchive(of url: URL) throws -> URL {
+        let scoped = url.startAccessingSecurityScopedResource()
+        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+        let archive = FileManager.default.temporaryDirectory
+            .appendingPathComponent("share-\(UUID().uuidString)", isDirectory: true)
+            .appendingPathComponent(name(of: url)).appendingPathExtension(archiveExtension)
+        try ZipArchive.zip(folder: url, to: archive)
+        return archive
+    }
+
+    /// The `.spool` in a `.spoolz`, unpacked in a folder of its own in the temporary folder.
+    static func unpackArchive(_ url: URL) throws -> URL {
+        let scoped = url.startAccessingSecurityScopedResource()
+        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+        let folder = FileManager.default.temporaryDirectory
+            .appendingPathComponent("unpack-\(UUID().uuidString)", isDirectory: true)
+        let tops = try ZipArchive.unzip(url, into: folder)
+        guard let project = tops.first(where: { $0.pathExtension == fileExtension }) else { throw ZipArchive.Failure.notAZip }
+        // Named as the archive is (it may have been renamed after it was made).
+        let named = folder.appendingPathComponent(name(of: url)).appendingPathExtension(fileExtension)
+        if named.lastPathComponent != project.lastPathComponent { try FileManager.default.moveItem(at: project, to: named) }
+        return named
+    }
 
     static var standard: ProjectStore {
         let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
@@ -185,6 +217,7 @@ struct ProjectStore: Sendable {
     /// item-replacement folder for `url`'s volume (where a sandboxed app may write beside any file it may save),
     /// else beside it.
     func save(_ data: ProjectData, samples: [SampleClip?], sampleRate: Double, to url: URL) throws {
+        var data = data
         let fm = FileManager.default
         let parent = url.deletingLastPathComponent()
         if !fm.fileExists(atPath: parent.path) { try fm.createDirectory(at: parent, withIntermediateDirectories: true) }
@@ -196,7 +229,9 @@ struct ProjectStore: Sendable {
         do {
             for (t, clip) in samples.enumerated() {
                 guard let clip, !clip.left.isEmpty else { continue }
-                try Self.write(clip, sampleRate: sampleRate, to: staging.appendingPathComponent(Self.sampleFile(t)))
+                let scale = try Self.write(clip, sampleRate: sampleRate,
+                                           to: staging.appendingPathComponent(Self.sampleFile(t)))
+                if t < data.tracks.count { data.tracks[t].tapeScale = scale == 1 ? nil : scale }
             }
             try Self.encoder.encode(data).write(to: staging.appendingPathComponent(Self.dataFile), options: .atomic)
             let dest = url
@@ -217,7 +252,7 @@ struct ProjectStore: Sendable {
         let data = try Self.decode(Data(contentsOf: dir.appendingPathComponent(Self.dataFile)))
         let samples = try data.tracks.indices.map { t -> (clip: SampleClip, sampleRate: Double)? in
             guard data.tracks[t].hasSample else { return nil }
-            return try Self.read(dir.appendingPathComponent(Self.sampleFile(t)))
+            return try Self.read(dir.appendingPathComponent(Self.sampleFile(t)), scale: data.tracks[t].tapeScale ?? 1)
         }
         return (data, samples)
     }
@@ -282,22 +317,39 @@ struct ProjectStore: Sendable {
 
     // MARK: - Audio files
 
-    private static func write(_ clip: SampleClip, sampleRate: Double, to url: URL) throws {
+    /// Writes the tape as 24-bit Apple Lossless in a CAF file: about a third of the 32-bit float it is in memory (and
+    /// was saved as before), and transparent (24 bits: 144 dB under full scale). A tape louder than full scale is
+    /// scaled down to fit; returns the scale to multiply it by on loading (1: none). Older projects' float files still load.
+    private static func write(_ clip: SampleClip, sampleRate: Double, to url: URL) throws -> Float {
         let n = clip.left.count
+        let right = clip.right.count == n ? clip.right : clip.left
+        let peak = max(clip.left.reduce(0) { max($0, abs($1)) }, right.reduce(0) { max($0, abs($1)) })
+        let scale: Float = peak > fullScale ? peak / fullScale : 1
         guard let format = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: sampleRate, channels: 2, interleaved: false),
               let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(n)),
               let ch = buffer.floatChannelData else { throw ProjectError.audio }
         buffer.frameLength = AVAudioFrameCount(n)
-        clip.left.withUnsafeBufferPointer { ch[0].update(from: $0.baseAddress!, count: n) }
-        let right = clip.right.count == n ? clip.right : clip.left
-        right.withUnsafeBufferPointer { ch[1].update(from: $0.baseAddress!, count: n) }
-        let file = try AVAudioFile(forWriting: url, settings: format.settings,
-                                   commonFormat: .pcmFormatFloat32, interleaved: false)
+        for (c, x) in [clip.left, right].enumerated() {
+            x.withUnsafeBufferPointer { src in
+                for i in 0..<n { ch[c][i] = src[i] / scale }
+            }
+        }
+        let settings: [String: Any] = [
+            AVFormatIDKey: kAudioFormatAppleLossless,
+            AVSampleRateKey: sampleRate,
+            AVNumberOfChannelsKey: 2,
+            AVEncoderBitDepthHintKey: 24,
+        ]
+        let file = try AVAudioFile(forWriting: url, settings: settings, commonFormat: .pcmFormatFloat32, interleaved: false)
         try file.write(from: buffer)
         file.close()
+        return scale
     }
 
-    private static func read(_ url: URL) throws -> (clip: SampleClip, sampleRate: Double) {
+    /// The loudest a saved sample is (a little under 1, so 24-bit rounding never clips).
+    private static let fullScale: Float = 0.999
+
+    private static func read(_ url: URL, scale: Float) throws -> (clip: SampleClip, sampleRate: Double) {
         let file = try AVAudioFile(forReading: url, commonFormat: .pcmFormatFloat32, interleaved: false)
         let format = file.processingFormat
         let n = Int(file.length)
@@ -307,8 +359,11 @@ struct ProjectStore: Sendable {
         try file.read(into: buffer)
         guard let ch = buffer.floatChannelData else { throw ProjectError.audio }
         let got = Int(buffer.frameLength)
-        let left = Array(UnsafeBufferPointer(start: ch[0], count: got))
-        let right = format.channelCount > 1 ? Array(UnsafeBufferPointer(start: ch[1], count: got)) : left
+        var left = Array(UnsafeBufferPointer(start: ch[0], count: got))
+        var right = format.channelCount > 1 ? Array(UnsafeBufferPointer(start: ch[1], count: got)) : left
+        if scale != 1 {
+            for i in 0..<got { left[i] *= scale; right[i] *= scale }
+        }
         return (SampleClip(left: left, right: right), format.sampleRate)
     }
 
@@ -377,6 +432,9 @@ extension AppModel {
     /// The project name to show: the loaded or last saved project's, or nil for unsaved work.
     var projectName: String? { currentProject?.name }
 
+    /// The name to show for the project: its own, else an untitled one's (as opened from a `.spoolz`), else "Untitled".
+    var displayName: String { currentProject?.name ?? untitledName ?? "Untitled" }
+
     func refreshProjects() {
         projects = projectStore.list()
     }
@@ -410,6 +468,15 @@ extension AppModel {
         let store = projectStore
         let dest = try await Task.detached { () throws -> URL in
             let fm = FileManager.default
+            if url.pathExtension == ProjectStore.archiveExtension { // a .spoolz: its .spool, brought in
+                let unpacked = try ProjectStore.unpackArchive(url)
+                defer { try? fm.removeItem(at: unpacked.deletingLastPathComponent()) }
+                try fm.createDirectory(at: store.directory, withIntermediateDirectories: true)
+                let dest = store.newLocation(named: ProjectStore.name(of: unpacked))
+                try fm.moveItem(at: unpacked, to: dest)
+                if url.deletingLastPathComponent().lastPathComponent == "Inbox" { try? fm.removeItem(at: url) }
+                return dest
+            }
             let folder = store.directory.resolvingSymlinksInPath().standardizedFileURL.path
             if url.deletingLastPathComponent().resolvingSymlinksInPath().standardizedFileURL.path == folder {
                 return url
@@ -440,6 +507,15 @@ extension AppModel {
         } catch {
             nav.projects = .failed(error.localizedDescription)
         }
+    }
+
+    /// Opens a `.spoolz` (the Mac) as a new, untitled project named as it is: its files go nowhere until it is saved
+    /// (the Save dialog then), as a project opened from an attachment should.
+    func openArchive(_ url: URL) async throws {
+        let unpacked = try await Task.detached { try ProjectStore.unpackArchive(url) }.value
+        defer { try? FileManager.default.removeItem(at: unpacked.deletingLastPathComponent()) }
+        try await loadProject(ProjectInfo(id: unpacked, name: ProjectStore.name(of: unpacked), modified: Date()),
+                              asUntitled: true)
     }
 
     /// Saves the current tracks and settings to `url` (the Save dialog's choice; replacing what is there), named as
@@ -475,7 +551,7 @@ extension AppModel {
     }
 
     /// Replaces every track's sample and every setting with the project's. Tracks arrive stopped.
-    func loadProject(_ info: ProjectInfo) async throws {
+    func loadProject(_ info: ProjectInfo, asUntitled: Bool = false) async throws {
         let store = projectStore
         projectBusy = true
         defer { projectBusy = false }
@@ -488,8 +564,14 @@ extension AppModel {
             }
         }
         apply(data, samples: clips)
-        currentProject = ProjectInfo(id: info.id, name: ProjectStore.name(of: info.id), modified: data.modified)
-        markSaved(samples: clips)
+        if asUntitled {
+            currentProject = nil
+            untitledName = ProjectStore.name(of: info.id)
+            savedState = nil // nowhere saved: unsaved work
+        } else {
+            currentProject = ProjectInfo(id: info.id, name: ProjectStore.name(of: info.id), modified: data.modified)
+            markSaved(samples: clips)
+        }
     }
 
     /// Starts an empty, untitled project: every track cleared, every setting at its default, and the view back
@@ -497,6 +579,7 @@ extension AppModel {
     func newProject() {
         apply(ProjectData(name: "Untitled", modified: Date(), tracks: [], globals: [:]), samples: [])
         currentProject = nil
+        untitledName = nil
         resetView()
         markSaved(samples: [])
     }

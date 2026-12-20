@@ -14,12 +14,12 @@ struct SpoolWindow: Scene {
     }
 
     var body: some Scene {
-        WindowGroup {
+        MainScene("Spool") {
             ContentView()
                 .environment(model)
                 .environment(\.openProjectFile, openProjectFile)
                 // Mac: the title bar names the project, with its file (and the dot while it has unsaved changes).
-                .windowDocument(title: model.projectName ?? "Untitled", file: model.currentProject?.id,
+                .windowDocument(title: model.displayName, file: model.currentProject?.id,
                                 edited: model.isEdited)
                 // A Mac window no smaller than the smallest phone the layout is checked on (docs/LAYOUT_TESTING.md).
                 .desktopWindowMinSize(width: 375, height: 667)
@@ -46,7 +46,8 @@ private struct HandedFiles: ViewModifier {
     func body(content: Content) -> some View {
         if let model {
             content.onOpenURL { url in
-                guard url.isFileURL, url.pathExtension == ProjectStore.fileExtension else { return }
+                let kinds = [ProjectStore.fileExtension, ProjectStore.archiveExtension]
+                guard url.isFileURL, kinds.contains(url.pathExtension) else { return }
                 Task { await model.openHandedFile(url) }
             }
         } else {

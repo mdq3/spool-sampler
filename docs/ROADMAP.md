@@ -121,6 +121,8 @@ Design pillars
 - [ ] AUv3 version of the engine
 - [ ] macOS app (native SwiftUI target sharing the code; plan in `docs/MACOS.md`)
   - [x] Projects as files with the native Save / Open dialogs on the Mac (`docs/MACOS.md`)
+  - [x] Projects shared as one `.spoolz` file (any app), tapes saved as Apple Lossless (`docs/MACOS.md`)
+  - [ ] Document icons for `.spool` and `.spoolz`
   - [x] Pointer cursors by what is under the mouse on the Mac (`docs/MACOS.md`)
 - [ ] Projects in iCloud: a project made on the iPhone, iPad or Mac opens on any of them (`docs/MACOS.md`, "Projects
       as files and iCloud"). Comes with, or before, the Mac's Save / Open dialogs: both need projects to be files.

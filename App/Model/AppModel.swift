@@ -68,6 +68,7 @@ final class AppModel {
     /// Remembered across launches: `start()` reopens it.
     var currentProject: ProjectInfo? {
         didSet {
+            if currentProject != nil { untitledName = nil }
             guard oldValue?.id != currentProject?.id else { return }
             projectStore.setLastOpened(currentProject?.id)
             if let id = currentProject?.id { projectStore.noteRecent(id) }
@@ -80,6 +81,8 @@ final class AppModel {
     }
     /// Whether the project differs from its saved state (the Mac's edited dot): kept up cheaply by `updateEdited`.
     var isEdited = false
+    /// The name of an untitled project that came with one (opened from a `.spoolz`): `displayName`, the Save dialog's.
+    var untitledName: String?
     /// Whether `start()` reopens the project open last time (not when the app was opened with a file).
     @ObservationIgnored var reopensLastProject = true
     @ObservationIgnored var editWatch = EditWatch()
