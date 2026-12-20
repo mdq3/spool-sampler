@@ -160,14 +160,35 @@ Done:
 Left from the plan: echo cancel Auto / On / Off in Settings (external speakers beside the built-in mic leak too; it
 runs only for the built-in speaker now).
 
-### To do: native file dialogs for projects (macOS)
-Save and open projects with the system's dialogs (`NSSavePanel` / `NSOpenPanel`, or SwiftUI's `fileExporter` /
-`fileImporter`) instead of the projects sheet: a project becomes a file (a package: the project JSON and its samples)
-wherever the user puts it, with Open Recent, the window's title and proxy icon, and the edited dot. Worth weighing
-`DocumentGroup` (save, autosave, revert and versions for free), against the one-engine, one-window rule. ⌘N / ⌘O /
-⌘S / ⇧⌘S then map to New / Open… / Save / Save As…. Today's `ProjectStore` keeps a folder of projects in the app's
-container; the Mac's projects would need moving out, or importing once. The sandbox already has
-`files.user-selected.read-write`. iOS keeps the projects sheet (or later moves to the Files app's picker).
+### To do: projects as files and iCloud (all platforms), with the Mac's native file dialogs
+Goal: a project made on the iPhone, iPad or Mac opens on any of them, and the Mac saves and opens projects with the
+system's dialogs instead of the projects sheet. The two shape each other, so they are planned together:
+
+- **A project is a file.** One document package (a folder the system shows as one file: `project.json` and the
+  `trackN.caf` samples, as `ProjectStore` writes now) with a file type of Spool's own (an exported UTI, e.g.
+  `com.mdq3.spool.project`, extension `.spool`), the same on every platform. Then Finder, Files, AirDrop and iCloud
+  all handle it as one thing.
+- **iCloud Drive, not CloudKit.** Projects are files with large audio in them: iCloud Drive syncs files and keeps
+  them in a folder the user sees (Files, Finder), downloading on demand; CloudKit would mean a database and
+  re-implementing that. The app's ubiquity container's `Documents` shows as a "Spool" folder in iCloud Drive.
+  With iCloud off (or not signed in) the same packages go in the local Documents folder.
+- **What that needs in code** (a `ProjectLibrary` in the app, or a module of SpoolPlatform if it grows): reads and
+  writes through `NSFileCoordinator`; the list from an `NSMetadataQuery` over the container (it sees projects not yet
+  downloaded and updates as other devices save); starting a download when one is opened, and showing it as it comes;
+  conflicts (`NSFileVersion`: the same project saved on two devices offline) resolved by keeping both, the other as
+  "… (from iPad)"; the samples written once and not rewritten on every save, so a save syncs only what changed.
+- **Mac.** `DocumentGroup` gives save, autosave, revert, versions, Open Recent, the title's proxy icon, the edited dot
+  and iCloud for free, with the file dialogs defaulting to the iCloud folder; the cost is that it is made for many
+  windows, against Spool's one engine, one window. Weigh it against `NSSavePanel` / `NSOpenPanel` (or `fileExporter` /
+  `fileImporter`) around the one window, with Open Recent by hand (`NSDocumentController.noteNewRecentDocumentURL`).
+  ⌘N / ⌘O / ⌘S / ⇧⌘S become New / Open… / Save / Save As…. The sandbox already has
+  `files.user-selected.read-write`.
+- **iPhone / iPad.** The projects sheet stays, listing the iCloud folder (with a cloud badge for one not yet
+  downloaded); later perhaps the system's document browser. Opening a `.spool` from Files or AirDrop opens it in the app.
+- **Moving in.** The projects saved so far (one folder each in the app's Documents/Projects) are moved into the new
+  place once, on each device.
+- **Setup, by the account holder:** the iCloud capability with a container on the App ID (Apple developer account),
+  and the entitlements in `project.yml` for both targets.
 
 ### Pointer cursors (macOS) — built (2026-12-20)
 `.pointerCursor(_:)` in PlatformUI (SwiftUI's `pointerStyle`, macOS 15; nothing on iOS), fixed or by where the pointer
