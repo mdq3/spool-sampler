@@ -209,14 +209,14 @@ final class AppModel {
         }
         if nav.eqShown { spectra.refreshPanel(core: core, track: selectedTrack) }
         if nav.mixerShown { spectra.refreshStrips(core: core) }
-        if nav.delayShown {
+        // The DELAY and REVERB tabs' pictures keep collecting while their tabs are hidden (cheap: drawing happens only on
+        // screen), so coming back shows what is ringing now rather than starting empty. Not in the background.
+        if UIApplication.shared.applicationState != .background {
             // What goes into the delay: each track's output peak times its (modulated) delay send.
             let send = Int(SC_P_SEND_DELAY.rawValue)
             let level = tracks.map { $0.peak * $0.effective[send].value }.max() ?? 0
             delayEchoes.update(level: level, at: Date.timeIntervalSinceReferenceDate, seconds: delaySeconds,
                                feedback: value(SC_G_DELAY_FEEDBACK))
-        }
-        if nav.reverbShown {
             reverbSpectrogram.update(core.reverbScope(), sampleRate: core.sampleRate)
         }
         if !pastedTracks.isEmpty && !core.pastePending {
