@@ -34,7 +34,7 @@ struct FileCommands: Commands {
             Divider()
             // The project as saved, as one .spoolz (mail, messages, AirDrop…); a project not yet saved has none.
             if let project = files.currentProject {
-                ShareLink("Share…", item: SharedProject(url: project), preview: SharePreview(ProjectStore.name(of: project)))
+                ShareLink("Share…", item: SharedProject(url: project), preview: SharedProject.preview(ProjectStore.name(of: project)))
             } else {
                 Button("Share…") {}.disabled(true)
             }

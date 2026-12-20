@@ -9,6 +9,8 @@
 	<key>CFBundleDocumentTypes</key>
 	<array>
 		<dict>
+			<key>CFBundleTypeIconFile</key>
+			<string>SpoolDocument</string>
 			<key>CFBundleTypeName</key>
 			<string>Spool Project</string>
 			<key>CFBundleTypeRole</key>
@@ -23,6 +25,8 @@
 			<true/>
 		</dict>
 		<dict>
+			<key>CFBundleTypeIconFile</key>
+			<string>SpoolArchive</string>
 			<key>CFBundleTypeName</key>
 			<string>Spool Project Archive</string>
 			<key>CFBundleTypeRole</key>
@@ -63,6 +67,8 @@
 			</array>
 			<key>UTTypeDescription</key>
 			<string>Spool Project</string>
+			<key>UTTypeIconFile</key>
+			<string>SpoolDocument</string>
 			<key>UTTypeIdentifier</key>
 			<string>com.mdq3.spool.project</string>
 			<key>UTTypeTagSpecification</key>
@@ -77,10 +83,12 @@
 			<key>UTTypeConformsTo</key>
 			<array>
 				<string>public.data</string>
-				<string>public.archive</string>
+				<string>public.content</string>
 			</array>
 			<key>UTTypeDescription</key>
 			<string>Spool Project Archive</string>
+			<key>UTTypeIconFile</key>
+			<string>SpoolArchive</string>
 			<key>UTTypeIdentifier</key>
 			<string>com.mdq3.spool.archive</string>
 			<key>UTTypeTagSpecification</key>

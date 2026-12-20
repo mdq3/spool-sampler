@@ -44,11 +44,13 @@ targets:
             UTTypeConformsTo: [com.apple.package, public.composite-content]
             UTTypeTagSpecification:
               public.filename-extension: [spool]
+            UTTypeIconFiles: [SpoolDocument-64, SpoolDocument-320] # App/iOS/DocumentIcons
           - UTTypeIdentifier: com.mdq3.spool.archive
             UTTypeDescription: Spool Project Archive
-            UTTypeConformsTo: [public.data, public.archive]
+            UTTypeConformsTo: [public.data, public.content]
             UTTypeTagSpecification:
               public.filename-extension: [spoolz]
+            UTTypeIconFiles: [SpoolArchive-64, SpoolArchive-320]
         # Spool opens its projects from Files and AirDrop, as a copy brought into its projects folder
         # (AppModel.openHandedFile): not in place.
         CFBundleDocumentTypes:
@@ -57,10 +59,12 @@ targets:
             LSHandlerRank: Owner
             LSTypeIsPackage: true
             LSItemContentTypes: [com.mdq3.spool.project]
+            CFBundleTypeIconFiles: [SpoolDocument-64, SpoolDocument-320]
           - CFBundleTypeName: Spool Project Archive
             CFBundleTypeRole: Editor
             LSHandlerRank: Owner
             LSItemContentTypes: [com.mdq3.spool.archive]
+            CFBundleTypeIconFiles: [SpoolArchive-64, SpoolArchive-320]
         LSSupportsOpeningDocumentsInPlace: false
         UILaunchScreen: {}
         UIStatusBarStyle: UIStatusBarStyleLightContent
@@ -130,11 +134,13 @@ targets:
             UTTypeConformsTo: [com.apple.package, public.composite-content]
             UTTypeTagSpecification:
               public.filename-extension: [spool]
+            UTTypeIconFile: SpoolDocument # App/Mac/SpoolDocument.icns: a white page, the header's tape logo, SPOOL
           - UTTypeIdentifier: com.mdq3.spool.archive
             UTTypeDescription: Spool Project Archive
-            UTTypeConformsTo: [public.data, public.archive]
+            UTTypeConformsTo: [public.data, public.content]
             UTTypeTagSpecification:
               public.filename-extension: [spoolz]
+            UTTypeIconFile: SpoolArchive # App/Mac/SpoolArchive.icns: a white page, the header's tape logo, SPOOLZ
         # Spool opens its projects (Finder, the Dock, File > Open Recent): App/Mac/ProjectFiles.
         CFBundleDocumentTypes:
           - CFBundleTypeName: Spool Project
@@ -142,10 +148,12 @@ targets:
             LSHandlerRank: Owner
             LSTypeIsPackage: true
             LSItemContentTypes: [com.mdq3.spool.project]
+            CFBundleTypeIconFile: SpoolDocument
           - CFBundleTypeName: Spool Project Archive
             CFBundleTypeRole: Editor
             LSHandlerRank: Owner
             LSItemContentTypes: [com.mdq3.spool.archive]
+            CFBundleTypeIconFile: SpoolArchive
     # The licences iOS shows in Settings, read by the Acknowledgements window (App/Mac/AboutWindows.swift). Copied by a
     # script: as a resource, XcodeGen can't reach a file inside Settings.bundle.
     postBuildScripts:

@@ -276,7 +276,7 @@ struct ProjectCard: View {
                 } else {
                     placeholder
                 }
-                ShareLink(item: SharedProject(url: project.id), preview: SharePreview(project.name)) {
+                ShareLink(item: SharedProject(url: project.id), preview: SharedProject.preview(project.name)) {
                     label("SHARE", "square.and.arrow.up", tint: Theme.ui)
                 }
                 .buttonStyle(.plain)

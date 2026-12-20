@@ -1,3 +1,4 @@
+import SwiftUI
 import CoreTransferable
 import UniformTypeIdentifiers
 
@@ -20,5 +21,11 @@ struct SharedProject: Transferable {
             SentTransferredFile(try ProjectStore.makeArchive(of: project.url))
         }
         .suggestedFileName { "\($0.name).\(ProjectStore.archiveExtension)" }
+    }
+
+    /// The share sheet's header: the project's name beside the .spoolz document icon (the Assets image matches the
+    /// icons declared for the type, App/iOS/DocumentIcons and App/Mac/SpoolArchive.icns).
+    static func preview(_ name: String) -> SharePreview<Image, Never> {
+        SharePreview(name, image: Image("SharedProject"))
     }
 }

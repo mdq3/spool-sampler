@@ -181,7 +181,11 @@ system's dialogs instead of the projects sheet. The two shape each other, so the
   unzip tool opens it), type `com.mdq3.spool.archive`, made only once a way to send it is picked (`SharedProject`,
   Transferable). Spool opens a `.spoolz` on both: the iPhone brings it into its projects folder (as a `.spool`); the
   Mac opens it as an untitled project named as it was (`AppModel.openArchive`), saved where the Save dialog says.
-  Still to do: a document icon for both types (the share sheet shows a blank one).
+  Document icons: a white page with the header's tape logo (`SpoolLogo`'s geometry) and SPOOL / SPOOLZ, as PNGs on
+  iOS (`App/iOS/DocumentIcons`, `UTTypeIconFiles` + `CFBundleTypeIconFiles`) and whole `.icns` on the Mac
+  (`App/Mac/SpoolDocument.icns`, `SpoolArchive.icns`, `UTTypeIconFile` + `CFBundleTypeIconFile`; drawn by us rather than
+  the system's page with a badge, so both platforms look the same). The share sheet's preview uses the `.spoolz` one
+  (`SharedProject` in Assets). macOS caches type icons: a Mac that saw older ones may show them until it restarts.
 - **iCloud Drive, not CloudKit.** Projects are files with large audio in them: iCloud Drive syncs files and keeps
   them in a folder the user sees (Files, Finder), downloading on demand; CloudKit would mean a database and
   re-implementing that. The app's ubiquity container's `Documents` shows as a "Spool" folder in iCloud Drive.
