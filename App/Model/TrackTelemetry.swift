@@ -77,8 +77,10 @@ final class TrackTelemetry {
     private(set) var status: TrackStatus
     /// Output peak, decaying.
     private(set) var peak: Float
-    /// Each mod slot's value now: -1…1 for an LFO, 0…1 for an envelope.
+    /// Each mod slot's value now: -1…1 for an LFO or a sequence, 0…1 for an envelope.
     private(set) var modValues: [Float]
+    /// Each sequence slot's step now (-1 for the other slots).
+    private(set) var modSteps: [Int]
     /// The compressor's gain reduction now, dB ≥ 0.
     private(set) var compReduction: Float
     /// The pad's oscilloscope trace.
@@ -91,6 +93,7 @@ final class TrackTelemetry {
         status = TrackStatus(state)
         peak = state.peak
         modValues = Self.modValues(state)
+        modSteps = Self.modSteps(state)
         compReduction = state.compReduction
         self.effective = effective.map { Cell($0) }
     }
@@ -103,6 +106,8 @@ final class TrackTelemetry {
         if s.peak != peak { peak = s.peak }
         let m = Self.modValues(s)
         if m != modValues { modValues = m }
+        let st2 = Self.modSteps(s)
+        if st2 != modSteps { modSteps = st2 }
         if s.compReduction != compReduction { compReduction = s.compReduction }
         if sc != scope { scope = sc }
         for (cell, v) in zip(effective, e) { cell.update(v) }
@@ -110,6 +115,10 @@ final class TrackTelemetry {
 
     private static func modValues(_ s: SCTrackState) -> [Float] {
         withUnsafeBytes(of: s.modValues) { Array($0.bindMemory(to: Float.self)) }
+    }
+
+    private static func modSteps(_ s: SCTrackState) -> [Int] {
+        withUnsafeBytes(of: s.modSteps) { $0.bindMemory(to: Int32.self).map(Int.init) }
     }
 
     /// Whether two plain C structs hold the same bytes (C structs aren't Equatable in Swift).

@@ -35,6 +35,10 @@ struct PageControls: View {
                     KnobGrid(params: section.params)
                 }
             }
+            // A sequence slot's steps, below its controls: taller than the half tray has left, so the tray scrolls.
+            if model.nav.page == .mod, model.seqTrigger(slot: model.nav.modSlot) != nil {
+                StepEditor(slot: model.nav.modSlot).frame(height: StepEditor.height)
+            }
         }
         .padding(.top, 4)
     }

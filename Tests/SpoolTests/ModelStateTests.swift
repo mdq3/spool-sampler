@@ -310,6 +310,46 @@ import Testing
         #expect(m.display(sc_mod_param(1, SC_MOD_TYPE), 1) == "Envelope")
     }
 
+    @Test func aSlotTurnedSequenceShowsItsControlsAndSteps() {
+        let m = AppModel.offline()
+        m.nav.modSlot = 2
+        m.set(sc_mod_param(2, SC_MOD_TYPE), Float(SC_MOD_TYPE_SEQ.rawValue))
+        #expect(m.modType(slot: 2) == SC_MOD_TYPE_SEQ)
+        #expect(m.envTrigger(slot: 2) == nil)
+        #expect(m.seqTrigger(slot: 2) == SC_ENV_LOOP) // its own trigger, starting on Loop
+        #expect(m.modDepthParam(slot: 2) == sc_mod_param(2, SC_MOD_DEPTH)) // the LFO's DEPTH
+        let ids = m.modSections.flatMap(\.params)
+        #expect(ids.contains(sc_mod_param(2, SC_MOD_SEQ_TRIGGER)) && ids.contains(sc_mod_param(2, SC_MOD_GLIDE)))
+        #expect(!ids.contains(sc_mod_param(2, SC_MOD_TRIGGER)))
+        #expect(!ids.contains(sc_mod_param(2, SC_MOD_ATTACK)))
+        #expect(m.display(sc_mod_param(2, SC_MOD_TYPE), 2) == "Sequence")
+        #expect(AppModel.seqStepParams(slot: 2).count == 8)
+        #expect(ModSlotBar.typeTag(m.modType(slot: 2)) == "SEQ")
+        #expect(ModSlotBar.typeTag(m.modType(slot: 0)) == "LFO")
+        // The envelope's Slice trigger rule holds for sequences too.
+        #expect(m.offeredChoices(sc_mod_param(2, SC_MOD_SEQ_TRIGGER))?.contains(Int(SC_ENV_SLICE.rawValue)) == false)
+        m.setMode(SC_MODE_CHOP)
+        #expect(m.offeredChoices(sc_mod_param(2, SC_MOD_SEQ_TRIGGER)) == nil)
+    }
+
+    @Test func aSequenceOnAPitchSnapsToSemitonesDepthReaches() throws {
+        let m = AppModel.offline()
+        m.set(sc_mod_param(0, SC_MOD_TYPE), Float(SC_MOD_TYPE_SEQ.rawValue))
+        #expect(m.seqSemitone(slot: 0) == nil) // on SPEED (not semitones)
+        let pitch = (1...sc_mod_dest_count()).first { sc_mod_dest_param($0) == SC_P_GRAIN_PITCH }!
+        m.set(sc_mod_param(0, SC_MOD_DEST), Float(pitch))
+        m.set(sc_mod_param(0, SC_MOD_DEPTH), 0.25) // a quarter of -24…24: a full bar is 12 semitones
+        let q = try #require(m.seqSemitone(slot: 0))
+        #expect(abs(q - 1 / 12) < 1e-6)
+        #expect(abs(StepEditor.snap(0.52, semitone: q) - 6 / 12) < 1e-6)
+        #expect(abs(StepEditor.snap(-0.97, semitone: q) + 1) < 1e-6)
+        #expect(StepEditor.snap(1.4, semitone: q) <= 1)
+        #expect(StepEditor.snap(0.33, semitone: nil) == 0.33)
+        #expect(StepEditor.snap(-2, semitone: nil) == -1)
+        m.set(sc_mod_param(0, SC_MOD_DEPTH), 0)
+        #expect(m.seqSemitone(slot: 0) == nil)
+    }
+
     @Test func theSliceTriggerIsOfferedInSliceModeOnly() {
         let m = AppModel.offline()
         let trigger = sc_mod_param(0, SC_MOD_TRIGGER)

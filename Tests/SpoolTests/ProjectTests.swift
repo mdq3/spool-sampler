@@ -49,6 +49,9 @@ import Testing
         a.set(sc_mod_param(3, SC_MOD_TRIGGER), Float(SC_ENV_LEVEL.rawValue), track: 1)
         a.set(sc_mod_param(3, SC_MOD_THRESH), -12, track: 1)
         a.set(sc_mod_param(3, SC_MOD_ENV_DEPTH), -0.75, track: 1)
+        a.set(sc_mod_param(2, SC_MOD_TYPE), Float(SC_MOD_TYPE_SEQ.rawValue), track: 1)
+        a.set(sc_mod_param(2, SC_MOD_SEQ_TRIGGER), Float(SC_ENV_CLOCK.rawValue), track: 1)
+        for (k, p) in AppModel.seqStepParams(slot: 2).enumerated() { a.set(p, Float(k % 5) / 4 - 0.5, track: 1) }
         a.set(SC_P_FX_ORDER, 123, track: 2)
         a.set(SC_G_REVERB_DECAY, 0.9)
         a.set(SC_G_MASTER, 0.6)
@@ -77,6 +80,8 @@ import Testing
         #expect(b.value(sc_mod_param(3, SC_MOD_THRESH), track: 1) == -12)
         #expect(b.value(sc_mod_param(3, SC_MOD_ENV_DEPTH), track: 1) == -0.75)
         #expect(b.envTrigger(slot: 3, track: 0) == nil)
+        #expect(b.seqTrigger(slot: 2, track: 1) == SC_ENV_CLOCK)
+        #expect(b.value(AppModel.seqStepParams(slot: 2)[3], track: 1) == 0.25)
         #expect(b.status(3) == SC_TRACK_EMPTY)
         for t in 0..<CoreEngine.trackCount {
             for i in 0..<CoreEngine.paramCount {

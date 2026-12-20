@@ -212,7 +212,9 @@ void Track::resetLfos() {
         l.rng = Rng(seed_ * 31u + (uint32_t)m * 7919u + 1u);
         modAmount_[m] = 0;
         modOut[m].store(0);
+        modStepOut[m].store(-1);
         envs_[m] = Envelope{};
+        seqs_[m] = StepSeq{};
     }
     envLevel_ = 0;
     envSlice_ = envLoop_ = INT64_MIN;
@@ -259,6 +261,7 @@ void Track::finishRecording() {
     transport_ = 1;
     lastWrite_ = -1;
     lastTrigger_ = INT64_MIN;
+    seqRestart_ = true;
     stretchRestart_ = true;
     updateWindow(1);
     seatHead(0); // at the loop start: the calipers may have been set before the take
@@ -323,6 +326,7 @@ void Track::rewind() {
     trailing_ = wasInside_ = false;
     jumpHold_ = 0;
     lastTrigger_ = INT64_MIN;
+    seqRestart_ = true;
     stretchRestart_ = true;
 }
 
@@ -351,6 +355,7 @@ void Track::launch(int cmd, int offset, double grid) {
     tapePhase_ = phaseOf(rel);
     resyncClock_ = true;
     lastTrigger_ = INT64_MIN;
+    seqRestart_ = true;
     stretchRestart_ = true;
     statusOut.store(status_);
 }
@@ -429,6 +434,7 @@ void Track::handleCommand(SCCommand cmd) {
         case SC_TRACK_STOPPED:
             status_ = SC_TRACK_PLAYING;
             playing_ = true;
+            seqRestart_ = true;
             break;
         default: break;
         }
@@ -568,7 +574,51 @@ void Track::updateParams(int n) {
         const int dest = (int)base_[modParam(m, SC_MOD_DEST)];
         const int p = modDestParam(dest);
         float value, depth;
-        if (base_[modParam(m, SC_MOD_TYPE)] > 0.5f) {
+        const int type = (int)(base_[modParam(m, SC_MOD_TYPE)] + 0.5f);
+        int seqStep = -1;
+        if (type == SC_MOD_TYPE_SEQ) {
+            StepSeq &sq = seqs_[m];
+            constexpr int steps = SC_SEQ_STEPS;
+            int step = sq.step;
+            if (seqRestart_) sq.count = -1;
+            switch ((int)base_[modParam(m, SC_MOD_SEQ_TRIGGER)]) {
+            case SC_ENV_LEVEL: {
+                const float thresh = std::pow(10.0f, base_[modParam(m, SC_MOD_THRESH)] / 20.0f);
+                if (sq.armed && envLevel_ >= thresh) {
+                    ++sq.count;
+                    sq.armed = false;
+                } else if (!sq.armed && envLevel_ < thresh * 0.5f) {
+                    sq.armed = true;
+                }
+                step = (int)(std::max<int64_t>(sq.count, 0) % steps);
+                break;
+            }
+            case SC_ENV_SLICE:
+                if ((int)base_[SC_P_MODE] == SC_MODE_CHOP) {
+                    if (sliceCrossed) step = sliceOut.load(std::memory_order_relaxed);
+                } else if (len_ > 0) {
+                    step = (int)std::floor(tapePhase_ * slices);
+                }
+                break;
+            case SC_ENV_CLOCK: {
+                const double q = (double)noteQuarters(modParam(m, SC_MOD_NOTE), base_[modParam(m, SC_MOD_NOTE)]);
+                if (clockRunning_ && q > 0) step = (int)((int64_t)std::floor(clockEnd / q) % steps);
+                break;
+            }
+            case SC_ENV_LOOP:
+                if (len_ > 0) step = (int)std::floor(tapePhase_ * steps);
+                break;
+            default: break;
+            }
+            step = ((step % steps) + steps) % steps;
+            sq.step = seqStep = step;
+            value = sq.advance(base_[modParam(m, SC_MOD_STEP1 + step)], base_[modParam(m, SC_MOD_GLIDE)], n, sr_);
+            depth = eff_[modParam(m, SC_MOD_DEPTH)];
+            envs_[m] = Envelope{};
+            lfos_[m].advance((int)base_[modParam(m, SC_MOD_SHAPE)], eff_[modParam(m, SC_MOD_RATE)],
+                             base_[modParam(m, SC_MOD_SYNC)] > 0.5f, n, sr_, loopPosition, len_ > 0 && playing_);
+        } else if (type == SC_MOD_TYPE_ENV) {
+            seqs_[m] = StepSeq{};
             Envelope &env = envs_[m];
             bool fire = false;
             switch ((int)base_[modParam(m, SC_MOD_TRIGGER)]) {
@@ -604,10 +654,13 @@ void Track::updateParams(int n) {
             const double clock = onTapeClock(p) ? nominalLoopPos_ : loopPosition;
             value = lfos_[m].advance(shape, rate, synced, n, sr_, clock, len_ > 0 && playing_);
             depth = eff_[modParam(m, SC_MOD_DEPTH)];
-            // Out of use, the envelope rests (and re-arms), so it starts from 0 when the slot becomes one.
+            // Out of use, the envelope and the sequence rest (and re-arm), so they start afresh when the slot
+            // becomes one.
             envs_[m] = Envelope{};
+            seqs_[m] = StepSeq{};
         }
         modOut[m].store(value, std::memory_order_relaxed);
+        modStepOut[m].store(seqStep, std::memory_order_relaxed);
         // An LFO that is off keeps running (so it is in phase when switched back on) but moves nothing.
         const bool on = base_[modParam(m, SC_MOD_ON)] > 0.5f;
         modAmount_[m] = p < 0 || !on ? 0.0f : depth * value;
@@ -615,6 +668,7 @@ void Track::updateParams(int n) {
         applyMod(p, depth * value);
     }
     if (clockRunning_) envPrevQ_ = clockEnd;
+    seqRestart_ = false;
     // fromNorm already rounds discrete params.
     for (int p = 0; p < SC_TRACK_PARAM_COUNT; ++p) effectiveOut[p].store(eff_[p], std::memory_order_relaxed);
     // After the telemetry, so the UI still shows the MIX a switched-off effect would have.

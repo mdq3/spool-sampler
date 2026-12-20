@@ -78,7 +78,8 @@ struct PageTray: View {
                 // to scroll; the top strip always does.
                 FXChain(trayDrag: AnyGesture(swipe(rest: rest)))
             } else {
-                // Scrolls when a page is taller than the tray; knobs keep their drags.
+                // Scrolls when a page is taller than the tray (a sequence's step editor); knobs keep their drags,
+                // so it scrolls from the space between and beside them.
                 ScrollView {
                     PageControls()
                         .padding(.bottom, 12)

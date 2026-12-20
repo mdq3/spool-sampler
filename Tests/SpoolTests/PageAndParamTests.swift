@@ -147,6 +147,24 @@ import Testing
         #expect(ids(nil).map { Page.columnSpan($0) }.reduce(0, +) == 8)
     }
 
+    @Test func aSequenceSlotShowsItsStepControls() {
+        func ids(_ trigger: SCEnvTrigger) -> [SCParamID] {
+            Page.mod.sections(mode: SC_MODE_CHOP, modSlot: 1, seqTrigger: trigger).flatMap(\.params)
+        }
+        let p = { (field: SCModField) in sc_mod_param(1, field) }
+        let seq = [p(SC_MOD_TYPE), p(SC_MOD_SEQ_TRIGGER), p(SC_MOD_DEST), p(SC_MOD_ON),
+                   p(SC_MOD_DEPTH), p(SC_MOD_GLIDE)]
+        #expect(ids(SC_ENV_LOOP) == seq)
+        #expect(ids(SC_ENV_LEVEL) == seq + [p(SC_MOD_THRESH)])
+        #expect(ids(SC_ENV_CLOCK) == seq + [p(SC_MOD_NOTE)])
+        #expect(ids(SC_ENV_SLICE) == seq + [SC_P_SLICES])
+        // The steps themselves are drawn on the step editor, not knobs.
+        #expect(!ids(SC_ENV_LOOP).contains(sc_mod_param(1, SC_MOD_STEP1)))
+        #expect(Page.modSlot(of: SC_P_MOD2_STEP8) == 1)
+        #expect(Page.modSlot(of: sc_mod_param(3, SC_MOD_STEP8)) == 3)
+        #expect(Page.isModField(SC_P_MOD3_GLIDE, SC_MOD_GLIDE))
+    }
+
     @Test func modFieldsAreRecognised() {
         #expect(Page.isModDestParam(SC_P_MOD3_DEST))
         #expect(Page.isModField(SC_P_MOD4_SYNC, SC_MOD_SYNC))

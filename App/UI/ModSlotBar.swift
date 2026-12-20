@@ -1,7 +1,7 @@
 import SamplerCore
 import SwiftUI
 
-/// The LFO page's slots, LFO 1…4 (or ENV n): each with its live value as a bar and its destination. Tap to edit one,
+/// The LFO page's slots, LFO 1…4 (or ENV n, SEQ n): each with its live value as a bar and its destination. Tap to edit one,
 /// double tap to switch it on or off.
 struct ModSlotBar: View {
     @Environment(AppModel.self) private var model
@@ -15,7 +15,7 @@ struct ModSlotBar: View {
                 // An envelope (0…1) is drawn the way its DEPTH moves things: to the left when negative.
                 let flip = model.envTrigger(slot: slot) != nil && model.value(model.modDepthParam(slot: slot)) < 0
                 VStack(spacing: 4) {
-                    Text("\(model.envTrigger(slot: slot) == nil ? "LFO" : "ENV") \(slot + 1)")
+                    Text("\(Self.typeTag(model.modType(slot: slot))) \(slot + 1)")
                         .font(Theme.Fonts.button)
                     ModSlotLevel(track: model.selected, slot: slot, on: on, flip: flip, color: accent)
                         .frame(height: 4)
@@ -38,6 +38,17 @@ struct ModSlotBar: View {
                 .accessibilityAction { model.nav.modSlot = slot }
                 .accessibilityAction(named: on ? "Turn off" : "Turn on") { model.toggleLFO(slot: slot) }
             }
+        }
+    }
+}
+
+extension ModSlotBar {
+    /// A slot's name in the bar: LFO n, ENV n or SEQ n.
+    static func typeTag(_ type: SCModType) -> String {
+        switch type {
+        case SC_MOD_TYPE_ENV: "ENV"
+        case SC_MOD_TYPE_SEQ: "SEQ"
+        default: "LFO"
         }
     }
 }

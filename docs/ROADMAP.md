@@ -64,13 +64,13 @@ Design pillars
   - [x] Launch quantize (SYNC: Off / Beat / Bar): while the clock runs, PLAY on a stopped loop and retrigger wait
         for the next beat or bar and start on it at full speed (a paused loop resumes snapped back to its beat or
         bar), so a loop brought back is in step; PLAY shows CUED meanwhile, PLAY again cancels
-  - [ ] Tape page START/END dials mirroring the waveform calipers, each free or snapped to a fraction of a bar
+  - [x] Tape page START/END dials mirroring the waveform calipers, each free or snapped to a fraction of a bar
         (1/16, 1/8, 1/4, 1/3, 1/2, 1 …): with START/END modulated, every pass plays a different in-time
         section of the loop
 - [x] Waveform calipers: drag start/end, drag inside to move the window
 - [ ] Waveform gestures: pinch to zoom, tap to set grain position
 - [ ] Better varispeed overdub (interpolated write head) and loop-seam crossfade on record end
-- [ ] Handle sample-rate changes on route change without wiping loops (resample buffers)
+- [x] Handle sample-rate changes on route change without wiping loops (resample buffers)
 - [ ] Haptics, accessibility labels, landscape/iPad layout
 - [x] Show mute/solo status in track button. Disable non-playing track buttons.
 - [x] Do not allow saving over other projects - save button only appears for loaded project.
@@ -83,9 +83,12 @@ Design pillars
   - [x] Envelopes: any LFO slot can be an envelope (TYPE), fired by the track's own level (THRESH), each slice, the
         clock (a note value) or the loop wrap; ATTACK / DECAY, bipolar DEPTH
   - [ ] Envelope SOURCE for Level: the mic input or another track (sidechain)
-  - [ ] Random walk, step pattern
+  - [x] Step pattern: a slot can be a sequence (TYPE) of 8 steps, each step picked by the loop's phase (the
+        default), the slice playing (Chop: its index), the clock's notes or each hit over THRESH; DEPTH, GLIDE; a step
+        editor under its controls (snaps to semitones on a pitch)
+  - [ ] Random walk
 - [x] Mod-of-mod (LFO → LFO rate/depth), macro knobs, per-mod smoothing/slew
-- [ ] Per-track insert FX (tape saturation model, comb/resonator)
+- [x] Per-track insert FX (tape saturation model, comb/resonator)
   - [x] Bitcrusher (bit depth + sample-rate hold) and ring modulator, before the filter, all modulatable
   - [x] Phaser (8-stage, feedback) and stereo chorus, after the ringmod, all modulatable
   - [x] Distortion (soft / hard clip, sine and triangle wavefolders, rectifier; BIAS for even harmonics), replacing the
@@ -125,7 +128,6 @@ Design pillars
 
 ## Known limitations of the first iteration
 
-- Changing the hardware sample rate (e.g. plugging in an interface) clears loops.
 - Overdub at speeds far from 1× writes sample-and-hold style (slight aliasing).
 - No autosave: unsaved work is lost when the app is killed.
-- iPhone UI is portrait-only.
+- UI is portrait-only.

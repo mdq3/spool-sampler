@@ -21,7 +21,8 @@ extern "C" {
 #define SC_NUM_MODS 4
 #define SC_MAX_GRAINS 32
 #define SC_GRAIN_HISTORY 64 /* grain spawns kept per track, see sc_grain_spawns */
-#define SC_MOD_FIELDS 13
+#define SC_MOD_FIELDS 23
+#define SC_SEQ_STEPS 8 /* a sequence slot's steps (SC_MOD_STEP1…) */
 #define SC_SCOPE_SAMPLES 2048 /* live output history per track, see sc_scope */
 #define SC_NUM_INSERTS 8        /* effects in each track's reorderable insert chain */
 #define SC_FX_ORDER_COUNT 40320 /* SC_NUM_INSERTS! orders, see SC_P_FX_ORDER */
@@ -200,16 +201,20 @@ typedef enum {
     /* modulators: SC_MOD_FIELDS params per slot, see sc_mod_param() */
     SC_P_MOD1_SHAPE, SC_P_MOD1_RATE, SC_P_MOD1_DEPTH, SC_P_MOD1_SYNC, SC_P_MOD1_DEST, SC_P_MOD1_ON,
     SC_P_MOD1_TYPE, SC_P_MOD1_TRIGGER, SC_P_MOD1_ATTACK, SC_P_MOD1_DECAY, SC_P_MOD1_THRESH, SC_P_MOD1_NOTE,
-    SC_P_MOD1_ENV_DEPTH,
+    SC_P_MOD1_ENV_DEPTH, SC_P_MOD1_SEQ_TRIGGER, SC_P_MOD1_GLIDE,
+    SC_P_MOD1_STEP1, SC_P_MOD1_STEP8 = SC_P_MOD1_STEP1 + SC_SEQ_STEPS - 1,
     SC_P_MOD2_SHAPE, SC_P_MOD2_RATE, SC_P_MOD2_DEPTH, SC_P_MOD2_SYNC, SC_P_MOD2_DEST, SC_P_MOD2_ON,
     SC_P_MOD2_TYPE, SC_P_MOD2_TRIGGER, SC_P_MOD2_ATTACK, SC_P_MOD2_DECAY, SC_P_MOD2_THRESH, SC_P_MOD2_NOTE,
-    SC_P_MOD2_ENV_DEPTH,
+    SC_P_MOD2_ENV_DEPTH, SC_P_MOD2_SEQ_TRIGGER, SC_P_MOD2_GLIDE,
+    SC_P_MOD2_STEP1, SC_P_MOD2_STEP8 = SC_P_MOD2_STEP1 + SC_SEQ_STEPS - 1,
     SC_P_MOD3_SHAPE, SC_P_MOD3_RATE, SC_P_MOD3_DEPTH, SC_P_MOD3_SYNC, SC_P_MOD3_DEST, SC_P_MOD3_ON,
     SC_P_MOD3_TYPE, SC_P_MOD3_TRIGGER, SC_P_MOD3_ATTACK, SC_P_MOD3_DECAY, SC_P_MOD3_THRESH, SC_P_MOD3_NOTE,
-    SC_P_MOD3_ENV_DEPTH,
+    SC_P_MOD3_ENV_DEPTH, SC_P_MOD3_SEQ_TRIGGER, SC_P_MOD3_GLIDE,
+    SC_P_MOD3_STEP1, SC_P_MOD3_STEP8 = SC_P_MOD3_STEP1 + SC_SEQ_STEPS - 1,
     SC_P_MOD4_SHAPE, SC_P_MOD4_RATE, SC_P_MOD4_DEPTH, SC_P_MOD4_SYNC, SC_P_MOD4_DEST, SC_P_MOD4_ON,
     SC_P_MOD4_TYPE, SC_P_MOD4_TRIGGER, SC_P_MOD4_ATTACK, SC_P_MOD4_DECAY, SC_P_MOD4_THRESH, SC_P_MOD4_NOTE,
-    SC_P_MOD4_ENV_DEPTH,
+    SC_P_MOD4_ENV_DEPTH, SC_P_MOD4_SEQ_TRIGGER, SC_P_MOD4_GLIDE,
+    SC_P_MOD4_STEP1, SC_P_MOD4_STEP8 = SC_P_MOD4_STEP1 + SC_SEQ_STEPS - 1,
     SC_TRACK_PARAM_COUNT,
 
     /* ---- global parameters (track argument ignored) ---- */
@@ -274,18 +279,30 @@ typedef enum {
        trigger fires (from wherever it is, so a fast run of triggers doesn't click), then falls back to 0 over DECAY,
        and moves its destination by ENV_DEPTH x its value (DEPTH is the LFO's). It reaches its destination the way an
        LFO does: DEST and ON are shared. Its value is in SCTrackState.modValues (0…1). */
-    SC_MOD_TYPE,        /* 0 LFO, 1 envelope (SCModType) */
+    SC_MOD_TYPE,        /* LFO, envelope or sequence (SCModType) */
     SC_MOD_TRIGGER,     /* what fires the envelope (SCEnvTrigger) */
     SC_MOD_ATTACK,      /* ms to rise to 1 */
     SC_MOD_DECAY,       /* ms to fall from 1 to near 0 (-60 dB) */
     SC_MOD_THRESH,      /* dB: SC_ENV_LEVEL fires as the track's level rises through it */
     SC_MOD_NOTE,        /* SC_ENV_CLOCK: a note value (SC_UNIT_NOTE, 0 = 1/64 … SC_NOTE_COUNT-1 = 1/1) */
-    SC_MOD_ENV_DEPTH    /* -1…1: how far, and which way, the envelope moves its destination (modulatable) */
+    SC_MOD_ENV_DEPTH,   /* -1…1: how far, and which way, the envelope moves its destination (modulatable) */
+    /* A sequence (SC_MOD_TYPE_SEQ) steps through SC_SEQ_STEPS values (STEP1…), each -1…1, moving its destination by
+       DEPTH (the LFO's) x the step, gliding to each over GLIDE. SEQ_TRIGGER (its own, so it can start on Loop while
+       an envelope's starts on Level) picks the step: Loop spreads the steps over the loop window (the tape phase),
+       Slice takes the playing slice's index (Chop: the slice that played; otherwise the slice the head is in), Clock
+       counts NOTEs from the clock's start (bar 0), Level steps on to the next on each hit over THRESH (from the first,
+       again on PLAY or a retrigger). Its step is in SCTrackState.modSteps. */
+    SC_MOD_SEQ_TRIGGER, /* what picks a sequence's step (SCEnvTrigger), Loop by default */
+    SC_MOD_GLIDE,       /* ms to move from one step's value to the next */
+    SC_MOD_STEP1,       /* -1…1, then each step in turn up to SC_MOD_STEP8 */
+    SC_MOD_STEP8 = SC_MOD_STEP1 + SC_SEQ_STEPS - 1
 } SCModField;
 
 typedef enum {
     SC_MOD_TYPE_LFO = 0,
-    SC_MOD_TYPE_ENV
+    SC_MOD_TYPE_ENV,
+    SC_MOD_TYPE_SEQ,
+    SC_MOD_TYPE_COUNT
 } SCModType;
 
 /* An envelope's trigger (SC_MOD_TRIGGER). Triggers are seen once per control block (32 frames). */
@@ -446,7 +463,8 @@ typedef struct {
     float peak;           /* output peak, decaying */
     int32_t currentSlice;
     int32_t numSlices;
-    float modValues[SC_NUM_MODS]; /* -1..1 (an LFO), 0..1 (an envelope) */
+    float modValues[SC_NUM_MODS]; /* -1..1 (an LFO), 0..1 (an envelope), -1..1 (a sequence: its glided step value) */
+    int32_t modSteps[SC_NUM_MODS]; /* a sequence's step now (0…SC_SEQ_STEPS-1); -1 for any other slot */
     float head2Playhead;  /* loop mode with HEAD 2 on: the second head, 0..1 of recorded length; -1 otherwise */
     int32_t countIn;      /* armed (counted in, see SC_G_CLICK): beats left before it starts recording (counting down to 1); else 0 */
     int32_t finishing;    /* 1 while a recording told to stop records on to its bar line (SC_P_REC_BARS) */

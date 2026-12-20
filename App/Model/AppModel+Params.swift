@@ -137,15 +137,45 @@ extension AppModel {
 
     func lfoIsOn(slot: Int, track: Int? = nil) -> Bool { value(sc_mod_param(Int32(slot), SC_MOD_ON), track: track) > 0.5 }
 
-    /// A slot's envelope trigger, or nil while the slot is an LFO.
-    func envTrigger(slot: Int, track: Int? = nil) -> SCEnvTrigger? {
-        guard value(sc_mod_param(Int32(slot), SC_MOD_TYPE), track: track) > 0.5 else { return nil }
-        return SCEnvTrigger(rawValue: UInt32(value(sc_mod_param(Int32(slot), SC_MOD_TRIGGER), track: track).rounded()))
+    /// What a slot is: an LFO, an envelope or a sequence.
+    func modType(slot: Int, track: Int? = nil) -> SCModType {
+        SCModType(rawValue: UInt32(value(sc_mod_param(Int32(slot), SC_MOD_TYPE), track: track).rounded()))
     }
 
-    /// The DEPTH that sets how far a slot moves its destination: an LFO's, or an envelope's (-1…1).
+    private func modTrigger(slot: Int, _ field: SCModField, track: Int?) -> SCEnvTrigger {
+        SCEnvTrigger(rawValue: UInt32(value(sc_mod_param(Int32(slot), field), track: track).rounded()))
+    }
+
+    /// A slot's envelope trigger, or nil while the slot isn't an envelope.
+    func envTrigger(slot: Int, track: Int? = nil) -> SCEnvTrigger? {
+        modType(slot: slot, track: track) == SC_MOD_TYPE_ENV ? modTrigger(slot: slot, SC_MOD_TRIGGER, track: track) : nil
+    }
+
+    /// What picks a sequence slot's step (its own TRIGGER, SC_MOD_SEQ_TRIGGER), or nil while the slot isn't a sequence.
+    func seqTrigger(slot: Int, track: Int? = nil) -> SCEnvTrigger? {
+        modType(slot: slot, track: track) == SC_MOD_TYPE_SEQ ? modTrigger(slot: slot, SC_MOD_SEQ_TRIGGER, track: track) : nil
+    }
+
+    /// The DEPTH that sets how far a slot moves its destination: an envelope's (-1…1), or the LFO's (an LFO and a
+    /// sequence).
     func modDepthParam(slot: Int, track: Int? = nil) -> SCParamID {
         sc_mod_param(Int32(slot), envTrigger(slot: slot, track: track) == nil ? SC_MOD_DEPTH : SC_MOD_ENV_DEPTH)
+    }
+
+    /// A sequence slot's step params, first to last.
+    static func seqStepParams(slot: Int) -> [SCParamID] {
+        (0..<Int(SC_SEQ_STEPS)).map { sc_mod_param(Int32(slot), SCModField(SC_MOD_STEP1.rawValue + UInt32($0))) }
+    }
+
+    /// A sequence aimed at semitones (a pitch): the step value one semitone takes, so the step editor can snap to
+    /// whole ones. A full bar is DEPTH's share of the destination's range: DEPTH sets how far the bars reach. Nil for
+    /// any other destination, or at DEPTH 0.
+    func seqSemitone(slot: Int, track: Int? = nil) -> Float? {
+        let dest = sc_mod_dest_param(Int32(value(sc_mod_param(Int32(slot), SC_MOD_DEST), track: track).rounded()))
+        let s = spec(dest)
+        let depth = value(sc_mod_param(Int32(slot), SC_MOD_DEPTH), track: track)
+        guard s.unit == SC_UNIT_SEMITONES, depth > 0, s.maxValue > s.minValue else { return nil }
+        return 1 / (depth * (s.maxValue - s.minValue))
     }
 
     /// A choice param's options when not all are offered: an envelope's Slice trigger only in Slice (Chop) mode; the
@@ -156,7 +186,8 @@ extension AppModel {
             return [Int(SC_COMP_KEY_SELF.rawValue), Int(SC_COMP_KEY_CLOCK.rawValue)]
                 + (0..<CoreEngine.trackCount).filter { $0 != selectedTrack }.map { first + $0 }
         }
-        guard Page.isModField(p, SC_MOD_TRIGGER), mode != SC_MODE_CHOP else { return nil }
+        guard Page.isModField(p, SC_MOD_TRIGGER) || Page.isModField(p, SC_MOD_SEQ_TRIGGER), mode != SC_MODE_CHOP
+        else { return nil }
         return [SC_ENV_LEVEL, SC_ENV_CLOCK, SC_ENV_LOOP].map { Int($0.rawValue) }
     }
 
@@ -173,7 +204,8 @@ extension AppModel {
 
     /// The controls the LFO page shows for the selected slot.
     var modSections: [ParamSection] {
-        Page.mod.sections(mode: mode, modSlot: nav.modSlot, envTrigger: envTrigger(slot: nav.modSlot))
+        Page.mod.sections(mode: mode, modSlot: nav.modSlot, envTrigger: envTrigger(slot: nav.modSlot),
+                          seqTrigger: seqTrigger(slot: nav.modSlot))
     }
 
     /// Flip an effect's ON switch on the selected track (a double tap on its block on the FX rail).

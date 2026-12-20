@@ -124,6 +124,14 @@ clock crossing a note value, or the loop wrap (the UI offers Slice only in Chop 
 The LFO page swaps the slot's controls by type (`Page.modParams`); the waveform draws each Level envelope's THRESH
 (`EnvThreshold`, on the peaks' √amplitude scale).
 Tune against `EnvelopeModTests`.
+A slot can also be a sequence (`SC_MOD_TYPE_SEQ`, `StepSeq` in `Track.hpp`): `SC_SEQ_STEPS` (8) values
+(`SC_MOD_STEP1…`, not destinations), scaled by the LFO's DEPTH and glided over GLIDE. Its own TRIGGER
+(`SC_MOD_SEQ_TRIGGER`, Loop by default; an envelope's starts on Level) picks the step rather than firing it: Loop spreads
+the steps over the tape phase, Slice takes the playing slice's index (Chop: `sliceOut`),
+Clock counts notes from bar 0, Level steps on per hit (back to the first on PLAY / retrigger, `seqRestart_`). The step
+playing is `SCTrackState.modSteps`. Its steps are set on `StepEditor` below the slot's knobs (a drag edits the one bar it starts on), 200 pt tall, so the half
+tray scrolls to it (from the space beside the knobs; the tray's height only ever depends on the page); aimed at a semitone param it snaps to whole semitones of DEPTH's reach
+(`AppModel.seqSemitone`). Tune against `SequenceModTests`.
 
 ## Real-time rules (audio thread code in the core)
 

@@ -25,8 +25,9 @@ enum Page: String, CaseIterable, Identifiable {
 
     /// The page's controls: knob grids, one per section, each under its title if it has one (TAPE's
     /// PLAYBACK / RECORDING); the FX page draws its titled sections as a rail of effects instead. `envTrigger`: the
-    /// LFO page's slot is an envelope with that trigger (nil: an LFO).
-    func sections(mode: SCPlayMode, modSlot: Int, envTrigger: SCEnvTrigger? = nil) -> [ParamSection] {
+    /// LFO page's slot is an envelope with that trigger; `seqTrigger`: a sequence with that one (both nil: an LFO).
+    func sections(mode: SCPlayMode, modSlot: Int, envTrigger: SCEnvTrigger? = nil,
+                  seqTrigger: SCEnvTrigger? = nil) -> [ParamSection] {
         switch self {
         case .tape:
             // START/END are set with the waveform calipers (still modulatable); SCRUB with the
@@ -57,7 +58,7 @@ enum Page: String, CaseIterable, Identifiable {
             // here per effect so the LFO destination list can group them.
             SCInsert.all.map { ParamSection($0.title, [$0.onParam] + $0.params + [$0.mixParam]) }
         case .mod:
-            [ParamSection(Self.modParams(slot: modSlot, envTrigger: envTrigger))]
+            [ParamSection(Self.modParams(slot: modSlot, envTrigger: envTrigger, seqTrigger: seqTrigger))]
         case .master:
             // Drawn by MixPage; the shared delay and reverb settings aren't modulatable.
             []
@@ -66,23 +67,30 @@ enum Page: String, CaseIterable, Identifiable {
 }
 
 extension Page {
-    /// An LFO slot's controls. Rows: TYPE, what it is (an LFO's SHAPE, an envelope's TRIGGER), DEST and ON; then an
-    /// LFO's RATE, DEPTH and SYNC, or an envelope's ATTACK, DECAY, DEPTH and what its trigger listens to (Level:
-    /// THRESH; Clock: the note value; Slice: the track's SLICES, the same as on the Chop page; Loop: nothing).
-    static func modParams(slot: Int, envTrigger: SCEnvTrigger?) -> [SCParamID] {
+    /// An LFO slot's controls. Rows: TYPE, what it is (an LFO's SHAPE, an envelope's or sequence's TRIGGER), DEST and
+    /// ON; then an LFO's RATE, DEPTH and SYNC, an envelope's ATTACK, DECAY and DEPTH, or a sequence's DEPTH and GLIDE,
+    /// with what the trigger listens to (Level: THRESH; Clock: the note value; Slice: the track's SLICES, the
+    /// same as on the Chop page; Loop: nothing). A sequence's steps are drawn on its step editor, below.
+    static func modParams(slot: Int, envTrigger: SCEnvTrigger?, seqTrigger: SCEnvTrigger? = nil) -> [SCParamID] {
         func f(_ field: SCModField) -> SCParamID { sc_mod_param(Int32(slot), field) }
+        func listens(_ trigger: SCEnvTrigger) -> [SCParamID] {
+            switch trigger {
+            case SC_ENV_LEVEL: [f(SC_MOD_THRESH)]
+            case SC_ENV_CLOCK: [f(SC_MOD_NOTE)]
+            case SC_ENV_SLICE: [SC_P_SLICES]
+            default: []
+            }
+        }
+        if let seqTrigger {
+            return [f(SC_MOD_TYPE), f(SC_MOD_SEQ_TRIGGER), f(SC_MOD_DEST), f(SC_MOD_ON),
+                    f(SC_MOD_DEPTH), f(SC_MOD_GLIDE)] + listens(seqTrigger)
+        }
         guard let envTrigger else {
             return [f(SC_MOD_TYPE), f(SC_MOD_SHAPE), f(SC_MOD_DEST), f(SC_MOD_ON),
                     f(SC_MOD_RATE), f(SC_MOD_DEPTH), f(SC_MOD_SYNC)]
         }
-        let listens: [SCParamID] = switch envTrigger {
-        case SC_ENV_LEVEL: [f(SC_MOD_THRESH)]
-        case SC_ENV_CLOCK: [f(SC_MOD_NOTE)]
-        case SC_ENV_SLICE: [SC_P_SLICES]
-        default: []
-        }
         return [f(SC_MOD_TYPE), f(SC_MOD_TRIGGER), f(SC_MOD_DEST), f(SC_MOD_ON),
-                f(SC_MOD_ATTACK), f(SC_MOD_DECAY), f(SC_MOD_ENV_DEPTH)] + listens
+                f(SC_MOD_ATTACK), f(SC_MOD_DECAY), f(SC_MOD_ENV_DEPTH)] + listens(envTrigger)
     }
 
     /// Whether the page's tray stands tall (up to just under the track pads) rather than half the screen.

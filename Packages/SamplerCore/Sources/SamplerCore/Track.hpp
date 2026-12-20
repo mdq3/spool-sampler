@@ -54,6 +54,31 @@ struct Envelope {
     }
 };
 
+/// Sequence modulator (SC_MOD_TYPE_SEQ): the step it is on (picked each block by its trigger, see SCModField) and its
+/// output, gliding linearly to the step's value over GLIDE.
+struct StepSeq {
+    int step = 0;
+    int64_t count = -1;  // SC_ENV_LEVEL: hits since PLAY or a retrigger, less one
+    bool armed = true;   // SC_ENV_LEVEL: as Envelope::armed
+    bool started = false; // has a value (the first block jumps to its step)
+    float value = 0, target = 0, rate = 0; // rate: per ms
+
+    float advance(float stepValue, float glideMs, int frames, float sr) {
+        if (!started || glideMs <= 0.0f) {
+            started = true;
+            value = target = stepValue;
+            return value;
+        }
+        if (stepValue != target) {
+            target = stepValue;
+            rate = std::fabs(target - value) / glideMs;
+        }
+        const float move = rate * (float)frames / sr * 1000.0f;
+        value = value < target ? std::min(target, value + move) : std::max(target, value - move);
+        return value;
+    }
+};
+
 class Track {
 public:
     Track() = default;
@@ -149,6 +174,7 @@ public:
     std::atomic<float> head2PlayheadOut{-1};
     std::atomic<float> compReductionOut{0}; // dB
     std::atomic<float> modOut[SC_NUM_MODS];
+    std::atomic<int> modStepOut[SC_NUM_MODS]; // a sequence's step, -1 for any other slot
     std::atomic<int> grainCountOut{0};
     std::atomic<float> grainPosOut[SC_MAX_GRAINS];
     // Grain spawn history (sc_grain_spawns): spawn i lives at i % SC_GRAIN_HISTORY; grainSpawns = spawns so far.
@@ -349,6 +375,8 @@ private:
 
     LFO lfos_[SC_NUM_MODS];
     Envelope envs_[SC_NUM_MODS];
+    StepSeq seqs_[SC_NUM_MODS];
+    bool seqRestart_ = false; // PLAY or a retrigger since the last block: Level sequences start from their first step
     // Envelope triggers (updateEnvTriggers): the track's level (a peak follower on its source, before the inserts,
     // as of the last block), the slice and loop the head was in, whether a Chop slice played since the last block,
     // and the clock's position at the end of the last block (quarters, -1: just started).
