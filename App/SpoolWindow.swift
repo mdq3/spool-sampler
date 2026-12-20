@@ -1,9 +1,9 @@
 import PlatformUI
 import SwiftUI
 
-@main
-struct SpoolApp: App {
-    @State private var model = AppModel()
+/// The app's one window, the same on every platform. Each platform's `@main` (App/iOS, App/Mac) builds on it.
+struct SpoolWindow: Scene {
+    let model: AppModel
 
     private static var isRunningTests: Bool {
         ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
@@ -15,6 +15,7 @@ struct SpoolApp: App {
                 .environment(model)
                 // A Mac window no smaller than the smallest phone the layout is checked on (docs/LAYOUT_TESTING.md).
                 .desktopWindowMinSize(width: 375, height: 667)
+                .onPlainKey { model.handleKey($0) }
                 .task {
                     // Unit tests run inside the app: leave the audio (and its mic prompt) off.
                     guard !Self.isRunningTests else { return }
@@ -24,9 +25,6 @@ struct SpoolApp: App {
                     await model.start()
                 }
         }
-        // On the Mac: a window the shape of a large phone to start with, and only the one (one engine, one window).
-        .defaultSize(width: 440, height: 920)
-        .windowResizability(.contentMinSize)
-        .commands { CommandGroup(replacing: .newItem) {} }
+        .commands { SpoolCommands(model: model) }
     }
 }

@@ -120,6 +120,8 @@ Design pillars
 - [ ] Ableton Link
 - [ ] AUv3 version of the engine
 - [ ] macOS app (native SwiftUI target sharing the code; plan in `docs/MACOS.md`)
+  - [ ] Projects as files with the native Save / Open dialogs on the Mac (`docs/MACOS.md`, to do)
+  - [ ] Pointer cursors by what is under the mouse on the Mac (`docs/MACOS.md`, to do)
 - [ ] Inter-app/AirPlay routing polish, Bluetooth latency compensation
 
 ## Product website

@@ -83,6 +83,43 @@ import Testing
         #expect(!plan.sameDevices(as: noMic))
     }
 
+    @Test func aChosenDeviceIsUsedOverTheDefault() throws {
+        let plan = try #require(DevicePlan.make(devices: Self.all, defaultOutput: 84, defaultInput: 91, micGranted: true,
+                                                output: .device(uid: "BuiltInHeadphoneOutputDevice"),
+                                                input: .device(uid: "USB-Interface")))
+        #expect(plan.output == Self.headphones)
+        #expect(plan.input == Self.interface)
+        #expect(plan.needsAggregate)
+    }
+
+    @Test func aChosenDeviceThatIsGoneFallsBackToTheDefault() throws {
+        let plan = try #require(DevicePlan.make(devices: Self.all, defaultOutput: 84, defaultInput: 91, micGranted: true,
+                                                output: .device(uid: "Unplugged"), input: .device(uid: "Unplugged")))
+        #expect(plan.output == Self.speakers)
+        #expect(plan.input == Self.mic)
+    }
+
+    @Test func aDeviceIsOnlyChosenForASideItHas() throws {
+        // The mic has no output: chosen as the output it falls back to the default.
+        let plan = try #require(DevicePlan.make(devices: Self.all, defaultOutput: 84, defaultInput: 91, micGranted: true,
+                                                output: .device(uid: "BuiltInMicrophoneDevice")))
+        #expect(plan.output == Self.speakers)
+    }
+
+    @Test func noInputRunsOutputOnly() throws {
+        let plan = try #require(DevicePlan.make(devices: Self.all, defaultOutput: 84, defaultInput: 91, micGranted: true,
+                                                input: .none))
+        #expect(plan.input == nil)
+        #expect(!plan.needsAggregate)
+    }
+
+    @Test func choicesSurviveSaving() {
+        for c in [DeviceChoice.systemDefault, .none, .device(uid: "USB-Interface")] {
+            #expect(DeviceChoice(saved: c.saved) == c)
+        }
+        #expect(DeviceChoice(saved: nil) == .systemDefault)
+    }
+
     @Test func roundTripIsBothLatenciesPlusABuffer() throws {
         let plan = try #require(DevicePlan.make(devices: Self.all, defaultOutput: 84, defaultInput: 91, micGranted: true))
         #expect(plan.ioLatency(bufferFrames: 256) == (70 + 74 + 690) + (50 + 1439) + 256)

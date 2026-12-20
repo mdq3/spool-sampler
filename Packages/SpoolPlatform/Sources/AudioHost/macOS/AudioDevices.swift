@@ -109,6 +109,11 @@ enum AudioDevices {
 
     private static let aggregatePrefix = "com.mdq3.spool.aggregate."
 
+    /// The devices there are, leaving out the aggregates this app makes (each run makes a new one).
+    static func allInfo() -> [DeviceInfo] {
+        all().map(info).filter { !$0.uid.hasPrefix(aggregatePrefix) }
+    }
+
     static func destroyAggregate(_ id: AudioObjectID) {
         AudioHardwareDestroyAggregateDevice(id)
     }

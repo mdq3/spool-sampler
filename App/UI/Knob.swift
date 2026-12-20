@@ -1,6 +1,8 @@
+import PlatformUI
 import SwiftUI
 
-/// Rotary knob: drag vertically to change, double-tap to reset.
+/// Rotary knob: drag vertically to change, double-tap to reset. On the Mac also the scroll wheel, and ⇧ or ⌥ held for
+/// finer steps (dragging or scrolling).
 /// Always shows a bead at the live (post-modulation) value. Disabled: the arc and bead fade back, the centre text
 /// stays legible, and it ignores input.
 struct Knob: View {
@@ -16,9 +18,23 @@ struct Knob: View {
     var travel: Float = 220
     let onChange: (Float) -> Void
 
-    /// Normalized value when the current drag began; nil when the knob isn't held. A gesture state
-    /// so it also resets when the drag is cancelled (e.g. taken over by a scroll).
-    @GestureState private var dragStartNorm: Float?
+    /// Where the current drag is measured from; nil when the knob isn't held. A gesture state so it also resets when
+    /// the drag is cancelled (e.g. taken over by a scroll).
+    @GestureState private var anchor: DragAnchor?
+
+    /// The value and the drag's translation it is measured from, re-taken whenever fine steps are turned on or off
+    /// mid-drag so the knob carries on from where it is rather than jumping.
+    private struct DragAnchor {
+        var norm: Float
+        var translation: CGSize
+        var fine: Bool
+    }
+
+    /// A trackpad's scroll on a discrete knob left over from the last event (less than a step).
+    @State private var scrollCarry: Float = 0
+
+    /// Fine steps are this many times smaller.
+    private static let fineFactor: Float = 8
 
     private static let startAngle = 135.0
     private static let sweep = 270.0
@@ -58,12 +74,15 @@ struct Knob: View {
             // High priority so a drag that starts on the knob turns it instead of scrolling the page.
             .highPriorityGesture(drag(currentNorm: norm))
             .onTapGesture(count: 2) { onChange(spec.defaultValue) }
+            .onScrollWheel(isEnabled: !disabled) { scrolled($0, currentNorm: norm) }
 
             Text(label)
                 .font(Theme.Fonts.label)
                 .foregroundStyle(Theme.dim)
                 .lineLimit(1)
         }
+        // The full name on hover (Mac, iPad pointer): the knob's label is the short one.
+        .help(spec.name)
         .accessibilityElement()
         .accessibilityLabel(spec.name)
         .accessibilityValue(valueText)
@@ -78,12 +97,37 @@ struct Knob: View {
 
     private func drag(currentNorm: Float) -> some Gesture {
         DragGesture(minimumDistance: 2)
-            .updating($dragStartNorm) { g, start, _ in
-                if start == nil { start = currentNorm }
-                let delta = Float(-g.translation.height + g.translation.width * 0.3) / travel
-                let n = min(1, max(0, (start ?? currentNorm) + delta))
-                onChange(spec.fromNorm(n))
+            .updating($anchor) { g, anchor, _ in
+                let fine = PointerModifiers.fine
+                if anchor == nil || anchor?.fine != fine {
+                    anchor = DragAnchor(norm: currentNorm, translation: g.translation, fine: fine)
+                }
+                guard let a = anchor else { return }
+                let moved = -(g.translation.height - a.translation.height) + (g.translation.width - a.translation.width) * 0.3
+                let delta = Float(moved) / travel / (fine ? Self.fineFactor : 1)
+                onChange(spec.fromNorm(min(1, max(0, a.norm + delta))))
             }
+    }
+
+    /// The scroll wheel (Mac): a notch is a step of a discrete knob, or 1/50 of the travel; a trackpad moves it as a
+    /// drag of the same distance would.
+    private func scrolled(_ step: ScrollWheelStep, currentNorm: Float) {
+        let delta: Float
+        if spec.isDiscrete {
+            // One value per notch; on a trackpad, one per 12 points, the remainder kept for the next event.
+            let units = step.isPrecise ? Float(step.deltaY) / 12 + scrollCarry : Float(step.deltaY.sign == .minus ? -1 : 1)
+            let whole = units.rounded(.towardZero)
+            scrollCarry = step.isPrecise ? units - whole : 0
+            guard whole != 0 else { return }
+            onChange(min(spec.maxValue, max(spec.minValue, value + whole)))
+            return
+        } else if step.isPrecise {
+            delta = Float(step.deltaY) / travel
+        } else {
+            delta = Float(step.deltaY) / 50
+        }
+        let n = currentNorm + delta / (step.fine ? Self.fineFactor : 1)
+        onChange(spec.fromNorm(min(1, max(0, n))))
     }
 
     private func angle(_ norm: Float) -> Angle {

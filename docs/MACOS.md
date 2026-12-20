@@ -117,7 +117,8 @@ Done: `SpoolMac` / `SpoolMacTests` targets (product and module both named Spool,
 `HALDriver` on the default devices; `DevicePlan` tests; the window (`defaultSize`, min size, no New Window). The
 gesture shims became view modifiers (`.tapOrDoubleTap`, `.holdDrag`): attaching an `NSGestureRecognizerRepresentable`
 with `.gesture` needs macOS 26, so on macOS they are plain SwiftUI gestures (a mouse has no scroll-versus-tap
-conflict). The app tests pass on both platforms. Still to check by hand: a mic take, an overdub, save / load.
+conflict). The app tests pass on both platforms. Checked by hand: mic takes, the FX rail (click, double click, drag). Still to
+check: save / load.
 
 Learnt the hard way: HAL change notifications come for many reasons, our own aggregate settling in among them.
 Restarting on each one looped (a fresh aggregate every ~40 ms, the clock stalled, takes cut off). The driver now
@@ -134,12 +135,49 @@ Planned:
 - Done when: records from the mic, loops, saves / loads a project; `swift test` (both packages) and both app test
   bundles pass. Bonus: app tests on the Mac run without a simulator.
 
-### 3. Device choice and Mac interactions
-- Settings window (⌘,): input and output pickers (following the system default unless one is picked; remembered by
-  device UID), buffer size 64…1024, echo cancel Auto / On / Off (display speakers next to the built-in mic also leak).
-- Knobs: scroll wheel turns them, ⌥-drag fine. Key commands with a menu (`CommandMenu`, also on iPad keyboards):
-  Space play / stop, R record, 1–4 tracks, ←/→ pages, Esc folds the tray, ⌘N / ⌘O / ⌘S / ⇧⌘S. Pointer cursors and
-  `.help` tooltips.
+### 3. Device choice and Mac interactions — built (2026-12-20)
+Done:
+- Each platform has its own `@main` (`App/iOS/SpoolApp.swift`, `App/Mac/SpoolApp.swift`) over the shared
+  `SpoolWindow` scene, so the Mac's Settings scene stays in `App/Mac/` and the shared code has no `#if os`.
+- Settings window (⌘,), `App/Mac/AudioSettingsView.swift` over `AudioEngine.devices` (`AudioDeviceSettings`,
+  `@Observable`, in AudioHost/macOS): output and input pickers (System Default, following it, unless a device is
+  picked; remembered by UID, with its name shown while it's unplugged; input None closes the mic), buffer size
+  64…1024 (default 256), and what is running (devices, rate, buffer, round trip). A change restarts audio, ending any
+  take. `DevicePlan.make` takes the choices; a chosen device that is gone, or lacks that side, falls back to the
+  default. Tested (`DevicePlanTests`, `AudioDeviceSettingsTests`).
+- Knobs: the scroll wheel turns them (a notch is a step of a discrete knob or 1/50 of the travel; a trackpad as a
+  drag of the same distance), ⇧ or ⌥ held for steps 8× finer, dragging or scrolling (re-anchored mid-drag, no
+  jump); full name as a tooltip. Shims: `.onScrollWheel`, `PointerModifiers.fine`.
+- Single keys (`AppModel.handleKey`, `KeyCommandTests`): Space play / pause, R record, S stop, 1–4 tracks, ← →
+  pages (the first opens the tray), Esc folds it. They come through `.onPlainKey`, a key monitor that stands aside
+  while a text field is typed in or a sheet is up: as menu shortcuts they'd fire while a project is being named.
+- Menus (`SpoolCommands`, shared, so an iPad keyboard gets them too): File New Project ⌘N, Projects… ⌘O, Save ⌘S
+  (an untitled project is named first), Save As New… ⇧⌘S; Transport (Play / Pause, Record, Stop); Track 1–4 ⌘1–⌘4.
+  They open the projects sheet through `Navigation.projects` (`ProjectsRequest`), which goes straight to the prompt.
+- The projects sheet has a Done button on the Mac (`.sheetCloseButton`, Esc) and a minimum size.
+- Tooltips with the keys on the transport buttons.
+
+Left from the plan: echo cancel Auto / On / Off in Settings (external speakers beside the built-in mic leak too; it
+runs only for the built-in speaker now). Pointer cursors: none yet (see the to-do below).
+
+### To do: native file dialogs for projects (macOS)
+Save and open projects with the system's dialogs (`NSSavePanel` / `NSOpenPanel`, or SwiftUI's `fileExporter` /
+`fileImporter`) instead of the projects sheet: a project becomes a file (a package: the project JSON and its samples)
+wherever the user puts it, with Open Recent, the window's title and proxy icon, and the edited dot. Worth weighing
+`DocumentGroup` (save, autosave, revert and versions for free), against the one-engine, one-window rule. ⌘N / ⌘O /
+⌘S / ⇧⌘S then map to New / Open… / Save / Save As…. Today's `ProjectStore` keeps a folder of projects in the app's
+container; the Mac's projects would need moving out, or importing once. The sandbox already has
+`files.user-selected.read-write`. iOS keeps the projects sheet (or later moves to the Files app's picker).
+
+### To do: pointer cursors (macOS)
+The cursor shows what a drag or click there does, as Mac apps do: the arrow over plain controls, a left-right resize
+cursor over the waveform's calipers (START / END) and the sample editor's handles, an open / closed hand over what is
+dragged around (the FX rail's blocks while held, the tray's grab handle), up-down resize over knobs and faders (their
+drag is vertical), a crosshair or I-beam over the waveform where a click scrubs or places, and the pointing hand over
+links. On macOS 15 SwiftUI's `.pointerStyle(_:)` covers these (`.frameResize(position:)`, `.grabIdle` /
+`.grabActive`, `.columnResize`, `.rowResize`…); a PlatformUI shim (`.cursor(_:)`, nothing on iOS, or the iPad's
+`.hoverEffect` later) keeps them out of the shared views' `#if os`. Hit areas follow the views' own (`contentShape`),
+so a caliper's wider touch target shows the cursor where it can be grabbed.
 
 ### 4. Desktop layout (later)
 A wide window with the device page beside the waveform, designed together with the iPad / landscape roadmap item. Mac

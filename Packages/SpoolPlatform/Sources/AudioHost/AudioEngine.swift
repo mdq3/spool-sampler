@@ -30,7 +30,7 @@ public final class AudioEngine {
     /// The system showed its own microphone prompt this launch (only ever once per install).
     public private(set) var micAskedThisLaunch = false
 
-    private var driver: Driver!
+    private(set) var driver: Driver!
 
     public init(core: some AudioHostCore) {
         driver = Driver(core: core) { [weak self] status in

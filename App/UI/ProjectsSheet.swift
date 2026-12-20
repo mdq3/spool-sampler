@@ -4,12 +4,12 @@ import SwiftUI
 /// Header button: the current project's name (or UNTITLED); opens the projects sheet.
 struct ProjectButton: View {
     @Environment(AppModel.self) private var model
-    @State private var showing = false
 
     var body: some View {
+        @Bindable var nav = model.nav
         Button {
             model.refreshProjects()
-            showing = true
+            model.nav.projects = .browse
         } label: {
             HStack(spacing: 6) {
                 Image(systemName: "folder")
@@ -26,8 +26,8 @@ struct ProjectButton: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel("Projects")
-        .sheet(isPresented: $showing) {
-            ProjectsSheet()
+        .sheet(isPresented: Binding(get: { nav.projects != nil }, set: { if !$0 { nav.projects = nil } })) {
+            ProjectsSheet(opening: nav.projects ?? .browse)
                 .presentationDetents([.large])
                 .presentationBackground(Theme.background)
         }
@@ -37,6 +37,9 @@ struct ProjectButton: View {
 /// Save as a new project, and a card per saved project with Load and Delete; the open project's card
 /// also has Save (over it). Other projects can't be saved over.
 struct ProjectsSheet: View {
+    /// What it was opened for: a menu command goes straight to its prompt.
+    var opening: ProjectsRequest = .browse
+
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
 
@@ -59,10 +62,7 @@ struct ProjectsSheet: View {
                         topButton("New Project", "doc") {
                             if model.hasUnsavedChanges { confirmingNew = true } else { startNew() }
                         }
-                        topButton("Save As New…", "plus") {
-                            newName = model.currentProject.map { "\($0.name) copy" } ?? ""
-                            naming = true
-                        }
+                        topButton("Save As New…", "plus") { askName() }
                     }
 
                     VStack(alignment: .leading, spacing: 2) {
@@ -113,7 +113,17 @@ struct ProjectsSheet: View {
                 .background(Theme.background)
                 .accessibilityHidden(true)
         }
-        .onAppear { unsaved = model.hasUnsavedChanges }
+        .onAppear {
+            unsaved = model.hasUnsavedChanges
+            switch opening {
+            case .browse: break
+            case .newProject: if unsaved { confirmingNew = true } else { startNew() }
+            case .saveAsNew: askName()
+            case .failed(let message): errorText = message
+            }
+        }
+        .sheetCloseButton()
+        .desktopWindowMinSize(width: 420, height: 560)
         .alert("Start a New Project?", isPresented: $confirmingNew) {
             Button("New Project", role: .destructive) { startNew() }
             Button("Cancel", role: .cancel) {}
@@ -147,6 +157,11 @@ struct ProjectsSheet: View {
         } message: {
             Text(errorText ?? "")
         }
+    }
+
+    private func askName() {
+        newName = model.currentProject.map { "\($0.name) copy" } ?? ""
+        naming = true
     }
 
     private func startNew() {

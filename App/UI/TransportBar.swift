@@ -16,6 +16,7 @@ struct TransportBar: View {
                 model.transport(SC_CMD_RECORD)
             }
             .disabled(st.isFinishing) // finishing the bar: greyed until it stops on the bar line
+            .help("Record or overdub the selected track (R)") // the keys: AppModel.handleKey
             // PLAY / STOP drive every track at once; solo or mute to hear one alone.
             let states = model.tracks.map(\.status)
             let pauses = model.playPauses
@@ -29,11 +30,13 @@ struct TransportBar: View {
             }
             .disabled(allEmpty)
             .accessibilityLabel(pauses ? "Pause all tracks" : "Play all tracks")
+            .help("Play or pause every track (Space)")
             PadButton(title: "STOP", systemImage: "stop.fill", tint: accent, lit: false, height: 64) {
                 model.stopAll()
             }
             .disabled(allEmpty)
             .accessibilityLabel("Stop all tracks")
+            .help("Stop every track, back to its loop start (S)")
             ClearButton(trackNumber: model.selectedTrack + 1) { model.clearTrack() }
                 .disabled(st.isEmpty)
         }

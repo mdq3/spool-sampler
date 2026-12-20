@@ -21,6 +21,37 @@ struct DeviceInfo: Equatable, Sendable {
     var inputLatency: Int
 }
 
+/// A device the user chose for output or input: the system's default (following it as it changes), a device by its
+/// UID (kept across launches and reconnections), or, for the input only, none (output only, the mic closed).
+public enum DeviceChoice: Hashable, Sendable {
+    case systemDefault
+    case none
+    case device(uid: String)
+
+    /// The chosen device among `devices`, if it is one and is connected.
+    func pick(from devices: [DeviceInfo]) -> DeviceInfo? {
+        guard case .device(let uid) = self else { return nil }
+        return devices.first { $0.uid == uid }
+    }
+
+    /// As saved in the user defaults: "" the default, "-" none, else the UID.
+    var saved: String {
+        switch self {
+        case .systemDefault: ""
+        case .none: "-"
+        case .device(let uid): uid
+        }
+    }
+
+    init(saved: String?) {
+        switch saved {
+        case nil, "": self = .systemDefault
+        case "-": self = .none
+        case let uid?: self = .device(uid: uid)
+        }
+    }
+}
+
 /// Which devices the driver opens and how, decided from the devices there are.
 struct DevicePlan: Equatable, Sendable {
     var output: DeviceInfo
@@ -31,11 +62,16 @@ struct DevicePlan: Equatable, Sendable {
     /// aggregate device, with the output as its clock (docs/MACOS.md).
     var needsAggregate: Bool { input.map { $0.id != output.id } ?? false }
 
-    /// The devices to use: the system's default output, and its default input if the mic may be used.
+    /// The devices to use: the chosen ones (`AudioDeviceSettings`), or the system's defaults where the choice is the
+    /// default or its device isn't connected; the input only if the mic may be used and isn't turned off.
     static func make(devices: [DeviceInfo], defaultOutput: AudioObjectID, defaultInput: AudioObjectID,
-                     micGranted: Bool) -> DevicePlan? {
-        guard let output = devices.first(where: { $0.id == defaultOutput && $0.outputChannels > 0 }) else { return nil }
-        let input = micGranted ? devices.first { $0.id == defaultInput && $0.inputChannels > 0 } : nil
+                     micGranted: Bool, output chosenOutput: DeviceChoice = .systemDefault,
+                     input chosenInput: DeviceChoice = .systemDefault) -> DevicePlan? {
+        let outputs = devices.filter { $0.outputChannels > 0 }, inputs = devices.filter { $0.inputChannels > 0 }
+        guard let output = chosenOutput.pick(from: outputs) ?? outputs.first(where: { $0.id == defaultOutput })
+        else { return nil }
+        let input = micGranted && chosenInput != .none
+            ? chosenInput.pick(from: inputs) ?? inputs.first { $0.id == defaultInput } : nil
         return DevicePlan(output: output, input: input)
     }
 

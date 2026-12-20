@@ -30,3 +30,29 @@ extension View {
         #endif
     }
 }
+
+extension View {
+    /// A Done button for a sheet (macOS: a sheet can't be swiped down, and Esc closes it through this button). iOS
+    /// sheets are swiped down: nothing is added.
+    public func sheetCloseButton() -> some View {
+        #if os(macOS)
+        modifier(SheetCloseButton())
+        #else
+        self
+        #endif
+    }
+}
+
+#if os(macOS)
+private struct SheetCloseButton: ViewModifier {
+    @Environment(\.dismiss) private var dismiss
+
+    func body(content: Content) -> some View {
+        content.toolbar {
+            ToolbarItem(placement: .cancellationAction) {
+                Button("Done") { dismiss() }
+            }
+        }
+    }
+}
+#endif

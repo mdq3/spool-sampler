@@ -2,6 +2,15 @@ import Observation
 import SamplerCore
 import SwiftUI
 
+/// Why the projects sheet was opened: to browse (the header's button, File > Projects…), or straight into one of its
+/// prompts (the File menu's New Project with unsaved changes, Save As New…, or a save that failed).
+enum ProjectsRequest: Equatable {
+    case browse
+    case newProject
+    case saveAsNew
+    case failed(String)
+}
+
 /// Where the user is: the page tray (open or not, on which page, its drag) and what each page has picked (LFO slot,
 /// effect, MIX tab, EQ node). The selected track is the model's (`AppModel.selectedTrack`): it is what the pages edit.
 @Observable @MainActor
@@ -22,6 +31,8 @@ final class Navigation {
     var mixTab: MixTab = .mixer
     /// The EQ node picked on its graph.
     var eqBand: EQBand = .band2
+    /// The projects sheet is up, and what it was opened for (the header's button, or a menu command).
+    var projects: ProjectsRequest?
 
     /// Whether the tray stands tall (up to just under the track pads) rather than half the screen.
     var trayIsTall: Bool { page.tallTray }

@@ -17,8 +17,8 @@ private let log = Logger(subsystem: "com.mdq3.spool", category: "audio")
 /// callback (`sc_render`), with the same frame count.
 @MainActor
 final class HALDriver: AudioDriver {
-    /// Frames per I/O cycle asked of the device: about 5 ms at 48 kHz, as on iOS.
-    static let bufferFrames: UInt32 = 256
+    /// The devices and buffer size to use, and what is running (`AudioEngine.devices`).
+    let settings = AudioDeviceSettings()
 
     private var status: AudioEngine.Status = .idle
     private let report: (AudioEngine.Status) -> Void
@@ -46,10 +46,12 @@ final class HALDriver: AudioDriver {
     init(core: any AudioHostCore, report: @escaping (AudioEngine.Status) -> Void) {
         self.core = core
         self.report = report
+        settings.onChange = { [weak self] in self?.settingsChanged() }
     }
 
     func start(micGranted: Bool) async {
         self.micGranted = micGranted
+        settings.micGranted = micGranted
         restart("start, mic \(micGranted ? "granted" : "not granted")")
         await job?.value
         installListeners()
@@ -119,7 +121,7 @@ final class HALDriver: AudioDriver {
         if abs(core.sampleRate - rate) > 0.5 {
             core.setSampleRate(rate) // audio is stopped here
         }
-        let frames = AudioDevices.setBufferFrames(device, Self.bufferFrames)
+        let frames = AudioDevices.setBufferFrames(device, UInt32(settings.bufferFrames))
 
         var description = AudioComponentDescription(
             componentType: kAudioUnitType_Output, componentSubType: kAudioUnitSubType_HALOutput,
@@ -163,6 +165,9 @@ final class HALDriver: AudioDriver {
         listenToDevices([plan.output.id] + (planned?.input.map { [$0.id] } ?? []))
         activity = ProcessInfo.processInfo.beginActivity(options: [.userInitiated, .latencyCritical],
                                                          reason: "Playing and recording audio")
+        settings.setRunning(.init(output: plan.output.name, input: inputChannels > 0 ? plan.input?.name : nil,
+                                  sampleRate: rate, bufferFrames: Int(frames),
+                                  roundTripFrames: plan.ioLatency(bufferFrames: Int(frames))))
         log.info("""
             running: \(plan.output.name, privacy: .public) \(rate) Hz, input \(plan.input?.name ?? "none", privacy: .public) \
             (\(inputChannels) ch\(self.aggregate != nil ? ", aggregate" : "", privacy: .public)), \(frames) frames, \
@@ -172,6 +177,7 @@ final class HALDriver: AudioDriver {
     }
 
     private func stopIO() {
+        settings.setRunning(nil)
         AudioDevices.stopListening(deviceListeners)
         deviceListeners = []
         if let unit {
@@ -234,9 +240,19 @@ final class HALDriver: AudioDriver {
         restart(reason)
     }
 
+    /// The plan for the devices there are now and the user's choices; refreshes the settings' device lists too.
     private func currentPlan() -> DevicePlan? {
-        DevicePlan.make(devices: AudioDevices.all().map(AudioDevices.info), defaultOutput: AudioDevices.defaultOutput,
-                        defaultInput: AudioDevices.defaultInput, micGranted: micGranted)
+        let devices = AudioDevices.allInfo()
+        let defaultOutput = AudioDevices.defaultOutput, defaultInput = AudioDevices.defaultInput
+        settings.refresh(devices: devices, defaultOutput: defaultOutput, defaultInput: defaultInput)
+        return DevicePlan.make(devices: devices, defaultOutput: defaultOutput, defaultInput: defaultInput,
+                               micGranted: micGranted, output: settings.output, input: settings.input)
+    }
+
+    /// A device or the buffer size was chosen in Settings.
+    private func settingsChanged() {
+        core.finishTakes()
+        restart("settings changed")
     }
 
     private func becameActive() {
@@ -244,6 +260,7 @@ final class HALDriver: AudioDriver {
         let failed = if case .failed = status { true } else { false }
         guard granted != micGranted || failed else { return }
         micGranted = granted
+        settings.micGranted = granted
         restart("became active, mic \(granted ? "granted" : "not granted")")
     }
 

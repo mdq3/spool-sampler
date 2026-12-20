@@ -13,7 +13,9 @@ See `docs/ROADMAP.md` for the plan and what is done.
 ```
 project.yml                      XcodeGen spec (the .xcodeproj is generated, not committed)
 App/                             SwiftUI app: target "Spool" (iOS) and "SpoolMac" (macOS), the same sources
-  SpoolApp.swift                 entry point
+  SpoolWindow.swift              the window scene, shared; each platform's @main builds on it:
+  iOS/SpoolApp.swift             iOS target only
+  Mac/SpoolApp.swift             macOS target only (+ the Settings window, AudioSettingsView)
   Audio/CoreEngine.swift         Swift wrapper over the C API (main thread side); the audio host's `AudioHostCore`
   Model/AppModel.swift           @Observable UI state; mirrors params, polls telemetry at ~30 Hz
   Model/AppModel+*.swift         its param helpers, transport, EQ curves (Project.swift: save / load)
@@ -21,7 +23,7 @@ App/                             SwiftUI app: target "Spool" (iOS) and "SpoolMac
   Model/ParamSpec.swift          param metadata (read from the core) + display formatting
   Model/Page.swift               which params appear on each device page
   UI/                            views: track pads, waveform, transport, knob grid
-  Mac/                           macOS target only: Info.plist, entitlements, About panel credits
+  Mac/                           macOS target only: entry point, Settings window, Info.plist, entitlements, credits
 Packages/SamplerCore/            Swift package with the C++ DSP core
   Sources/SamplerCore/include/sampler_core.h   THE public C API (only thing Swift sees)
   Sources/SamplerCore/*.cpp/.hpp               DSP implementation (C++20)
@@ -32,11 +34,13 @@ Packages/SpoolPlatform/          everything that differs between iOS and macOS (
                                  iOS/SessionDriver (AVAudioSession + AVAudioEngine: sink node -> core -> source node),
                                  macOS/HALDriver (one AUHAL unit, full duplex, on the default devices; two devices are
                                  joined in a private aggregate; AVAudioEngine can't, docs/MACOS.md), macOS/AudioDevices
-                                 (HAL calls), macOS/DevicePlan (pure decisions, tested); RealtimeIO: the cycle's C calls
+                                 (HAL calls), macOS/DevicePlan (pure decisions, tested), macOS/AudioDeviceSettings
+                                 (device / buffer choices, `AudioEngine.devices`); RealtimeIO: the cycle's C calls
   Sources/PlatformUI/            SwiftUI shims: Color(light:dark:), Image.template, .tapOrDoubleTap, .holdDrag,
                                  .contextMenuPreviewShape, .inlineNavigationTitle, .desktopWindowMinSize,
-                                 CornerInsetReader, SystemSettings, AppActivity
-  Tests/AudioHostTests/          DevicePlan tests (swift test, macOS)
+                                 CornerInsetReader, SystemSettings, AppActivity, .onScrollWheel, PointerModifiers,
+                                 .onPlainKey (single-key commands, AppModel.handleKey), .sheetCloseButton
+  Tests/AudioHostTests/          DevicePlan, AudioDeviceSettings tests (swift test, macOS)
 Tests/SpoolTests/                app unit tests (AppModel, pages, param formatting)
 docs/ROADMAP.md                  phased plan
 docs/MACOS.md                    the macOS port: spike results, structure, phases

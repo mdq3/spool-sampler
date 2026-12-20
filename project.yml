@@ -80,7 +80,7 @@ targets:
     platform: macOS
     sources:
       - path: App
-        excludes: ["Info.plist", "Resources/Settings.bundle", "Resources/Settings.bundle/**"]
+        excludes: ["Info.plist", "iOS/**", "Resources/Settings.bundle", "Resources/Settings.bundle/**"]
     dependencies:
       - package: SamplerCore
         product: SamplerCore
