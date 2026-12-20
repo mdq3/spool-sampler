@@ -47,6 +47,13 @@ final class DelayEchoes {
     /// A rise this soon after a hit is the same sound still building (a hit's peak climbs over a few ticks): it raises
     /// that hit's level rather than starting a hit of its own.
     static let mergeWindow: TimeInterval = 0.15
+    /// …and a rise within this share of a delay time after a hit too, so chains start at most about once a delay
+    /// time: a busy loop's every hit would otherwise start a chain of its own, landing between the others' repeats and
+    /// hiding the delay's rhythm.
+    static let mergeShare: Double = 0.9
+
+    /// How soon after a hit a rise still folds into it.
+    static func merge(seconds: Double) -> TimeInterval { max(mergeWindow, mergeShare * seconds) }
     /// Ripples going out this close together on the same side (several hits' repeats landing at once, as at high
     /// feedback) are drawn as one, the strongest. A left and a right one are both kept: both sound.
     static let togetherWindow: TimeInterval = 0.08
@@ -73,7 +80,7 @@ final class DelayEchoes {
         let expected = lastLevel * Float(exp(-(time - lastTime) / Self.peakFall))
         var next = hits
         if level >= Self.hitFloor && level > expected * Self.rise {
-            if let newest = next.first, time - newest.time < Self.mergeWindow {
+            if let newest = next.first, time - newest.time < Self.merge(seconds: seconds) {
                 next[0] = Hit(time: newest.time, level: max(newest.level, level)) // still the same sound
             } else {
                 next.insert(Hit(time: time, level: level), at: 0)
@@ -87,12 +94,16 @@ final class DelayEchoes {
     }
 
     /// The ripples out at `now`, newest first (with REVERSE, the nearest to arriving first): those going out within
-    /// `togetherWindow` of each other drawn as one, at most `maxRings`.
+    /// `togetherWindow` of each other drawn as one, at most `maxRings`. Once a newer hit's first repeat has gone out an
+    /// older hit sends no more (those already out finish), so the ripples go out a delay time apart: the newest
+    /// chain's rhythm, not several chains' interleaved.
     static func rings(_ hits: [Hit], now: TimeInterval, seconds: Double, feedback: Float, reverse: Bool) -> [Ring] {
         guard seconds > 0 else { return [] }
         let life = ripple
         var rings: [Ring] = []
-        collect: for hit in hits {
+        collect: for (i, hit) in hits.enumerated() {
+            // When the next newer hit's first repeat sounds: this hit's repeats from then on aren't drawn.
+            let cutoff = i == 0 ? TimeInterval.infinity : hits[i - 1].time + seconds
             // Only the repeats whose window is around now: from the one due `life` ago to the one due `life` ahead.
             let first = max(1, Int(((now - hit.time - life) / seconds).rounded(.down)))
             let last = Int(((now - hit.time + life) / seconds).rounded(.up))
@@ -100,6 +111,7 @@ final class DelayEchoes {
             for k in first...min(last, first + 2000) {
                 let level = hit.level * pow(feedback, Float(k - 1)) // the first at the hit's level
                 guard level >= floor else { break }
+                guard hit.time + Double(k) * seconds < cutoff else { break }
                 let age = now - (hit.time + Double(k) * seconds)
                 let lit = reverse ? (age > -life && age <= 0) : (age >= 0 && age < life)
                 guard lit else { continue }

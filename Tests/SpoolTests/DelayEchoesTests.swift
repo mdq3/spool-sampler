@@ -49,9 +49,34 @@ import Testing
             e.update(level: level, at: Double(i) / 30, seconds: 0.5, feedback: 0.5)
         }
         #expect(e.hits == [DelayEchoes.Hit(time: 0, level: 0.4)])
-        // A rise once that window has passed is a hit of its own.
+        // A rise within most of a delay time still folds into it; once that has passed, it's a hit of its own.
         e.update(level: 0.9, at: 0.3, seconds: 0.5, feedback: 0.5)
+        #expect(e.hits == [DelayEchoes.Hit(time: 0, level: 0.9)])
+        e.update(level: 0.1, at: 0.4, seconds: 0.5, feedback: 0.5)
+        e.update(level: 0.95, at: 0.5, seconds: 0.5, feedback: 0.5)
         #expect(e.hits.count == 2)
+    }
+
+    @Test func aBusyLoopsRipplesGoOutADelayTimeApart() {
+        // A hit every eighth at 1/4 (0.5 s): chains start once a delay time, and each newer one takes over from the
+        // last, so a ripple goes out every 0.5 s, not every 0.25 s.
+        let e = DelayEchoes()
+        var hits: [Double: Float] = [:]
+        for i in 0..<16 { hits[Double(i) * 0.25] = 0.5 }
+        feed(e, hits: hits, until: 4, seconds: 0.5, feedback: 0.8)
+        let starts = e.hits.map(\.time).sorted()
+        #expect(zip(starts, starts.dropFirst()).allSatisfy { $1 - $0 >= 0.45 })
+        // Sample ripples going out (age just past 0) every 30th of a second over two seconds.
+        var launches: [Double] = []
+        for frame in 0..<60 {
+            let now = 2 + Double(frame) / 30
+            let fresh = DelayEchoes.rings(e.hits, now: now, seconds: 0.5, feedback: 0.8, reverse: false)
+                .filter { $0.age >= 0 && $0.age < 1.0 / 30 }
+            // One ripple can read as fresh on two neighbouring frames: count it once.
+            if !fresh.isEmpty && now - (launches.last ?? -1) > 0.05 { launches.append(now) }
+        }
+        #expect(zip(launches, launches.dropFirst()).allSatisfy { $1 - $0 > 0.4 })
+        #expect(launches.count == 4)
     }
 
     @Test func ripplesGoingOutTogetherAreDrawnAsOne() {
