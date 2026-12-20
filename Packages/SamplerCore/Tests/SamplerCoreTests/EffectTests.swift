@@ -133,12 +133,15 @@ import Testing
 
     /// The reverb's return alone, after the sound that fed it has gone: recorded noise sent to it, then cleared.
     private func reverbTail(decay: Float = 3.5, damp: Float = 0.4, level: Float = 0.8, size: Float = 1,
+                            shimmer: Float = 0, shimmerTone: Float = 0.45, interval: SCShimmerInterval = SC_SHIMMER_OCTAVE,
                             seconds: Double = 1.5) -> [Float] {
         let h = Harness()
         h.set(SC_G_REVERB_SIZE, size)
         h.set(SC_P_SEND_DELAY, 0)
         h.set(SC_P_SEND_REVERB, 1)
-        h.set(SC_G_SHIMMER, 0)
+        h.set(SC_G_SHIMMER, shimmer)
+        h.set(SC_G_SHIMMER_TONE, shimmerTone)
+        h.set(SC_G_SHIMMER_INTERVAL, Float(interval.rawValue))
         h.set(SC_G_REVERB_DECAY, decay)
         h.set(SC_G_REVERB_DAMP, damp)
         h.set(SC_G_REVERB_LEVEL, level)
@@ -155,6 +158,25 @@ import Testing
         let long = rms(reverbTail(decay: 8).suffix(24_000)), short = rms(reverbTail(decay: 0.5).suffix(24_000))
         #expect(long > 0.002)
         #expect(long > 20 * short)
+    }
+
+    @Test func fullShimmerStandsOutInTheTail() {
+        let plain = rms(reverbTail().suffix(24_000)), shimmer = rms(reverbTail(shimmer: 1).suffix(24_000))
+        #expect(shimmer > 1.5 * plain) // about +4.5 dB here (the old octave shifter added under 1 dB)
+    }
+
+    @Test func shimmerToneSetsItsBrightness() {
+        let dark = brightness(reverbTail(shimmer: 1, shimmerTone: 0).suffix(24_000))
+        let open = brightness(reverbTail(shimmer: 1, shimmerTone: 1).suffix(24_000))
+        #expect(open > 1.5 * dark)
+    }
+
+    @Test(arguments: [SC_SHIMMER_OCTAVE, SC_SHIMMER_OCT_FIFTH, SC_SHIMMER_UP_DOWN, SC_SHIMMER_FIFTH])
+    func fullShimmerStillDiesAway(interval: SCShimmerInterval) {
+        // Fed back at full, every interval still fades with the tail instead of droning on (or blowing up).
+        let t = reverbTail(decay: 2, shimmer: 1, interval: interval, seconds: 4)
+        #expect(t.allSatisfy { $0.isFinite && abs($0) <= 1.0 })
+        #expect(rms(t[144_000..<192_000]) < 0.1 * rms(t[12_000..<60_000]))
     }
 
     @Test func reverbDampDarkensTheTail() {

@@ -38,8 +38,8 @@ import Testing
     }
 
     @Test func theReverbTabShowsItsKnobsUnderTheRoom() {
-        #expect(MixTab.reverbParams == [SC_G_REVERB_SIZE, SC_G_REVERB_DECAY, SC_G_REVERB_DAMP, SC_G_SHIMMER,
-                                        SC_G_REVERB_LEVEL])
+        #expect(MixTab.reverbParams == [SC_G_REVERB_SIZE, SC_G_REVERB_DECAY, SC_G_REVERB_DAMP, SC_G_REVERB_LEVEL,
+                                        SC_G_SHIMMER, SC_G_SHIMMER_TONE, SC_G_SHIMMER_INTERVAL, SC_G_SHIMMER_DETUNE])
         let m = AppModel.offline()
         m.nav.trayOpen = true
         m.nav.page = .master

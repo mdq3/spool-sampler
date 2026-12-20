@@ -182,6 +182,10 @@ struct Table {
         set(SC_G_REVERB_DAMP, "Reverb Damping", "DAMP", 0, 1, 0.4f, SC_UNIT_PERCENT);
         set(SC_G_REVERB_SIZE, "Reverb Size", "SIZE", 0.25f, 2, 1, SC_UNIT_SPEED);
         set(SC_G_SHIMMER, "Shimmer", "SHIMMER", 0, 1, 0, SC_UNIT_PERCENT);
+        set(SC_G_SHIMMER_TONE, "Shimmer Tone", "TONE", 0, 1, 0.45f, SC_UNIT_PERCENT);
+        set(SC_G_SHIMMER_INTERVAL, "Shimmer Interval", "INTERVAL", 0, SC_SHIMMER_INTERVAL_COUNT - 1, SC_SHIMMER_OCTAVE,
+            SC_UNIT_CHOICE, false, D);
+        set(SC_G_SHIMMER_DETUNE, "Shimmer Detune", "DETUNE", 0, 1, 0.35f, SC_UNIT_PERCENT);
         set(SC_G_REVERB_LEVEL, "Reverb Return", "RETURN", 0, 1, 0.8f, SC_UNIT_PERCENT);
         set(SC_G_MONITOR, "Input Monitor", "MONITOR", 0, 1, 0, SC_UNIT_PERCENT);
         // Output level while recording from the mic on the speaker: lower keeps more of the loop out of the take,
@@ -315,6 +319,7 @@ const char *choiceLabel(int id, int index) {
     static const char *meters[] = {"2/4", "3/4", "4/4", "5/4", "6/4", "7/4", "3/8", "5/8", "6/8", "7/8", "9/8", "12/8"};
     static const char *clicks[] = {"Off", "Rec", "On"};
     static const char *launches[] = {"Off", "Beat", "Bar"};
+    static const char *shimmerIntervals[] = {"Octave", "Oct + 5th", "Up + Down", "Fifth"};
     static const char *recBars[] = {"Free", "Auto", "1", "2", "3", "4", "6", "8", "12", "16"};
     static const char *noteValues[kNoteCount] = {"1/64", "1/32T", "1/32", "1/16T", "1/16", "1/8T", "1/16D", "1/8",
                                                  "1/4T", "1/8D", "1/4", "1/2T", "1/4D", "1/2", "1/2D", "1/1"};
@@ -332,7 +337,7 @@ const char *choiceLabel(int id, int index) {
     static_assert(std::size(orders) == SC_ORDER_COUNT && std::size(shapes) == SC_SHAPE_COUNT &&
                   std::size(sources) == SC_REC_SOURCE_COUNT && std::size(directions) == SC_DOUBLER_COUNT &&
                   std::size(filterTypes) == SC_FILTER_TYPE_COUNT && std::size(clicks) == SC_CLICK_COUNT &&
-                  std::size(launches) == SC_LAUNCH_COUNT);
+                  std::size(launches) == SC_LAUNCH_COUNT && std::size(shimmerIntervals) == SC_SHIMMER_INTERVAL_COUNT);
     if (id == SC_P_ORDER) return pick(orders, SC_ORDER_COUNT);
     if (id == SC_P_REC_SOURCE) return pick(sources, SC_REC_SOURCE_COUNT);
     if (id == SC_P_PITCH_DIRECTION) return pick(directions, SC_DOUBLER_COUNT);
@@ -344,6 +349,7 @@ const char *choiceLabel(int id, int index) {
     if (id == SC_G_METER) return pick(meters, kMeterChoices);
     if (id == SC_G_CLICK) return pick(clicks, SC_CLICK_COUNT);
     if (id == SC_P_LAUNCH) return pick(launches, SC_LAUNCH_COUNT);
+    if (id == SC_G_SHIMMER_INTERVAL) return pick(shimmerIntervals, SC_SHIMMER_INTERVAL_COUNT);
     if (id == SC_P_REC_BARS) return pick(recBars, kRecBarsChoices);
     if (id == SC_P_SCRUB || id == SC_P_KEEP_PITCH || id == SC_P_SNAP_CALIPER || id == SC_P_BOUNCE || id == SC_P_HEAD2 || id == SC_G_DELAY_REVERSE || id == SC_P_MUTE ||
         id == SC_P_SOLO || id == SC_G_REC_DUCK_ON || id == SC_G_REC_ECHO_CANCEL || id == SC_P_CRUSH_ON ||

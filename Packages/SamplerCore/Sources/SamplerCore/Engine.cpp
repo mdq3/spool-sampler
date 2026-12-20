@@ -442,8 +442,13 @@ void Engine::processBlock(const float *inL, const float *inR, float *outL, float
                    global(SC_G_DELAY_TONE), global(SC_G_DELAY_REVERSE) > 0.5f, global(SC_G_DELAY_WIDTH));
 
     float rOutL[kBlock], rOutR[kBlock];
-    reverb_.process(revL, revR, rOutL, rOutR, n, global(SC_G_REVERB_DECAY), global(SC_G_REVERB_DAMP),
-                    global(SC_G_SHIMMER), global(SC_G_REVERB_SIZE));
+    Reverb::ShimmerSettings shimmer;
+    shimmer.amount = global(SC_G_SHIMMER);
+    shimmer.tone = global(SC_G_SHIMMER_TONE);
+    shimmer.detune = global(SC_G_SHIMMER_DETUNE);
+    shimmer.interval = (int)std::lround(global(SC_G_SHIMMER_INTERVAL));
+    reverb_.process(revL, revR, rOutL, rOutR, n, global(SC_G_REVERB_DECAY), global(SC_G_REVERB_DAMP), shimmer,
+                    global(SC_G_REVERB_SIZE));
 
     const float dl = global(SC_G_DELAY_LEVEL), rl = global(SC_G_REVERB_LEVEL);
     const float mon = global(SC_G_MONITOR);

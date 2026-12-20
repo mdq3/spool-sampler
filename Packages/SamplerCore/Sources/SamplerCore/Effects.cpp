@@ -77,23 +77,89 @@ void PingPongDelay::process(const float *inL, const float *inR, float *outL, flo
 
 // ---------------------------------------------------------------- shifter
 
-void OctaveShifter::prepare(float sr) {
-    window_ = 0.05f * sr;
-    buf_.prepare((size_t)(window_ * 2.0f + 16.0f));
-    phase_ = 0;
+namespace {
+constexpr float kShimmerWindowMs[2] = {97.0f, 123.0f}; // L, R: long, so the sweep's crossfades blur; unequal, so they
+                                                       // don't line up between the channels
+constexpr float kShimmerHpHz = 220.0f;
+constexpr float kShimmerSpreadCents = 14.0f; // DETUNE 1: L sharp, R flat by this
+constexpr float kShimmerDriftCents = 7.0f;   // DETUNE 1: each channel's slow wander
+constexpr float kShimmerDriftHz[2] = {0.11f, 0.153f};
+} // namespace
+
+void Shimmer::prepare(float sr) {
+    sr_ = sr;
+    for (int c = 0; c < 2; ++c) {
+        window_[c] = kShimmerWindowMs[c] * 0.001f * sr;
+        buf_[c].prepare((size_t)(window_[c] + 16.0f));
+    }
+    hpC_ = 1.0f - std::exp(-kTwoPi * kShimmerHpHz / sr);
+    reset();
 }
 
-float OctaveShifter::process(float x) {
-    buf_.write(x);
-    // ratio 2: the tap delay shrinks by 1 sample per sample, so the read head moves at 2x.
-    phase_ += 1.0f / window_;
-    if (phase_ >= 1.0f) phase_ -= 1.0f;
-    float p2 = phase_ + 0.5f;
-    if (p2 >= 1.0f) p2 -= 1.0f;
-    const float y = buf_.read((1.0f - phase_) * window_ + 2.0f) * std::sin(kPi * phase_) +
-                    buf_.read((1.0f - p2) * window_ + 2.0f) * std::sin(kPi * p2);
-    buf_.advance();
-    return y;
+void Shimmer::reset() {
+    for (int c = 0; c < 2; ++c) {
+        buf_[c].clear();
+        hp_[c] = lp1_[c] = lp2_[c] = 0;
+        driftPhase_[c] = 0.37f * (float)c;
+        // The voices' taps start apart, so the second voice's crossfades fall between the first's.
+        for (int v = 0; v < kVoices; ++v) taps_[c][v].phase = 0.25f * (float)v + 0.125f * (float)c;
+    }
+}
+
+void Shimmer::setup(int interval, float detune, float tone, int n) {
+    switch (interval) {
+    case SC_SHIMMER_OCT_FIFTH: semis_[0] = 12; semis_[1] = 19; gain_[0] = 0.8f; gain_[1] = 0.5f; break;
+    case SC_SHIMMER_UP_DOWN:   semis_[0] = 12; semis_[1] = -12; gain_[0] = 0.75f; gain_[1] = 0.45f; break;
+    case SC_SHIMMER_FIFTH:     semis_[0] = 7; semis_[1] = 0; gain_[0] = 1.0f; gain_[1] = 0; break;
+    default:                   semis_[0] = 12; semis_[1] = 0; gain_[0] = 1.0f; gain_[1] = 0; break;
+    }
+    detune = clampf(detune, 0, 1);
+    for (int c = 0; c < 2; ++c) {
+        driftPhase_[c] += kTwoPi * kShimmerDriftHz[c] * (float)n / sr_;
+        if (driftPhase_[c] > kTwoPi) driftPhase_[c] -= kTwoPi;
+        const float cents = detune * ((c == 0 ? kShimmerSpreadCents : -kShimmerSpreadCents) +
+                                      kShimmerDriftCents * std::sin(driftPhase_[c]));
+        for (int v = 0; v < kVoices; ++v) {
+            const float ratio = std::exp2((semis_[v] + 0.01f * cents) / 12.0f);
+            taps_[c][v].up = ratio >= 1.0f;
+            taps_[c][v].step = std::fabs(ratio - 1.0f) / window_[c];
+        }
+    }
+    // TONE: 1.5 kHz (dark, a soft glow) … 14 kHz (open, glassy), even steps in pitch.
+    const float hz = 1500.0f * std::pow(14000.0f / 1500.0f, clampf(tone, 0, 1));
+    lpC_ = 1.0f - std::exp(-kTwoPi * std::min(hz, 0.45f * sr_) / sr_);
+}
+
+void Shimmer::process(float inL, float inR, float &outL, float &outR) {
+    const float in[2] = {inL, inR};
+    float out[2];
+    for (int c = 0; c < 2; ++c) {
+        hp_[c] += hpC_ * (in[c] - hp_[c]);
+        DelayLine &buf = buf_[c];
+        buf.write(in[c] - hp_[c]);
+        const float w = window_[c];
+        float y = 0;
+        for (int v = 0; v < kVoices; ++v) {
+            if (gain_[v] <= 0.0f) continue;
+            Tap &t = taps_[c][v];
+            t.phase += t.step;
+            if (t.phase >= 1.0f) t.phase -= 1.0f;
+            float p2 = t.phase + 0.5f;
+            if (p2 >= 1.0f) p2 -= 1.0f;
+            // Up: the delay shrinks across the window (the read runs faster than the write); down: it grows.
+            const float d1 = (t.up ? 1.0f - t.phase : t.phase) * w + 2.0f;
+            const float d2 = (t.up ? 1.0f - p2 : p2) * w + 2.0f;
+            // Hann windows half a sweep apart sum to one: each tap's jump back is hidden in its silence.
+            const float w1 = 0.5f - 0.5f * std::cos(kTwoPi * t.phase);
+            y += gain_[v] * (buf.read(d1) * w1 + buf.read(d2) * (1.0f - w1));
+        }
+        buf.advance();
+        lp1_[c] += lpC_ * (y - lp1_[c]);
+        lp2_[c] += lpC_ * (lp1_[c] - lp2_[c]);
+        out[c] = lp2_[c];
+    }
+    outL = out[0];
+    outR = out[1];
 }
 
 // ---------------------------------------------------------------- chorus
@@ -345,6 +411,11 @@ void Phaser::process(float *l, float *r, int n, float rateHz, float depth, float
 
 // ---------------------------------------------------------------- reverb
 
+namespace {
+constexpr float kShimmerFeedback = 1.2f; // SHIMMER 1: the shimmer's level back into the input
+constexpr float kShimmerWet = 0.85f;      // SHIMMER 1: its level in the output
+} // namespace
+
 void Reverb::Allpass::prepare(float frames, float gain) {
     base = frames;
     g = gain;
@@ -384,14 +455,15 @@ void Reverb::prepare(float sr) {
         modPhase_[k] = 0.79f * (float)k;
         modPrev_[k] = 0;
     }
-    shifter_.prepare(sr);
-    shimmerSignal_ = shimmerLp_ = 0;
+    shimmer_.prepare(sr);
+    shimmerSig_[0] = shimmerSig_[1] = 0;
+    shimmerAmount_ = 0;
     size_ = 1;
     sizeSmooth_ = 1.0f - std::exp(-1.0f / (0.06f * sr));
 }
 
 void Reverb::process(const float *inL, const float *inR, float *outL, float *outR, int n, float decaySeconds,
-                     float damping, float shimmer, float size) {
+                     float damping, const ShimmerSettings &shimmer, float size) {
     // SIZE moves every length together, glided (~60 ms) so a change sweeps the tail's pitch like tape instead of
     // clicking. The feedback follows each loop's length (its line and allpasses), so DECAY stays in seconds at any size.
     size = clampf(size, kMinSize, kMaxSize);
@@ -417,14 +489,26 @@ void Reverb::process(const float *inL, const float *inR, float *outL, float *out
         modStep[k] = (next - modPrev_[k]) / (float)std::max(1, n);
         modPrev_[k] = next;
     }
-    const float shimmerGain = clampf(shimmer, 0, 1) * 0.55f;
-    const float shimmerHp = 1.0f - std::exp(-kTwoPi * 300.0f / sr_);
+    // SHIMMER glides across the block. It feeds the shimmer back into the input (the bloom) and mixes it into the
+    // output too, so at the top it is a voice of its own in the tail, not only a colour.
+    const float amount = clampf(shimmer.amount, 0, 1);
+    const bool shimmerOn = amount > 0.0f || shimmerAmount_ > 0.0f;
+    if (shimmerOn) {
+        shimmer_.setup(shimmer.interval, shimmer.detune, shimmer.tone, n);
+    } else if (shimmerSig_[0] != 0.0f || shimmerSig_[1] != 0.0f) {
+        shimmer_.reset(); // turned back up later, it starts from silence, not from what it held
+        shimmerSig_[0] = shimmerSig_[1] = 0;
+    }
+    const float amountStep = (amount - shimmerAmount_) / (float)std::max(1, n);
 
     for (int i = 0; i < n; ++i) {
         size_ += sizeSmooth_ * (size - size_);
         const float s = size_;
-        float xl = inL[i] + shimmerGain * shimmerSignal_;
-        float xr = inR[i] + shimmerGain * shimmerSignal_;
+        shimmerAmount_ += amountStep;
+        const float sa = shimmerAmount_;
+        const float fb = kShimmerFeedback * sa, wet = kShimmerWet * sa;
+        float xl = inL[i] + fb * shimmerSig_[0];
+        float xr = inR[i] + fb * shimmerSig_[1];
         for (int j = 0; j < kInAps; ++j) {
             xl = inL_[j].process(xl, s);
             xr = inR_[j].process(xr, s);
@@ -460,17 +544,16 @@ void Reverb::process(const float *inL, const float *inR, float *outL, float *out
 
         const float l = 0.35f * (v[0] - v[2] + v[4] - v[6]);
         const float r = 0.35f * (v[1] - v[3] + v[5] - v[7]);
-        outL[i] = l;
-        outR[i] = r;
-
-        if (shimmerGain > 0.0f) {
-            const float mono = 0.5f * (l + r);
-            shimmerLp_ += shimmerHp * (mono - shimmerLp_);
-            shimmerSignal_ = shifter_.process(mono - shimmerLp_);
+        if (shimmerOn) {
+            shimmer_.process(l, r, shimmerSig_[0], shimmerSig_[1]);
+            outL[i] = l + wet * shimmerSig_[0];
+            outR[i] = r + wet * shimmerSig_[1];
         } else {
-            shimmerSignal_ = 0;
+            outL[i] = l;
+            outR[i] = r;
         }
     }
+    shimmerAmount_ = amount; // the glide's rounding: land on it exactly (0 is really off)
 }
 
 // ---------------------------------------------------------------- eq

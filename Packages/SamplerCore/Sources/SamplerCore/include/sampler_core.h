@@ -215,7 +215,10 @@ typedef enum {
     SC_G_REVERB_DECAY,
     SC_G_REVERB_DAMP,
     SC_G_REVERB_SIZE,   /* 0.25..2: scales the reverb's delay lines (the room); moving it bends the tail's pitch */
-    SC_G_SHIMMER,
+    SC_G_SHIMMER,       /* how much of the reverb's output is pitched up and fed back into it (and heard in its return) */
+    SC_G_SHIMMER_TONE,  /* 0..1: the shimmer's brightness (a low pass on it, dark to open) */
+    SC_G_SHIMMER_INTERVAL, /* SCShimmerInterval: how far the shimmer climbs each pass */
+    SC_G_SHIMMER_DETUNE, /* 0..1: the shimmer's L/R detune and slow drift (smooth, chorused) */
     SC_G_REVERB_LEVEL,
     SC_G_MONITOR,
     SC_G_REC_DUCK_ON,   /* 0/1: duck the output while recording from the mic on the speaker */
@@ -296,6 +299,15 @@ typedef enum {
 
 /* Values of the choice params below, named so code compares names, not numbers. Each _COUNT is the number of
  * options (the param's max is _COUNT - 1). */
+
+/* How far the reverb's shimmer climbs each pass (SC_G_SHIMMER_INTERVAL). */
+typedef enum {
+    SC_SHIMMER_OCTAVE = 0,  /* +12 */
+    SC_SHIMMER_OCT_FIFTH,   /* +12 and +19 (the octave's fifth): the 2nd and 3rd harmonics */
+    SC_SHIMMER_UP_DOWN,     /* +12 and -12: blooms both ways, a thick pad */
+    SC_SHIMMER_FIFTH,       /* +7: climbs in fifths */
+    SC_SHIMMER_INTERVAL_COUNT
+} SCShimmerInterval;
 
 /* The metronome (SC_G_CLICK). */
 typedef enum {

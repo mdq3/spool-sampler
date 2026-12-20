@@ -187,6 +187,15 @@ import Testing
         #expect(!m.isDisabled(SC_G_REC_DUCK))
     }
 
+    @Test func shimmerSettingsAreDisabledWhileShimmerIsOff() {
+        let m = AppModel.offline()
+        let settings = [SC_G_SHIMMER_TONE, SC_G_SHIMMER_INTERVAL, SC_G_SHIMMER_DETUNE]
+        #expect(settings.allSatisfy { m.isDisabled($0) }) // SHIMMER starts at 0
+        #expect(!m.isDisabled(SC_G_SHIMMER))
+        m.set(SC_G_SHIMMER, 0.5)
+        #expect(settings.allSatisfy { !m.isDisabled($0) })
+    }
+
     @Test func soloIsExclusive() {
         let m = AppModel.offline()
         m.toggleSolo(track: 1)

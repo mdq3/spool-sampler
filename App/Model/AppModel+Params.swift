@@ -33,6 +33,7 @@ extension AppModel {
     /// DJ type, and its ROOT unless KEY is a scale.
     func isDisabled(_ p: SCParamID, track: Int? = nil) -> Bool {
         if p == SC_G_REC_DUCK { return value(SC_G_REC_DUCK_ON) < 0.5 }
+        if p == SC_G_SHIMMER_TONE || p == SC_G_SHIMMER_INTERVAL || p == SC_G_SHIMMER_DETUNE { return value(SC_G_SHIMMER) <= 0 }
         if p == SC_P_COMP_NOTE {
             return Int(value(SC_P_COMP_KEY, track: track).rounded()) != Int(SC_COMP_KEY_CLOCK.rawValue)
         }

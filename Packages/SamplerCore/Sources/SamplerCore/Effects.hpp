@@ -28,15 +28,34 @@ private:
     float revPhase_ = 0, revLen_[2] = {}, revMix_ = 0;
 };
 
-/// Pitch shifter (+1 octave) using two crossfaded sweeping delay taps.
-class OctaveShifter {
+/// The reverb's shimmer: its output pitched up (by SC_G_SHIMMER_INTERVAL) and fed back into it, so each pass climbs
+/// again and the tail blooms upwards. Each channel's voices read one delay line through two Hann-windowed taps that
+/// sweep (a long window, different on L and R, so the taps' crossfades blur instead of buzzing), DETUNE spreading L
+/// and R a few cents apart and drifting slowly (a chorus that keeps it from ringing metallic). A high pass before the
+/// shift keeps the lows from muddying it; TONE, a 12 dB/oct low pass after it, sets how bright the climb gets (and
+/// where it fades out).
+class Shimmer {
 public:
     void prepare(float sr);
-    float process(float x);
+    void reset();
+    /// Once a block: the interval (SCShimmerInterval), DETUNE and TONE (0…1).
+    void setup(int interval, float detune, float tone, int n);
+    /// The shifted, filtered signal of one stereo frame.
+    void process(float inL, float inR, float &outL, float &outR);
 
 private:
-    DelayLine buf_;
-    float window_ = 2048, phase_ = 0;
+    static constexpr int kVoices = 2;
+    struct Tap {
+        float phase = 0, step = 0; // window phase (0…1) and its step per frame (|ratio - 1| / window)
+        bool up = true;
+    };
+    DelayLine buf_[2];
+    Tap taps_[2][kVoices];
+    float window_[2] = {}, gain_[kVoices] = {}, semis_[kVoices] = {};
+    float hp_[2] = {}, lp1_[2] = {}, lp2_[2] = {};
+    float hpC_ = 0, lpC_ = 0;
+    float driftPhase_[2] = {};
+    float sr_ = 48000;
 };
 
 /// Stereo chorus: one modulated delay tap per channel, the two LFOs a quarter cycle apart.
@@ -128,12 +147,17 @@ private:
 };
 
 /// 8-line feedback delay network reverb (Hadamard mixing, two allpass diffusers inside each line) with input
-/// diffusion, modulation and shimmer feedback. Every length scales with SIZE.
+/// diffusion, modulation and shimmer feedback (`Shimmer`, fed back into the input and also mixed into the output, so a high
+/// SHIMMER is heard as its own voice in the tail). Every length scales with SIZE.
 class Reverb {
 public:
     void prepare(float sr);
+    struct ShimmerSettings {
+        float amount = 0, tone = 0.5f, detune = 0.3f;
+        int interval = 0; // SCShimmerInterval
+    };
     void process(const float *inL, const float *inR, float *outL, float *outR, int n, float decaySeconds,
-                 float damping, float shimmer, float size = 1.0f);
+                 float damping, const ShimmerSettings &shimmer, float size = 1.0f);
 
     static constexpr float kMinSize = 0.25f, kMaxSize = 2.0f;
 
@@ -169,8 +193,8 @@ private:
     Allpass inL_[kInAps], inR_[kInAps];
     float modPhase_[N] = {}, modPrev_[N] = {};
     float sr_ = 48000;
-    OctaveShifter shifter_;
-    float shimmerSignal_ = 0, shimmerLp_ = 0;
+    Shimmer shimmer_;
+    float shimmerSig_[2] = {}, shimmerAmount_ = 0;
 };
 
 /// A track's EQ: a 12 dB/oct high pass, three bands (bells; the first can be a low shelf, the last a high shelf) and
