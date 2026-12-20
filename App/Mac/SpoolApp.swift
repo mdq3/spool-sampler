@@ -2,14 +2,16 @@ import SwiftUI
 
 @main
 struct SpoolApp: App {
-    @State private var model = AppModel()
+    /// Owns the model (`AppDelegate.model`), so quitting can ask to save it first.
+    @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
+    private var model: AppModel { delegate.model }
 
     var body: some Scene {
         SpoolWindow(model: model)
             // As wide as the layout stretches, to start with, and only the one window (one engine, one window).
             .defaultSize(width: ContentView.maxWidth, height: 920)
             .windowResizability(.contentMinSize)
-            .commands { AboutCommands() }
+            .commands { MacCommands() }
         Window("About Spool", id: AboutView.windowID) {
             AboutView()
         }

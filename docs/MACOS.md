@@ -190,6 +190,15 @@ system's dialogs instead of the projects sheet. The two shape each other, so the
 - **Setup, by the account holder:** the iCloud capability with a container on the App ID (Apple developer account),
   and the entitlements in `project.yml` for both targets.
 
+### Closing and quitting (macOS) — built (2026-12-20)
+One window, one engine: closing the window (its close button, File > Close ⌘W) quits the app, the same as ⌘Q
+(`.closingQuitsApp`: the window's delegate is wrapped so `windowShouldClose` turns into `NSApp.terminate`; every other
+delegate call goes on to SwiftUI's). The quit asks first when something would be lost (`AppModel.unsavedWork`,
+`App/Mac/AppDelegate.swift`, which owns the model): a sheet on the window, "Do you want to save the changes to
+“Name”?" (Save over it / Don't Save ⌘D / Cancel), or for a project never saved "Do you want to save this project?" with
+a name field (Save saves it as new). A failed save says why and cancels the quit. Close ⌘W on Settings or About closes
+only that window. Replacing the File menu's Save items took SwiftUI's Close with them: `MacCommands` puts it back.
+
 ### Pointer cursors (macOS) — built (2026-12-20)
 `.pointerCursor(_:)` in PlatformUI (SwiftUI's `pointerStyle`, macOS 15; nothing on iOS), fixed or by where the pointer
 is (`onContinuousHover`): ↕ (`frameResize(position: .top)`) over knobs, faders, step bars and the tray's grab handle;

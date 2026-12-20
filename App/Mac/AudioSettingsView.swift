@@ -33,9 +33,6 @@ struct AudioSettingsView: View {
                             .foregroundStyle(.secondary)
                     }
                 }
-            } footer: {
-                Text("“None” leaves the microphone closed. Spool goes back to a chosen device when it's connected again.")
-                    .foregroundStyle(.secondary)
             }
 
             Section {
@@ -44,12 +41,9 @@ struct AudioSettingsView: View {
                         Text("\(frames) samples (\(milliseconds(frames)))").tag(frames)
                     }
                 }
-            } footer: {
-                Text("Smaller is quicker to respond but needs more of the processor; raise it if you hear clicks.")
-                    .foregroundStyle(.secondary)
             }
 
-            Section("Running") {
+            Section { // what audio is using now: the devices fallen back to, the buffer the device took
                 if let r = devices.running {
                     LabeledContent("Output", value: r.output)
                     LabeledContent("Input", value: r.input ?? "None")
@@ -63,6 +57,9 @@ struct AudioSettingsView: View {
                     Text("Audio isn't running.")
                         .foregroundStyle(.secondary)
                 }
+            } header: {
+                // No title: an empty header sets what's in use apart from the choices above.
+                Color.clear.frame(height: 14)
             }
         }
         .formStyle(.grouped)

@@ -11,6 +11,20 @@ import Testing
             .appendingPathComponent("spool-projects-\(UUID().uuidString)", isDirectory: true))
     }
 
+    /// What closing the app would lose (the Mac's save prompt): nothing, a new project's work, or the open one's changes.
+    @Test func unsavedWorkSaysWhatWouldBeLost() async throws {
+        let m = AppModel.offline(projectStore: tempStore())
+        #expect(m.unsavedWork == nil) // an untouched new project
+        m.recordSine(track: 0, seconds: 0.2)
+        #expect(m.unsavedWork == .newProject)
+        try await m.saveProject(name: "Jam", asNew: true)
+        #expect(m.unsavedWork == nil)
+        m.set(SC_P_LEVEL, 0.3)
+        #expect(m.unsavedWork == .changes(projectName: "Jam"))
+        try await m.saveProject()
+        #expect(m.unsavedWork == nil)
+    }
+
     /// `data` as projects were saved before choices and the chain were saved by name too.
     private static func older(_ data: ProjectData) -> ProjectData {
         var d = data

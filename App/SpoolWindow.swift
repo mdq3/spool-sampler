@@ -16,6 +16,7 @@ struct SpoolWindow: Scene {
                 // A Mac window no smaller than the smallest phone the layout is checked on (docs/LAYOUT_TESTING.md).
                 .desktopWindowMinSize(width: 375, height: 667)
                 .onPlainKey { model.handleKey($0) }
+                .closingQuitsApp() // Mac: one window, so closing it quits (asking to save first)
                 .task {
                     // Unit tests run inside the app: leave the audio (and its mic prompt) off.
                     guard !Self.isRunningTests else { return }

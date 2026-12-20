@@ -597,3 +597,19 @@ extension CoreEngine {
     /// Frames on the track's tape (0 when empty).
     func copySampleFrames(track: Int) -> Int { Int(sc_sample_frames(handle, Int32(track))) }
 }
+
+/// What would be lost by closing the app now (the Mac asks before it quits).
+enum UnsavedWork: Equatable {
+    /// Work in a project that was never saved: saving it needs a name.
+    case newProject
+    /// Changes to the open project, saved over it.
+    case changes(projectName: String)
+}
+
+extension AppModel {
+    /// Nil when nothing would be lost: no changes since the last save or load, or an untouched new project.
+    var unsavedWork: UnsavedWork? {
+        guard hasUnsavedChanges else { return nil }
+        return currentProject.map { .changes(projectName: $0.name) } ?? .newProject
+    }
+}

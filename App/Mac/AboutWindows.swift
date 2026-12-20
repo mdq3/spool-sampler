@@ -116,14 +116,3 @@ struct AcknowledgementsView: View {
         return items.compactMap { $0["FooterText"] as? String }
     }
 }
-
-/// The application menu's About item opens the About window.
-struct AboutCommands: Commands {
-    @Environment(\.openWindow) private var openWindow
-
-    var body: some Commands {
-        CommandGroup(replacing: .appInfo) {
-            Button("About Spool") { openWindow(id: AboutView.windowID) }
-        }
-    }
-}

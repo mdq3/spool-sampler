@@ -15,7 +15,8 @@ project.yml                      XcodeGen spec (the .xcodeproj is generated, not
 App/                             SwiftUI app: target "Spool" (iOS) and "SpoolMac" (macOS), the same sources
   SpoolWindow.swift              the window scene, shared; each platform's @main builds on it:
   iOS/SpoolApp.swift             iOS target only
-  Mac/SpoolApp.swift             macOS target only (+ the Settings window, AudioSettingsView)
+  Mac/SpoolApp.swift             macOS target only (+ Settings, About windows; AppDelegate owns the model and asks
+                                 to save before quitting; MacCommands: About, Close)
   Audio/CoreEngine.swift         Swift wrapper over the C API (main thread side); the audio host's `AudioHostCore`
   Model/AppModel.swift           @Observable UI state; mirrors params, polls telemetry at ~30 Hz
   Model/AppModel+*.swift         its param helpers, transport, EQ curves (Project.swift: save / load)
@@ -41,7 +42,8 @@ Packages/SpoolPlatform/          everything that differs between iOS and macOS (
                                  .contextMenuPreviewShape, .inlineNavigationTitle, .desktopWindowMinSize,
                                  CornerInsetReader, SystemSettings, AppActivity, .onScrollWheel, PointerModifiers,
                                  .onPlainKey (single-key commands, AppModel.handleKey), .sheetCloseButton,
-                                 .pointerCursor (Mac cursors, fixed or by position)
+                                 .pointerCursor (Mac cursors, fixed or by position), SettingsButton (Mac only),
+                                 .closingQuitsApp (Mac: closing the window quits, App/Mac/AppDelegate asks to save)
   Tests/AudioHostTests/          DevicePlan, AudioDeviceSettings tests (swift test, macOS)
 Tests/SpoolTests/                app unit tests (AppModel, pages, param formatting)
 docs/ROADMAP.md                  phased plan

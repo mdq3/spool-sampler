@@ -48,6 +48,16 @@ struct HeaderBar: View {
             CpuMeter()
             ProjectButton()
             TempoPad()
+            // The Mac's Settings window (audio devices, buffer size); nothing on iOS.
+            SettingsButton {
+                Image(systemName: "gearshape")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(Theme.ui)
+                    .frame(width: 28, height: 28)
+                    .background(Theme.panel, in: RoundedRectangle(cornerRadius: Theme.Radius.block))
+                    .contentShape(Rectangle())
+                    .accessibilityLabel("Settings")
+            }
         }
         // Clear of an iPad window's controls, which sit over the header's leading end when the window is narrower
         // than the content column, so the buttons on the right never slide under them.
