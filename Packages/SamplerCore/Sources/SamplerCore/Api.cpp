@@ -184,6 +184,7 @@ SCTrackState sc_track_state(const SCEngine *e, int32_t track) {
     }
     s.take = t.take();
     s.compReduction = t.compReductionOut.load(r);
+    s.tapeEdits = t.tapeEditsOut.load(r);
     return s;
 }
 

@@ -67,11 +67,22 @@ final class AppModel {
     /// The project last loaded or saved (nil until then, or once it is deleted, or after New Project).
     /// Remembered across launches: `start()` reopens it.
     var currentProject: ProjectInfo? {
-        didSet { if oldValue?.id != currentProject?.id { projectStore.setLastOpened(currentProject?.id) } }
+        didSet {
+            guard oldValue?.id != currentProject?.id else { return }
+            projectStore.setLastOpened(currentProject?.id)
+            if let id = currentProject?.id { projectStore.noteRecent(id) }
+        }
     }
     /// The project as last saved or loaded, or the empty project at launch and after New Project (see
     /// `hasUnsavedChanges`).
-    @ObservationIgnored var savedState: SavedState?
+    @ObservationIgnored var savedState: SavedState? {
+        didSet { noteSavedTapes() }
+    }
+    /// Whether the project differs from its saved state (the Mac's edited dot): kept up cheaply by `updateEdited`.
+    var isEdited = false
+    /// Whether `start()` reopens the project open last time (not when the app was opened with a file).
+    @ObservationIgnored var reopensLastProject = true
+    @ObservationIgnored var editWatch = EditWatch()
     /// True while a project is being written or read.
     var projectBusy = false
     /// Samples of a loading project still waiting for the core's paste slot (see `pumpPastes`).
@@ -228,6 +239,7 @@ final class AppModel {
         pumpPastes()
         updateGrainLines()
         refreshWaveform(force: false)
+        updateEdited()
     }
 
     func refreshWaveformNow() { refreshWaveform(force: true) }

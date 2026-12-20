@@ -2,12 +2,20 @@ import PlatformUI
 import SwiftUI
 
 /// Header button: the current project's name (or UNTITLED); opens the projects sheet.
+/// How the header's project button opens projects where the platform has its own way (the Mac's Open dialog,
+/// App/Mac/ProjectFiles); nil: the projects sheet.
+extension EnvironmentValues {
+    @Entry var openProjectFile: (@MainActor () -> Void)? = nil
+}
+
 struct ProjectButton: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.openProjectFile) private var openProjectFile
 
     var body: some View {
         @Bindable var nav = model.nav
         Button {
+            if let openProjectFile { return openProjectFile() }
             model.refreshProjects()
             model.nav.projects = .browse
         } label: {

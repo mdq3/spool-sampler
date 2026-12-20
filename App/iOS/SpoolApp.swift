@@ -6,5 +6,6 @@ struct SpoolApp: App {
 
     var body: some Scene {
         SpoolWindow(model: model)
+            .commands { ProjectCommands(model: model) }
     }
 }

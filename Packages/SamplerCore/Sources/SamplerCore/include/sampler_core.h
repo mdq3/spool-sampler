@@ -472,6 +472,8 @@ typedef struct {
     int32_t paused;       /* 1 while SC_TRACK_STOPPED by PLAY (paused where the head was); 0 once STOP sends it back */
     SCTake take;          /* the tape's grid (bpm 0: none), set once a take finishes; kept by overdubs, cleared by CLEAR */
     float compReduction;  /* the compressor's gain reduction now, dB >= 0 (0 while it is off) */
+    uint32_t tapeEdits;   /* counts changes to the tape (each block a take or overdub writes in, a clear, a paste
+                             landing): unchanged means the tape is as it was, without copying it (unsaved changes) */
 } SCTrackState;
 
 /* The shared tempo clock (SC_G_TEMPO, SC_G_METER). It runs while any track plays, records or overdubs, or while

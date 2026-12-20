@@ -153,6 +153,7 @@ void Track::prepare(float sampleRate, size_t capacityFrames, uint32_t seed, bool
 }
 
 void Track::clear() {
+    countTapeEdit();
     status_ = SC_TRACK_EMPTY;
     playing_ = false;
     rewindPending_ = false;
@@ -1235,6 +1236,7 @@ void Track::process(const float *inL, const float *inR, const float *rsL, const 
     const float *srcR = resample ? rsR : inR;
 
     float sigL[kBlock] = {}, sigR[kBlock] = {};
+    const bool wasWriting = status_ == SC_TRACK_RECORDING || status_ == SC_TRACK_OVERDUBBING;
 
     if (status_ == SC_TRACK_RECORDING) {
         const int from = std::min(recSkip_, n);
@@ -1531,6 +1533,7 @@ void Track::process(const float *inL, const float *inR, const float *rsL, const 
     // ---- insert fx, in the track's chosen order (SC_P_FX_ORDER)
     inserts_.process(sigL, sigR, n, base_, eff_, InsertChain::Clock{clockRunning_, clockQ_, clockQpf_});
     compReductionOut.store(inserts_.compReductionDb(), std::memory_order_relaxed);
+    if (wasWriting || status_ == SC_TRACK_RECORDING || status_ == SC_TRACK_OVERDUBBING) countTapeEdit();
 
     // ---- EQ → level/pan → buses
     const uint32_t eqW = eqScopeWrite.load(std::memory_order_relaxed);

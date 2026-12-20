@@ -1,14 +1,25 @@
 import AVFoundation
+import PlatformUI
 import Foundation
 import SamplerCore
 
-/// A saved project as listed: its folder's id, name, when it was last saved and the storage its
-/// folder takes up (0 when not measured).
+/// A saved project as listed: its file (a `.spool` package, which is also its identity), name, when it was last saved
+/// and the storage it takes up (0 when not measured).
 struct ProjectInfo: Identifiable, Hashable, Sendable {
-    let id: UUID
+    /// The project's package.
+    let id: URL
     let name: String
     let modified: Date
     var size: Int64 = 0
+
+    /// `id` is kept in one form (symlinks resolved, as a folder), so the same package listed, saved or remembered
+    /// compares equal however its URL was made.
+    init(id: URL, name: String, modified: Date, size: Int64 = 0) {
+        self.id = URL(fileURLWithPath: id.resolvingSymlinksInPath().standardizedFileURL.path, isDirectory: true)
+        self.name = name
+        self.modified = modified
+        self.size = size
+    }
 }
 
 /// Everything a project holds except the audio: every parameter of every track and the globals.
@@ -46,10 +57,16 @@ struct ProjectData: Codable, Sendable, Equatable {
     var globalChoices: [String: String]? = nil
 }
 
-/// Projects on disk: one folder per project, named by its id, holding `project.json` and a
-/// `trackN.caf` (32-bit float, stereo) for each track that has a sample.
+/// Projects on disk: one `.spool` package per project (a folder Finder and Files show as one file), named as the
+/// project is, holding `project.json` and a `trackN.caf` (32-bit float, stereo) for each track that has a sample. The
+/// file is the project: its name is the project's (a project renamed in Finder is renamed), and it is known by its
+/// location. Projects saved before were folders named by a UUID: `list` moves them into packages once.
 struct ProjectStore: Sendable {
     let directory: URL
+
+    /// The project file type (declared in each app's Info.plist, `project.yml`).
+    static let typeIdentifier = "com.mdq3.spool.project"
+    static let fileExtension = "spool"
 
     static var standard: ProjectStore {
         let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
@@ -59,7 +76,32 @@ struct ProjectStore: Sendable {
     private static let dataFile = "project.json"
     private static func sampleFile(_ track: Int) -> String { "track\(track + 1).caf" }
 
-    private func folder(_ id: UUID) -> URL { directory.appendingPathComponent(id.uuidString, isDirectory: true) }
+    /// The project's name: its file's, without the extension.
+    static func name(of url: URL) -> String { url.deletingPathExtension().lastPathComponent }
+
+    /// Where a new project called `name` goes: its name made fit for a file name, and numbered ("Jam 2") if a project
+    /// of that name is there already.
+    func newLocation(named name: String) -> URL {
+        let base = Self.fileName(name)
+        let fm = FileManager.default
+        var n = 1
+        while true {
+            let candidate = directory.appendingPathComponent(n == 1 ? base : "\(base) \(n)", isDirectory: true)
+                .appendingPathExtension(Self.fileExtension)
+            if !fm.fileExists(atPath: candidate.path) { return candidate }
+            n += 1
+        }
+    }
+
+    /// A project name as a file name: no path separators or colons (Finder's way of showing "/"), no leading dot
+    /// (a hidden file), not empty, not overlong.
+    static func fileName(_ name: String) -> String {
+        var s = name.replacingOccurrences(of: "/", with: "-").replacingOccurrences(of: ":", with: "-")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        while s.hasPrefix(".") { s.removeFirst() }
+        s = String(s.prefix(100)).trimmingCharacters(in: .whitespaces)
+        return s.isEmpty ? "Untitled" : s
+    }
 
     /// Name listed for a project folder whose data can't be read (damaged): still listed, so it can be deleted;
     /// opening it says why it can't be. (One saved by a newer version of the app is listed by its name.)
@@ -68,6 +110,7 @@ struct ProjectStore: Sendable {
     /// Saved projects, most recently saved first. Also clears away what a save cut short (by the app being closed
     /// during it) left behind.
     func list() -> [ProjectInfo] {
+        moveOldProjectsIn()
         let fm = FileManager.default
         let keys: Set<URLResourceKey> = [.contentModificationDateKey]
         guard let items = try? fm.contentsOfDirectory(at: directory, includingPropertiesForKeys: Array(keys)) else {
@@ -80,18 +123,33 @@ struct ProjectStore: Sendable {
                 if modified < Date().addingTimeInterval(-3600) { try? fm.removeItem(at: url) }
                 return nil
             }
-            guard let id = UUID(uuidString: url.lastPathComponent) else { return nil }
+            guard url.pathExtension == Self.fileExtension else { return nil }
             let size = Self.storageSize(of: url)
             guard let json = try? Data(contentsOf: url.appendingPathComponent(Self.dataFile)),
                   let data = try? Self.decoder.decode(ProjectData.self, from: json) else {
-                return ProjectInfo(id: id, name: Self.unreadableName, modified: modified, size: size)
+                return ProjectInfo(id: url, name: Self.unreadableName, modified: modified, size: size)
             }
-            return ProjectInfo(id: id, name: data.name, modified: data.modified, size: size)
+            return ProjectInfo(id: url, name: Self.name(of: url), modified: data.modified, size: size)
         }
         .sorted { $0.modified > $1.modified }
     }
 
     private static let stagingPrefix = ".saving-"
+
+    /// Projects saved before packages (a folder named by a UUID, the name inside) become `Name.spool`; the project
+    /// that was open last is still the one reopened.
+    private func moveOldProjectsIn() {
+        let fm = FileManager.default
+        guard let items = try? fm.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil) else { return }
+        let last = (try? Data(contentsOf: lastOpenFile)).flatMap(legacyLastOpened)
+        for old in items where UUID(uuidString: old.lastPathComponent) != nil {
+            let name = (try? Data(contentsOf: old.appendingPathComponent(Self.dataFile)))
+                .flatMap { try? Self.decoder.decode(ProjectData.self, from: $0) }?.name ?? "Untitled"
+            let new = newLocation(named: name)
+            guard (try? fm.moveItem(at: old, to: new)) != nil else { continue }
+            if last == old.lastPathComponent { setLastOpened(new) }
+        }
+    }
 
     /// The project data in `json`; throws for data from a newer version of the app (which this one would misread).
     private static func decode(_ json: Data) throws -> ProjectData {
@@ -117,12 +175,18 @@ struct ProjectStore: Sendable {
         return total
     }
 
-    /// Writes the project (replacing any saved under the same id). `samples` has one entry per track,
-    /// nil for an empty one. The new copy is written beside the old and swapped in only when complete.
-    func save(_ data: ProjectData, samples: [SampleClip?], sampleRate: Double, id: UUID) throws {
+    /// Writes the project to `url` (replacing what is there: the same project saved again). `samples` has one entry per
+    /// track, nil for an empty one. The new copy is written apart and swapped in only when complete: in the system's
+    /// item-replacement folder for `url`'s volume (where a sandboxed app may write beside any file it may save),
+    /// else beside it.
+    func save(_ data: ProjectData, samples: [SampleClip?], sampleRate: Double, to url: URL) throws {
         let fm = FileManager.default
-        try fm.createDirectory(at: directory, withIntermediateDirectories: true)
-        let staging = directory.appendingPathComponent(Self.stagingPrefix + UUID().uuidString, isDirectory: true)
+        let parent = url.deletingLastPathComponent()
+        if !fm.fileExists(atPath: parent.path) { try fm.createDirectory(at: parent, withIntermediateDirectories: true) }
+        let scratch = try? fm.url(for: .itemReplacementDirectory, in: .userDomainMask, appropriateFor: url, create: true)
+        defer { if let scratch { try? fm.removeItem(at: scratch) } }
+        let staging = scratch?.appendingPathComponent(url.lastPathComponent, isDirectory: true)
+            ?? parent.appendingPathComponent(Self.stagingPrefix + UUID().uuidString, isDirectory: true)
         try fm.createDirectory(at: staging, withIntermediateDirectories: true)
         do {
             for (t, clip) in samples.enumerated() {
@@ -130,7 +194,7 @@ struct ProjectStore: Sendable {
                 try Self.write(clip, sampleRate: sampleRate, to: staging.appendingPathComponent(Self.sampleFile(t)))
             }
             try Self.encoder.encode(data).write(to: staging.appendingPathComponent(Self.dataFile), options: .atomic)
-            let dest = folder(id)
+            let dest = url
             if fm.fileExists(atPath: dest.path) {
                 _ = try fm.replaceItemAt(dest, withItemAt: staging)
             } else {
@@ -143,8 +207,8 @@ struct ProjectStore: Sendable {
     }
 
     /// The project's data and its samples, each with the sample rate it was saved at.
-    func load(_ id: UUID) throws -> (ProjectData, [(clip: SampleClip, sampleRate: Double)?]) {
-        let dir = folder(id)
+    func load(_ url: URL) throws -> (ProjectData, [(clip: SampleClip, sampleRate: Double)?]) {
+        let dir = url
         let data = try Self.decode(Data(contentsOf: dir.appendingPathComponent(Self.dataFile)))
         let samples = try data.tracks.indices.map { t -> (clip: SampleClip, sampleRate: Double)? in
             guard data.tracks[t].hasSample else { return nil }
@@ -153,26 +217,62 @@ struct ProjectStore: Sendable {
         return (data, samples)
     }
 
-    func delete(_ id: UUID) throws {
-        try FileManager.default.removeItem(at: folder(id))
+    func delete(_ url: URL) throws {
+        try FileManager.default.removeItem(at: url)
     }
 
     private var lastOpenFile: URL { directory.appendingPathComponent(".last-open") }
+    private var recentFile: URL { directory.appendingPathComponent(".recent") }
 
-    /// The project that was open when the app last ran (nil for none, or unsaved work).
-    var lastOpened: UUID? {
-        guard let text = try? String(contentsOf: lastOpenFile, encoding: .utf8) else { return nil }
-        return UUID(uuidString: text.trimmingCharacters(in: .whitespacesAndNewlines))
+    /// The project that was open when the app last ran (nil for none, or unsaved work), wherever it was saved: kept as
+    /// a bookmark (`FileAccess`), so it is found after being moved, and a sandboxed Mac app may open it again.
+    var lastOpened: URL? {
+        moveOldProjectsIn()
+        guard let data = try? Data(contentsOf: lastOpenFile), legacyLastOpened(data) == nil else { return nil }
+        return FileAccess.resolve(data)
     }
 
-    func setLastOpened(_ id: UUID?) {
+    /// What older builds kept in `.last-open`: the open project's folder name (a UUID), as text.
+    private func legacyLastOpened(_ data: Data) -> String? {
+        guard let text = String(data: data, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines),
+              UUID(uuidString: text) != nil else { return nil }
+        return text
+    }
+
+    func setLastOpened(_ url: URL?) {
         let fm = FileManager.default
-        if let id {
+        if let url, let bookmark = FileAccess.bookmark(url) {
             try? fm.createDirectory(at: directory, withIntermediateDirectories: true)
-            try? id.uuidString.write(to: lastOpenFile, atomically: true, encoding: .utf8)
+            try? bookmark.write(to: lastOpenFile, options: .atomic)
         } else {
             try? fm.removeItem(at: lastOpenFile)
         }
+    }
+
+    /// Projects opened or saved lately, the latest first (File > Open Recent on the Mac): the ones still there.
+    var recent: [URL] {
+        recentBookmarks.compactMap(FileAccess.resolve).filter { FileManager.default.fileExists(atPath: $0.path) }
+    }
+
+    private var recentBookmarks: [Data] {
+        (try? Data(contentsOf: recentFile)).flatMap { try? PropertyListDecoder().decode([Data].self, from: $0) } ?? []
+    }
+
+    static let recentLimit = 10
+
+    /// Puts `url` first in the recent projects (once).
+    func noteRecent(_ url: URL) {
+        guard let bookmark = FileAccess.bookmark(url) else { return }
+        let path = url.standardizedFileURL.path
+        let others = recentBookmarks.filter { FileAccess.resolve($0)?.standardizedFileURL.path != path }
+        writeRecent([bookmark] + others.prefix(Self.recentLimit - 1))
+    }
+
+    func clearRecent() { writeRecent([]) }
+
+    private func writeRecent(_ bookmarks: [Data]) {
+        try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        if let data = try? PropertyListEncoder().encode(bookmarks) { try? data.write(to: recentFile, options: .atomic) }
     }
 
     // MARK: - Audio files
@@ -279,18 +379,29 @@ extension AppModel {
     /// Bytes all saved projects take up on disk.
     var projectsTotalSize: Int64 { projects.reduce(0) { $0 + $1.size } }
 
-    /// Loads the project that was open when the app last ran, if it is still there.
+    /// Loads the project that was open when the app last ran, if it is still there (wherever it has moved to).
     func reopenLastProject() async {
-        guard currentProject == nil, let id = projectStore.lastOpened else { return }
-        guard let info = projectStore.list().first(where: { $0.id == id }) else {
+        guard currentProject == nil, reopensLastProject else { return }
+        guard let url = projectStore.lastOpened, FileManager.default.fileExists(atPath: url.path) else {
             projectStore.setLastOpened(nil)
             return
         }
         do {
-            try await loadProject(info)
+            try await openProject(at: url)
         } catch {
             projectStore.setLastOpened(nil)
         }
+    }
+
+    /// Loads the project saved at `url` (any `.spool` file: from the Open dialog, Open Recent, Finder).
+    func openProject(at url: URL) async throws {
+        try await loadProject(ProjectInfo(id: url, name: ProjectStore.name(of: url), modified: Date()))
+    }
+
+    /// Saves the current tracks and settings to `url` (the Save dialog's choice; replacing what is there), named as
+    /// the file is, which becomes the open project.
+    func saveProject(to url: URL) async throws {
+        try await write(to: url, title: ProjectStore.name(of: url))
     }
 
     /// Saves the current tracks and settings over the current project when `asNew` is false and
@@ -299,7 +410,10 @@ extension AppModel {
         let existing = asNew ? nil : currentProject
         let trimmed = name?.trimmingCharacters(in: .whitespacesAndNewlines)
         let title = (trimmed?.isEmpty == false ? trimmed : nil) ?? existing?.name ?? "Untitled"
-        let id = existing?.id ?? UUID()
+        try await write(to: existing?.id ?? projectStore.newLocation(named: title), title: title)
+    }
+
+    private func write(to url: URL, title: String) async throws {
         var snap = snapshot(name: title)
         let samples = (0..<CoreEngine.trackCount).map { t in
             snap.tracks[t].hasSample ? core.copySample(track: t) : nil
@@ -310,8 +424,8 @@ extension AppModel {
         let store = projectStore
         projectBusy = true
         defer { projectBusy = false }
-        try await Task.detached { try store.save(data, samples: samples, sampleRate: rate, id: id) }.value
-        currentProject = ProjectInfo(id: id, name: title, modified: data.modified)
+        try await Task.detached { try store.save(data, samples: samples, sampleRate: rate, to: url) }.value
+        currentProject = ProjectInfo(id: url, name: ProjectStore.name(of: url), modified: data.modified)
         savedState = SavedState(data, samples: samples)
         refreshProjects()
     }
@@ -330,7 +444,7 @@ extension AppModel {
             }
         }
         apply(data, samples: clips)
-        currentProject = ProjectInfo(id: info.id, name: data.name, modified: data.modified)
+        currentProject = ProjectInfo(id: info.id, name: ProjectStore.name(of: info.id), modified: data.modified)
         markSaved(samples: clips)
     }
 

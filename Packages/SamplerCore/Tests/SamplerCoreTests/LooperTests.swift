@@ -36,6 +36,34 @@ import Testing
         #expect(rms(buf) < 1e-4)
     }
 
+    /// The tape's edit count moves with every change to the tape (a take, an overdub, a clear, a paste) and holds
+    /// while the tape only plays, so the app can tell unsaved tapes without copying them.
+    @Test func tapeEditsCountChangesToTheTape() {
+        let h = Harness()
+        h.dryOnly()
+        h.recordSine(seconds: 0.5)
+        h.run(seconds: 0.05)
+        let afterTake = h.state().tapeEdits
+        h.run(seconds: 0.5) // playing
+        #expect(h.state().tapeEdits == afterTake)
+        h.command(SC_CMD_RECORD) // overdub
+        h.run(seconds: 0.2)
+        h.command(SC_CMD_RECORD)
+        h.run(seconds: 0.05)
+        let afterDub = h.state().tapeEdits
+        #expect(afterDub != afterTake)
+        h.run(seconds: 0.3)
+        #expect(h.state().tapeEdits == afterDub)
+        h.command(SC_CMD_CLEAR)
+        h.run(seconds: 0.05)
+        #expect(h.state().tapeEdits != afterDub)
+        let afterClear = h.state().tapeEdits
+        let l = [Float](repeating: 0.1, count: 48_000)
+        #expect(sc_paste_sample(h.engine, 0, l, nil, Int32(l.count)) == 1)
+        h.run(seconds: 0.05)
+        #expect(h.state().tapeEdits != afterClear)
+    }
+
     @Test func clearSilencesTrack() {
         let h = Harness()
         h.dryOnly()

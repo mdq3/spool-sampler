@@ -166,10 +166,13 @@ monitors or a display's speakers are Speakers, by hand. (Not a second echo cance
 Goal: a project made on the iPhone, iPad or Mac opens on any of them, and the Mac saves and opens projects with the
 system's dialogs instead of the projects sheet. The two shape each other, so they are planned together:
 
-- **A project is a file.** One document package (a folder the system shows as one file: `project.json` and the
-  `trackN.caf` samples, as `ProjectStore` writes now) with a file type of Spool's own (an exported UTI, e.g.
-  `com.mdq3.spool.project`, extension `.spool`), the same on every platform. Then Finder, Files, AirDrop and iCloud
-  all handle it as one thing.
+- **A project is a file — done (2026-12-20).** `Name.spool`, a package (`project.json` and the `trackN.caf` samples)
+  of the exported type `com.mdq3.spool.project` (conforms to `com.apple.package`, declared in both targets'
+  Info.plist), so Finder and Files show one item. The file is the project: `ProjectInfo.id` is the package's URL
+  (normalised), its name is the file's (renamed in Finder, renamed in Spool); a new one takes a free name ("Jam 2"),
+  made fit for a file (`ProjectStore.fileName`). Projects saved before (folders named by a UUID) are moved into
+  `Name.spool` packages the first time the list is read; builds from before this change no longer see them. A save is
+  staged in the system's item-replacement folder for the destination (where a sandboxed app may write) and swapped in.
 - **iCloud Drive, not CloudKit.** Projects are files with large audio in them: iCloud Drive syncs files and keeps
   them in a folder the user sees (Files, Finder), downloading on demand; CloudKit would mean a database and
   re-implementing that. The app's ubiquity container's `Documents` shows as a "Spool" folder in iCloud Drive.
@@ -179,12 +182,20 @@ system's dialogs instead of the projects sheet. The two shape each other, so the
   downloaded and updates as other devices save); starting a download when one is opened, and showing it as it comes;
   conflicts (`NSFileVersion`: the same project saved on two devices offline) resolved by keeping both, the other as
   "… (from iPad)"; the samples written once and not rewritten on every save, so a save syncs only what changed.
-- **Mac.** `DocumentGroup` gives save, autosave, revert, versions, Open Recent, the title's proxy icon, the edited dot
-  and iCloud for free, with the file dialogs defaulting to the iCloud folder; the cost is that it is made for many
-  windows, against Spool's one engine, one window. Weigh it against `NSSavePanel` / `NSOpenPanel` (or `fileExporter` /
-  `fileImporter`) around the one window, with Open Recent by hand (`NSDocumentController.noteNewRecentDocumentURL`).
-  ⌘N / ⌘O / ⌘S / ⇧⌘S become New / Open… / Save / Save As…. The sandbox already has
-  `files.user-selected.read-write`.
+- **Mac — done (2026-12-20).** The usual single-window way, without autosave or versions (perhaps later): File >
+  New ⌘N, Open… ⌘O (the Open dialog), Open Recent (with Clear Menu), Close ⌘W, Save ⌘S (the Save dialog for a project
+  never saved), Save As… ⇧⌘S (the copy becomes the open project). New, Open and quitting ask first when work would be
+  lost: "Do you want to save the changes made to “Name”?", Save / Don't Save (⌘D) / Cancel. The dialogs and questions
+  are sheets on the window. The header's project button opens the Open dialog. The title bar names the project, with
+  its file's icon (drag it, ⌘-click it for the folder) and the close button's dot while it is edited. A `.spool`
+  opened from Finder or dropped on the Dock icon opens in the window (`CFBundleDocumentTypes`, Mac only;
+  `AppDelegate.application(_:open:)`), instead of the last project at launch. Code: `App/Mac/ProjectFiles.swift` (the
+  dialogs and questions), `FileCommands.swift` (the menu); iOS keeps its items (`App/iOS/ProjectCommands.swift`).
+  The last-open project and the recent ones are kept as security-scoped bookmarks (`PlatformUI/FileAccess`,
+  entitlement `files.bookmarks.app-scope`), in the projects folder (`.last-open`, `.recent`), so they are found after
+  being moved. The edited dot (`AppModel.isEdited`, `AppModel+Edited.swift`) compares the settings a few times a
+  second and the tapes by the core's count of their edits (`SCTrackState.tapeEdits`), copying and comparing them only
+  once they have changed and settled; the question on quitting still compares everything (`hasUnsavedChanges`).
 - **iPhone / iPad.** The projects sheet stays, listing the iCloud folder (with a cloud badge for one not yet
   downloaded); later perhaps the system's document browser. Opening a `.spool` from Files or AirDrop opens it in the app.
 - **Moving in.** The projects saved so far (one folder each in the app's Documents/Projects) are moved into the new

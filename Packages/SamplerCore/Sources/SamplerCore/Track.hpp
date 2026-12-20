@@ -173,6 +173,9 @@ public:
     std::atomic<int> sliceOut{0}, numSlicesOut{8};
     std::atomic<float> head2PlayheadOut{-1};
     std::atomic<float> compReductionOut{0}; // dB
+    /// Counts changes to the tape (blocks a take or overdub wrote in, a clear, a paste): SCTrackState.tapeEdits.
+    std::atomic<uint32_t> tapeEditsOut{0};
+    void countTapeEdit() { tapeEditsOut.store(tapeEditsOut.load(std::memory_order_relaxed) + 1, std::memory_order_relaxed); }
     std::atomic<float> modOut[SC_NUM_MODS];
     std::atomic<int> modStepOut[SC_NUM_MODS]; // a sequence's step, -1 for any other slot
     std::atomic<int> grainCountOut{0};

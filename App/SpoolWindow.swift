@@ -4,6 +4,8 @@ import SwiftUI
 /// The app's one window, the same on every platform. Each platform's `@main` (App/iOS, App/Mac) builds on it.
 struct SpoolWindow: Scene {
     let model: AppModel
+    /// The Mac's Open dialog for the header's project button (nil: the projects sheet).
+    var openProjectFile: (@MainActor () -> Void)? = nil
 
     private static var isRunningTests: Bool {
         ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
@@ -13,6 +15,10 @@ struct SpoolWindow: Scene {
         WindowGroup {
             ContentView()
                 .environment(model)
+                .environment(\.openProjectFile, openProjectFile)
+                // Mac: the title bar names the project, with its file (and the dot while it has unsaved changes).
+                .windowDocument(title: model.projectName ?? "Untitled", file: model.currentProject?.id,
+                                edited: model.isEdited)
                 // A Mac window no smaller than the smallest phone the layout is checked on (docs/LAYOUT_TESTING.md).
                 .desktopWindowMinSize(width: 375, height: 667)
                 .onPlainKey { model.handleKey($0) }

@@ -14,9 +14,10 @@ See `docs/ROADMAP.md` for the plan and what is done.
 project.yml                      XcodeGen spec (the .xcodeproj is generated, not committed)
 App/                             SwiftUI app: target "Spool" (iOS) and "SpoolMac" (macOS), the same sources
   SpoolWindow.swift              the window scene, shared; each platform's @main builds on it:
-  iOS/SpoolApp.swift             iOS target only
+  iOS/SpoolApp.swift             iOS target only (+ ProjectCommands: File items that open the projects sheet)
   Mac/SpoolApp.swift             macOS target only (+ Settings, About windows; AppDelegate owns the model and asks
-                                 to save before quitting; MacCommands: About, Close)
+                                 to save before quitting; ProjectFiles + FileCommands: the File menu, Save / Open
+                                 dialogs, Open Recent, .spool from Finder; MacCommands: About)
   Audio/CoreEngine.swift         Swift wrapper over the C API (main thread side); the audio host's `AudioHostCore`
   Model/AppModel.swift           @Observable UI state; mirrors params, polls telemetry at ~30 Hz
   Model/AppModel+*.swift         its param helpers, transport, EQ curves (Project.swift: save / load)

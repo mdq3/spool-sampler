@@ -120,11 +120,11 @@ Design pillars
 - [ ] Ableton Link
 - [ ] AUv3 version of the engine
 - [ ] macOS app (native SwiftUI target sharing the code; plan in `docs/MACOS.md`)
-  - [ ] Projects as files with the native Save / Open dialogs on the Mac (`docs/MACOS.md`, to do)
+  - [x] Projects as files with the native Save / Open dialogs on the Mac (`docs/MACOS.md`)
   - [x] Pointer cursors by what is under the mouse on the Mac (`docs/MACOS.md`)
 - [ ] Projects in iCloud: a project made on the iPhone, iPad or Mac opens on any of them (`docs/MACOS.md`, "Projects
       as files and iCloud"). Comes with, or before, the Mac's Save / Open dialogs: both need projects to be files.
-  - [ ] A project is one document package (its JSON and samples) with its own file type, the same on every platform
+  - [x] A project is one document package (its JSON and samples) with its own file type, the same on every platform
   - [ ] Saved in the app's iCloud Drive folder (Spool, seen in Files and Finder), or on the device when iCloud is off
   - [ ] Listing, downloading on demand and conflicts handled (a project edited on two devices at once)
   - [ ] Projects saved so far moved in once

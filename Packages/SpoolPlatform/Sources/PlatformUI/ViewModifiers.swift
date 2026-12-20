@@ -1,4 +1,7 @@
 import SwiftUI
+#if os(macOS)
+import AppKit
+#endif
 
 extension View {
     /// The shape the context menu's preview lifts (iOS); macOS shows a plain menu at the pointer.
@@ -53,6 +56,40 @@ private struct SheetCloseButton: ViewModifier {
                 Button("Done") { dismiss() }
             }
         }
+    }
+}
+#endif
+
+extension View {
+    /// The window's title and its document (macOS: the title bar shows the name with the file's icon, which can be
+    /// dragged or ⌘-clicked for its folder, and the close button's dot while `edited`). iOS: nothing (no title bar).
+    public func windowDocument(title: String, file: URL?, edited: Bool) -> some View {
+        #if os(macOS)
+        modifier(WindowDocument(title: title, file: file, edited: edited))
+        #else
+        self
+        #endif
+    }
+}
+
+#if os(macOS)
+private struct WindowDocument: ViewModifier {
+    let title: String
+    let file: URL?
+    let edited: Bool
+    @State private var window: NSWindow?
+
+    func body(content: Content) -> some View {
+        Group {
+            if let file {
+                content.navigationTitle(title).navigationDocument(file)
+            } else {
+                content.navigationTitle(title)
+            }
+        }
+        .background(WindowReader { window = $0 })
+        .onChange(of: edited, initial: true) { window?.isDocumentEdited = edited }
+        .onChange(of: window) { window?.isDocumentEdited = edited }
     }
 }
 #endif

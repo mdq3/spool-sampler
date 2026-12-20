@@ -7,11 +7,14 @@ struct SpoolApp: App {
     private var model: AppModel { delegate.model }
 
     var body: some Scene {
-        SpoolWindow(model: model)
+        SpoolWindow(model: model, openProjectFile: { delegate.files.run { await $0.open() } })
             // As wide as the layout stretches, to start with, and only the one window (one engine, one window).
             .defaultSize(width: ContentView.maxWidth, height: 920)
             .windowResizability(.contentMinSize)
-            .commands { MacCommands() }
+            .commands {
+                MacCommands()
+                FileCommands(files: delegate.files)
+            }
         Window("About Spool", id: AboutView.windowID) {
             AboutView()
         }
