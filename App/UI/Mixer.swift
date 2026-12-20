@@ -2,19 +2,30 @@ import SamplerCore
 import SwiftUI
 
 /// One strip per track on the MIX page: a level fader beside the track's output meter, mute / solo
-/// buttons and the EQ button (opens the track's EQ panel), then pan and drive below (the reverb/delay sends are on the DELAY and REVERB tabs). A fifth strip holds the master
-/// level and, under it, the input monitor.
+/// buttons and the EQ button (opens the track's EQ panel), then pan below (the reverb/delay sends are on the DELAY and
+/// REVERB tabs). A fifth strip holds the master level and, under it, the input monitor. The faders stretch to fill the
+/// tray's height, within `faderHeight`; on a short screen the tray scrolls instead.
 struct Mixer: View {
+    /// How tall the faders get: at least enough to set a level precisely, at most what still reads as a fader on an iPad.
+    static let faderHeight: ClosedRange<CGFloat> = 120...340
+    /// The strips with the shortest faders (about their own height then): the tray scrolls rather than squeeze them.
+    private static let minHeight: CGFloat = 390
+    /// Between two strips: 4 points either side of the rule.
+    private static let gap: CGFloat = 8 + Theme.ruleThickness
+
     var body: some View {
-        HStack(alignment: .top, spacing: 4) {
+        HStack(alignment: .top, spacing: Self.gap) {
             ForEach(0..<CoreEngine.trackCount, id: \.self) { track in
+                // The rule after each track strip is drawn over its edge, so it takes the strip's height (capped
+                // faders leave the tray's space below empty) rather than the page's.
                 MixerStrip(track: track)
-                divider
+                    .overlay(alignment: .trailing) { divider.offset(x: (Self.gap + Theme.ruleThickness) / 2) }
             }
             MasterStrip()
         }
-        // The rules take the strips' height rather than the page's.
-        .fixedSize(horizontal: false, vertical: true)
+        .containerRelativeFrame(.vertical, alignment: .top) { length, _ in
+            max(Self.minHeight, length - 16) // less the page's padding above (4) and below (12) in the tray's scroll view
+        }
     }
 
     /// The rule between two strips, as tall as their contents (inside their vertical padding).
@@ -46,7 +57,7 @@ private struct MasterStrip: View {
                 MasterLevelMeter(color: color)
                     .frame(width: 8)
             }
-            .frame(height: 120)
+            .frame(minHeight: Mixer.faderHeight.lowerBound, maxHeight: Mixer.faderHeight.upperBound)
             .accessibilityElement(children: .contain)
             Text(model.display(SC_G_MASTER, model.value(SC_G_MASTER)))
                 .font(Theme.Fonts.small)
@@ -87,7 +98,7 @@ private struct MixerStrip: View {
                 TrackLevelMeter(track: model.tracks[track], color: color, axis: .vertical)
                     .frame(width: 8)
             }
-            .frame(height: 120)
+            .frame(minHeight: Mixer.faderHeight.lowerBound, maxHeight: Mixer.faderHeight.upperBound)
             // Flattened first so the fader cap stays opaque over its fill instead of each layer fading separately.
             .compositingGroup()
             .opacity(silenced ? 0.15 : 1)
