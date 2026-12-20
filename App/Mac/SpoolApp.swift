@@ -6,8 +6,8 @@ struct SpoolApp: App {
 
     var body: some Scene {
         SpoolWindow(model: model)
-            // A window the shape of a large phone to start with, and only the one (one engine, one window).
-            .defaultSize(width: 440, height: 920)
+            // As wide as the layout stretches, to start with, and only the one window (one engine, one window).
+            .defaultSize(width: ContentView.maxWidth, height: 920)
             .windowResizability(.contentMinSize)
             .commands { AboutCommands() }
         Window("About Spool", id: AboutView.windowID) {

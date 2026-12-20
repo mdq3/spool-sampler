@@ -61,7 +61,7 @@ struct ContentView: View {
         }
         .padding(.horizontal, 14)
         .padding(.top, 4)
-        .frame(maxWidth: 720)
+        .frame(maxWidth: Self.maxWidth)
         .frame(maxWidth: .infinity)
         .clipped() // the tray slides in from behind the tab bar
         .safeAreaInset(edge: .bottom, spacing: 0) { PageTabs() }
@@ -69,6 +69,9 @@ struct ContentView: View {
     }
 
     private static let space = "content"
+    /// The widest the layout gets (padding included); a wider window or screen only adds background either side. The
+    /// Mac window opens this wide.
+    static let maxWidth: CGFloat = 720
 }
 
 /// Lifts the waveform's bottom to 12pt above the tray's top edge once the tray rises past the
