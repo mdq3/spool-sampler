@@ -206,8 +206,10 @@ struct ReverbRoom: View {
                 path.addLine(to: r.p(l, r.width - 2 - (r.width - 4) * CGFloat(b) / CGFloat(bands - 1), h))
             }
             path.addLine(to: r.p(l, 2)) // open along the floor, unfilled: a wireframe, so the lanes show through
-            let fade = Double(1 - depth)
-            ctx.stroke(path, with: .color((depth < 0.5 ? Theme.global : Theme.playhead).opacity(0.2 + 0.75 * fade)),
+            // Coloured across the frequencies (lows warm, highs cool), dimming with age.
+            let opacity = 0.2 + 0.75 * Double(1 - depth)
+            let gradient = Gradient(colors: Theme.spectrum.map { $0.opacity(opacity) })
+            ctx.stroke(path, with: .linearGradient(gradient, startPoint: r.p(l, r.width - 2), endPoint: r.p(l, 2)),
                        style: StrokeStyle(lineWidth: 1.2, lineJoin: .round))
         }
 

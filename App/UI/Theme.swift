@@ -49,6 +49,13 @@ enum Theme {
     /// Outlines drawn in space (the reverb room's wireframe): its near edges, and the ones behind it.
     static let wire = dyn(light: 0x857F77, dark: 0xAFC0BF)
     static let wireHidden = dyn(light: 0xBCB6AD, dark: 0x344446)
+    /// The reverb spectrogram's ridges, across the frequencies: lows to highs, warm earth to cool slate.
+    static let spectrum: [Color] = [
+        dyn(light: 0xB8563A, dark: 0xE08A68), // terracotta / apricot
+        dyn(light: 0xC4922E, dark: 0xE0B866), // ochre / gold
+        dyn(light: 0x6E9A5E, dark: 0x8DBA88), // sage
+        dyn(light: 0x4F7AA6, dark: 0x82A9D0), // slate blue
+    ]
     static let tracks: [Color] = [
         dyn(light: 0xDCC25E, dark: 0xDCC25E), // yellow
         dyn(light: 0x6A93CB, dark: 0x3C6CAC), // steel blue
