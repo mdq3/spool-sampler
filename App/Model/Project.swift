@@ -151,6 +151,11 @@ struct ProjectStore: Sendable {
         }
     }
 
+    /// The project's data alone (no samples), checking it can be read.
+    func peek(_ url: URL) throws -> ProjectData {
+        try Self.decode(Data(contentsOf: url.appendingPathComponent(Self.dataFile)))
+    }
+
     /// The project data in `json`; throws for data from a newer version of the app (which this one would misread).
     private static func decode(_ json: Data) throws -> ProjectData {
         let data: ProjectData
@@ -396,6 +401,45 @@ extension AppModel {
     /// Loads the project saved at `url` (any `.spool` file: from the Open dialog, Open Recent, Finder).
     func openProject(at url: URL) async throws {
         try await loadProject(ProjectInfo(id: url, name: ProjectStore.name(of: url), modified: Date()))
+    }
+
+    /// A `.spool` handed to the app from outside (Files, AirDrop: iOS gets a copy in Documents/Inbox) is copied into the
+    /// projects folder under a free name, and the handed copy cleared away, so it is listed with the rest. One that is
+    /// in the projects folder already is left where it is.
+    func importProject(from url: URL) async throws -> ProjectInfo {
+        let store = projectStore
+        let dest = try await Task.detached { () throws -> URL in
+            let fm = FileManager.default
+            let folder = store.directory.resolvingSymlinksInPath().standardizedFileURL.path
+            if url.deletingLastPathComponent().resolvingSymlinksInPath().standardizedFileURL.path == folder {
+                return url
+            }
+            let scoped = url.startAccessingSecurityScopedResource()
+            defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+            try fm.createDirectory(at: store.directory, withIntermediateDirectories: true)
+            let dest = store.newLocation(named: ProjectStore.name(of: url))
+            try fm.copyItem(at: url, to: dest)
+            if url.deletingLastPathComponent().lastPathComponent == "Inbox" { try? fm.removeItem(at: url) }
+            return dest
+        }.value
+        _ = try projectStore.peek(dest) // not a project we can read: say so now, not on loading
+        refreshProjects()
+        return ProjectInfo(id: dest, name: ProjectStore.name(of: dest), modified: Date())
+    }
+
+    /// Opens a `.spool` handed to the app (iOS): brought into the projects folder, then loaded, or, with work that would
+    /// be lost, offered in the projects sheet, which asks first.
+    func openHandedFile(_ url: URL) async {
+        do {
+            let project = try await importProject(from: url)
+            if hasUnsavedChanges {
+                nav.projects = .open(project)
+            } else {
+                try await loadProject(project)
+            }
+        } catch {
+            nav.projects = .failed(error.localizedDescription)
+        }
     }
 
     /// Saves the current tracks and settings to `url` (the Save dialog's choice; replacing what is there), named as

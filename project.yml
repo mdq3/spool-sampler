@@ -44,6 +44,15 @@ targets:
             UTTypeConformsTo: [com.apple.package, public.composite-content]
             UTTypeTagSpecification:
               public.filename-extension: [spool]
+        # Spool opens its projects from Files and AirDrop, as a copy brought into its projects folder
+        # (AppModel.openHandedFile): not in place.
+        CFBundleDocumentTypes:
+          - CFBundleTypeName: Spool Project
+            CFBundleTypeRole: Editor
+            LSHandlerRank: Owner
+            LSTypeIsPackage: true
+            LSItemContentTypes: [com.mdq3.spool.project]
+        LSSupportsOpeningDocumentsInPlace: false
         UILaunchScreen: {}
         UIStatusBarStyle: UIStatusBarStyleLightContent
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]

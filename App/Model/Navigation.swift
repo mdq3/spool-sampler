@@ -8,6 +8,8 @@ enum ProjectsRequest: Equatable {
     case browse
     case newProject
     case saveAsNew
+    /// A project just brought in from outside the app (Files, AirDrop), to load: asked about first if work would be lost.
+    case open(ProjectInfo)
     case failed(String)
 }
 

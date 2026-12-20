@@ -95,6 +95,34 @@ import Testing
         #expect(store.recent.isEmpty)
     }
 
+    /// A `.spool` handed to the iPhone (Files, AirDrop: a copy in Documents/Inbox) is brought into the projects folder,
+    /// the handed copy cleared, and loaded; with work that would be lost it goes to the projects sheet, which asks.
+    @Test func handedProjectIsBroughtInAndOpened() async throws {
+        let store = tempStore()
+        let maker = AppModel.offline(projectStore: tempStore())
+        maker.set(SC_P_LEVEL, 0.45, track: 3)
+        let inbox = FileManager.default.temporaryDirectory
+            .appendingPathComponent("spool-inbox-\(UUID().uuidString)/Inbox", isDirectory: true)
+        let handed = inbox.appendingPathComponent("Shared.spool", isDirectory: true)
+        try await maker.saveProject(to: handed)
+
+        let m = AppModel.offline(projectStore: store)
+        m.settle()
+        await m.openHandedFile(handed)
+        #expect(m.projectName == "Shared")
+        #expect(approxEqual(m.value(SC_P_LEVEL, track: 3), 0.45))
+        #expect(store.list().map(\.name) == ["Shared"])
+        #expect(!FileManager.default.fileExists(atPath: handed.path))
+
+        // Again, with something unsaved: kept as "Shared 2" and offered in the sheet, not loaded over the work.
+        try await maker.saveProject(to: handed)
+        m.set(SC_P_LEVEL, 0.1, track: 0)
+        await m.openHandedFile(handed)
+        guard case .open(let offered) = m.nav.projects else { Issue.record("not offered"); return }
+        #expect(offered.name == "Shared 2")
+        #expect(approxEqual(m.value(SC_P_LEVEL, track: 0), 0.1))
+    }
+
     /// The edited flag (the Mac's dot) follows the settings and the tapes without copying them all the time: on for a
     /// change, off once saved, and off again for a take cleared away.
     @Test func editedFollowsChangesCheaply() async throws {

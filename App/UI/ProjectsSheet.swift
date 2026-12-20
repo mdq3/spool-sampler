@@ -127,6 +127,7 @@ struct ProjectsSheet: View {
             case .browse: break
             case .newProject: if unsaved { confirmingNew = true } else { startNew() }
             case .saveAsNew: askName()
+            case .open(let p): if unsaved { loadTarget = p } else { load(p) }
             case .failed(let message): errorText = message
             }
         }

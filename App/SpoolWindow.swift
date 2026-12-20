@@ -6,6 +6,8 @@ struct SpoolWindow: Scene {
     let model: AppModel
     /// The Mac's Open dialog for the header's project button (nil: the projects sheet).
     var openProjectFile: (@MainActor () -> Void)? = nil
+    /// Whether a `.spool` handed to the app arrives here (iOS: Files, AirDrop); the Mac's come through its app delegate.
+    var opensHandedFiles = false
 
     private static var isRunningTests: Bool {
         ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
@@ -21,6 +23,7 @@ struct SpoolWindow: Scene {
                                 edited: model.isEdited)
                 // A Mac window no smaller than the smallest phone the layout is checked on (docs/LAYOUT_TESTING.md).
                 .desktopWindowMinSize(width: 375, height: 667)
+                .modifier(HandedFiles(model: opensHandedFiles ? model : nil))
                 .onPlainKey { model.handleKey($0) }
                 .closingQuitsApp() // Mac: one window, so closing it quits (asking to save first)
                 .task {
@@ -33,5 +36,21 @@ struct SpoolWindow: Scene {
                 }
         }
         .commands { SpoolCommands(model: model) }
+    }
+}
+
+/// Opens a `.spool` handed to the app (`AppModel.openHandedFile`); nothing without a model.
+private struct HandedFiles: ViewModifier {
+    let model: AppModel?
+
+    func body(content: Content) -> some View {
+        if let model {
+            content.onOpenURL { url in
+                guard url.isFileURL, url.pathExtension == ProjectStore.fileExtension else { return }
+                Task { await model.openHandedFile(url) }
+            }
+        } else {
+            content
+        }
     }
 }

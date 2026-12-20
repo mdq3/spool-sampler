@@ -197,7 +197,10 @@ system's dialogs instead of the projects sheet. The two shape each other, so the
   second and the tapes by the core's count of their edits (`SCTrackState.tapeEdits`), copying and comparing them only
   once they have changed and settled; the question on quitting still compares everything (`hasUnsavedChanges`).
 - **iPhone / iPad.** The projects sheet stays, listing the iCloud folder (with a cloud badge for one not yet
-  downloaded); later perhaps the system's document browser. Opening a `.spool` from Files or AirDrop opens it in the app.
+  downloaded); later perhaps the system's document browser. **Opening a `.spool` from Files or AirDrop — done
+  (2026-12-20):** a document type (iOS Info.plist, not opened in place), handled by `onOpenURL` (`SpoolWindow`,
+  `AppModel.openHandedFile`): the handed copy (Documents/Inbox) is brought into the projects folder under a free name
+  and loaded, or, with unsaved work, offered in the projects sheet, which asks first ("Load …?").
 - **Moving in.** The projects saved so far (one folder each in the app's Documents/Projects) are moved into the new
   place once, on each device.
 - **Setup, by the account holder:** the iCloud capability with a container on the App ID (Apple developer account),
