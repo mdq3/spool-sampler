@@ -64,6 +64,10 @@ xcodebuild test -project Spool.xcodeproj -scheme Spool -destination 'platform=iO
 xcodebuild test -project Spool.xcodeproj -scheme SpoolMac -destination 'platform=macOS'   # the same app tests on the Mac
 ```
 
+Both apps carry the iCloud entitlement (container `iCloud.com.mdq3.spool`), so builds for a device or the Mac
+need signing: add `-allowProvisioningUpdates` to xcodebuild (and `-allowProvisioningDeviceRegistration` for a
+new device). Simulator builds don't.
+
 Always run `swift test` after touching the core, and build the app after touching the C header
 or Swift code; run the app tests (`Tests/SpoolTests`, Swift Testing, hosted by the app) after
 touching `App/Model`. They drive a real `AppModel` offline (its audio engine is never started

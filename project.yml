@@ -74,6 +74,13 @@ targets:
           - UIInterfaceOrientationPortraitUpsideDown
           - UIInterfaceOrientationLandscapeLeft
           - UIInterfaceOrientationLandscapeRight
+    entitlements:
+      path: App/iOS/Spool.entitlements
+      properties:
+        # iCloud Drive: the projects folder syncs between iPhone, iPad and Mac (docs/MACOS.md, iCloud).
+        com.apple.developer.icloud-container-identifiers: [iCloud.com.mdq3.spool]
+        com.apple.developer.icloud-services: [CloudDocuments]
+        com.apple.developer.ubiquity-container-identifiers: [iCloud.com.mdq3.spool]
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.mdq3.spool
@@ -170,6 +177,10 @@ targets:
         com.apple.security.device.audio-input: true
         com.apple.security.files.user-selected.read-write: true
         com.apple.security.files.bookmarks.app-scope: true # reopening the last project and Open Recent (FileAccess)
+        # iCloud Drive: the projects folder syncs between iPhone, iPad and Mac (docs/MACOS.md, iCloud).
+        com.apple.developer.icloud-container-identifiers: [iCloud.com.mdq3.spool]
+        com.apple.developer.icloud-services: [CloudDocuments]
+        com.apple.developer.ubiquity-container-identifiers: [iCloud.com.mdq3.spool]
     settings:
       base:
         PRODUCT_NAME: Spool
