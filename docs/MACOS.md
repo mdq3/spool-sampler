@@ -22,7 +22,7 @@ portrait-shaped window. A desktop layout comes later (phase 4).
   | `CornerInsetReader.swift` | `UIView` safe-area insets | zero insets |
   | `HeaderBar.swift` | `openSettingsURLString` | System Settings → Privacy → Microphone |
   | `ProjectsSheet.swift` | `navigationBarTitleDisplayMode` | nothing |
-  | `Settings.bundle` | licences in iOS Settings | About panel credits (`Credits.rtf`): still no in-app screen |
+  | `Settings.bundle` | licences in iOS Settings | the Acknowledgements window (About Spool → Acknowledgements…), read from the same plist |
 
   `DragGesture`, `MagnifyGesture` (trackpad pinch), `contextMenu` (right-click), `.sheet` and `.sensoryFeedback` all
   work on macOS as they are.

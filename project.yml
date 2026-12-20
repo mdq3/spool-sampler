@@ -96,6 +96,15 @@ targets:
         CFBundleVersion: "1"
         LSApplicationCategoryType: public.app-category.music
         NSMicrophoneUsageDescription: Spool records audio from the microphone into its tape loops.
+    # The licences iOS shows in Settings, read by the Acknowledgements window (App/Mac/AboutWindows.swift). Copied by a
+    # script: as a resource, XcodeGen can't reach a file inside Settings.bundle.
+    postBuildScripts:
+      - name: Copy acknowledgements
+        script: cp "$SCRIPT_INPUT_FILE_0" "$SCRIPT_OUTPUT_FILE_0"
+        inputFiles:
+          - $(SRCROOT)/App/Resources/Settings.bundle/Acknowledgements.plist
+        outputFiles:
+          - $(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/Acknowledgements.plist
     entitlements:
       path: App/Mac/Spool.entitlements
       properties:

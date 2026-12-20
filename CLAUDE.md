@@ -23,7 +23,8 @@ App/                             SwiftUI app: target "Spool" (iOS) and "SpoolMac
   Model/ParamSpec.swift          param metadata (read from the core) + display formatting
   Model/Page.swift               which params appear on each device page
   UI/                            views: track pads, waveform, transport, knob grid
-  Mac/                           macOS target only: entry point, Settings window, Info.plist, entitlements, credits
+  Mac/                           macOS target only: entry point, Settings window, About + Acknowledgements windows,
+                                 Info.plist, entitlements
 Packages/SamplerCore/            Swift package with the C++ DSP core
   Sources/SamplerCore/include/sampler_core.h   THE public C API (only thing Swift sees)
   Sources/SamplerCore/*.cpp/.hpp               DSP implementation (C++20)
@@ -97,8 +98,8 @@ STOP, a SPEED set at once…) restart the stretcher from a pre-rolled read (`out
 Overdubs (any mode, mic or resample) go through a second `TapeStretch`, `dubShift_`, pitching the input up by |SPEED|
 so the tape holds it as if recorded at 1x; its fade is applied before the shift and it is written `lookahead()` plus
 the input's round trip behind the head, at the head's recorded position then (`posHist_`). Tune against `KeepPitchTests`.
-Third-party licences are shown in iOS Settings (`App/Resources/Settings.bundle/Acknowledgements.plist`); no in-app
-screen.
+Third-party licences are shown in iOS Settings (`App/Resources/Settings.bundle/Acknowledgements.plist`) and, on the
+Mac, in the Acknowledgements window (About Spool → Acknowledgements…), copied from that plist by a build script.
 
 **Mic input on the speaker.** While the output is the built-in speaker (`sc_set_mute_on_mic_overdub`), the mic
 first goes through `EchoCanceller` (switch `SC_G_REC_ECHO_CANCEL`): a two-filter frequency-domain adaptive filter that
