@@ -1,8 +1,8 @@
 import SamplerCore
 import SwiftUI
 
-/// MIX page: a strip per track plus the output strip (MIXER), the selected track's EQ (EQ), the shared delay with its
-/// settings and a row of per-track send knobs (DELAY), the shared reverb as a room with each track's send as a pin in it
+/// MIX page: a strip per track plus the output strip (MIXER), the selected track's EQ (EQ), the shared delay as a pad
+/// for TIME and FEEDBACK (`EchoPad`) over its other knobs and a row of per-track send knobs (DELAY), the shared reverb as a room with each track's send as a pin in it
 /// (REVERB, `ReverbRoom`), or the tempo clock and metronome (CLOCK).
 struct MixPage: View {
     @Environment(AppModel.self) private var model
@@ -14,7 +14,16 @@ struct MixPage: View {
         case .eq:
             EQPanel()
         case .delay:
-            bus(MixTab.delayParams, send: SC_P_SEND_DELAY)
+            // The pad filling the space above the knobs and the send dials, as the reverb's room does.
+            VStack(alignment: .leading, spacing: 14) {
+                EchoPad()
+                    .frame(minHeight: 200, maxHeight: .infinity)
+                KnobGrid(params: MixTab.delayParams)
+                SendRow(param: SC_P_SEND_DELAY)
+            }
+            .containerRelativeFrame(.vertical) { length, _ in
+                max(440, length - 16) // less the page's padding above (4) and below (12) in the tray's scroll view
+            }
         case .reverb:
             // The knobs at the bottom of the tray, the room filling the space above them (at least 260 points: on a
             // short screen the tray scrolls instead).
@@ -28,13 +37,6 @@ struct MixPage: View {
             }
         case .clock:
             KnobGrid(params: MixTab.clockParams)
-        }
-    }
-
-    private func bus(_ params: [SCParamID], send: SCParamID) -> some View {
-        VStack(alignment: .leading, spacing: 20) {
-            KnobGrid(params: params)
-            SendRow(param: send)
         }
     }
 }

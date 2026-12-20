@@ -24,6 +24,16 @@ extension AppModel {
         return p
     }
 
+    /// The delay's time in seconds as the core plays it: TIME, or on Tempo its note value at the tempo (one longer than
+    /// the 4 s the delay holds is halved until it fits, as `Engine::delayTimeMs` does).
+    var delaySeconds: Double {
+        guard value(SC_G_DELAY_SYNC) > 0.5 else { return Double(value(SC_G_DELAY_TIME)) / 1000 }
+        let note = Int32(value(SC_G_DELAY_NOTE).rounded())
+        var s = Double(sc_note_quarters(SC_G_DELAY_NOTE, note)) * 60 / Double(max(1, value(SC_G_TEMPO)))
+        while s > 4 { s /= 2 }
+        return s
+    }
+
     /// Whether a knob draws its modulated value: a modulatable param, or the grain note value (moved by an LFO on
     /// DENSITY).
     func showsModulation(_ p: SCParamID) -> Bool { spec(p).isModulatable || p == SC_P_GRAIN_NOTE }

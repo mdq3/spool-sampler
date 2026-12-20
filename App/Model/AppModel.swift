@@ -27,6 +27,8 @@ final class AppModel {
     let spectra = EQSpectra()
     /// The REVERB tab's spectrogram of the reverb's return, analysed only while it is on screen.
     let reverbSpectrogram = ReverbSpectrogram()
+    /// The DELAY tab's echoes: the hits going into the delay, followed only while it is on screen.
+    let delayEchoes = DelayEchoes()
     /// Copy, paste, trim, reverse, normalize and undo of a track's sample.
     @ObservationIgnored private(set) lazy var edits = SampleEditor(model: self)
 
@@ -207,6 +209,13 @@ final class AppModel {
         }
         if nav.eqShown { spectra.refreshPanel(core: core, track: selectedTrack) }
         if nav.mixerShown { spectra.refreshStrips(core: core) }
+        if nav.delayShown {
+            // What goes into the delay: each track's output peak times its (modulated) delay send.
+            let send = Int(SC_P_SEND_DELAY.rawValue)
+            let level = tracks.map { $0.peak * $0.effective[send].value }.max() ?? 0
+            delayEchoes.update(level: level, at: Date.timeIntervalSinceReferenceDate, seconds: delaySeconds,
+                               feedback: value(SC_G_DELAY_FEEDBACK))
+        }
         if nav.reverbShown {
             reverbSpectrogram.update(core.reverbScope(), sampleRate: core.sampleRate)
         }

@@ -317,6 +317,8 @@ import Testing
         #expect(Page.columnSpan(SC_P_GRAIN_SYNC) == 2 && Page.columnSpan(SC_G_DELAY_SYNC) == 2)
         let grain = Page.source.sections(mode: SC_MODE_GRAIN, modSlot: 0).flatMap(\.params)
         #expect(grain.firstIndex(of: SC_P_GRAIN_SYNC) == grain.firstIndex(of: SC_P_GRAIN_DENSITY).map { $0 + 1 })
-        #expect(Array(MixTab.delayParams.prefix(2)) == [SC_G_DELAY_TIME, SC_G_DELAY_SYNC])
+        // The delay's TIME and FEEDBACK are on its pad (`EchoPad`), with SYNC first among the knobs under it.
+        #expect(MixTab.delayParams.first == SC_G_DELAY_SYNC)
+        #expect(!MixTab.delayParams.contains(SC_G_DELAY_TIME) && !MixTab.delayParams.contains(SC_G_DELAY_FEEDBACK))
     }
 }

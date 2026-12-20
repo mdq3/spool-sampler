@@ -140,9 +140,10 @@ enum MixTab: String, CaseIterable, Identifiable {
     /// the room and its RETURN, then the shimmer and its settings in a row of their own.
     static let reverbParams: [SCParamID] = [SC_G_REVERB_SIZE, SC_G_REVERB_DECAY, SC_G_REVERB_DAMP, SC_G_REVERB_LEVEL,
                                             SC_G_SHIMMER, SC_G_SHIMMER_TONE, SC_G_SHIMMER_INTERVAL, SC_G_SHIMMER_DETUNE]
-    /// TIME with its SYNC (Free: ms; Tempo: TIME picks a note value, `AppModel.shownParam`) beside it.
-    static let delayParams: [SCParamID] = [SC_G_DELAY_TIME, SC_G_DELAY_SYNC, SC_G_DELAY_FEEDBACK, SC_G_DELAY_TONE,
-                                                SC_G_DELAY_LEVEL, SC_G_DELAY_WIDTH, SC_G_DELAY_REVERSE]
+    /// The delay's knobs, under its pad (`EchoPad`), which sets TIME and FEEDBACK: SYNC first (it decides whether the
+    /// pad picks a note value or ms), then the sound of the repeats.
+    static let delayParams: [SCParamID] = [SC_G_DELAY_SYNC, SC_G_DELAY_TONE, SC_G_DELAY_LEVEL, SC_G_DELAY_WIDTH,
+                                           SC_G_DELAY_REVERSE]
 }
 
 /// The insert effects of a track's chain (FX page).
