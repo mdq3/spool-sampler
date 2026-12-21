@@ -134,6 +134,16 @@ Design pillars
   - [ ] Saves rewrite only the tapes that changed, so a save syncs less
 - [ ] Inter-app/AirPlay routing polish, Bluetooth latency compensation
 
+## Shipping
+
+The App Store only, at first: macOS, and iOS for iPhone and iPad, as one app record (universal purchase; plan in
+`docs/MACOS.md`, Shipping). No notarised download for now.
+
+- [ ] App Store Connect record for `com.mdq3.spool`, macOS and iOS
+- [ ] TestFlight builds for both
+- [ ] Privacy details (microphone; no data collected), screenshots, description
+- [ ] Mac-specific icon (optional)
+
 ## Product website
 
 - [ ] Use marketing guide to create screenshots of app https://developer.apple.com/app-store/marketing/guidelines/

@@ -256,7 +256,12 @@ A wide window with the device page beside the waveform, designed together with t
 window sizes added to `docs/LAYOUT_TESTING.md` then.
 
 ### 5. Shipping
-Developer ID + notarisation, or the Mac App Store (universal purchase with iOS). The Mac icon is in place: the iOS
+**Decided (2026-12-21): the App Store only, at first**, on macOS and iOS (iPhone and iPad); no Developer ID /
+notarised download for now. One App Store Connect app record for the bundle ID `com.mdq3.spool` on both platforms, so
+it's one purchase (universal purchase) and the iCloud projects are the same app's everywhere. That needs: the App
+Store sandbox already in place on the Mac (it is: microphone, user-selected files, bookmarks, iCloud), distribution
+signing (automatic signing makes the profiles), App Store icons for both, the privacy questions (the mic; no data
+collected), screenshots per device size (see `docs/ROADMAP.md`, Product website), and TestFlight first on both. The Mac icon is in place: the iOS
 artwork on Apple's rounded tile (824 on a 1024 canvas, with a shadow), at the `mac` sizes 16…512 @1x/@2x in
 `AppIcon.appiconset` (a single "macos" 1024 entry is ignored by the Mac's asset compiler). Remake them if the artwork
 changes; a Mac-specific design (macOS 26's layered Icon Composer icons) can come with shipping.
