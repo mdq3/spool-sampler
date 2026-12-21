@@ -104,6 +104,9 @@ typedef enum {
     SC_P_GRAIN_SPRAY,
     SC_P_GRAIN_PITCH,
     SC_P_GRAIN_SPREAD,
+    SC_P_GRAIN_SHAPE,       /* -1 (fast attack, long decay) … 0 (Hann) … +1 (slow swell, sharp end): where each grain peaks */
+    SC_P_GRAIN_REVERSE,     /* 0..1: the chance each grain plays backwards (over the same stretch of tape) */
+    SC_P_GRAIN_PITCH_SPRAY, /* 0..12 semitones: each grain is detuned by a random amount up to this, either way */
     /* insert fx (before the filter) */
     /* Each insert's ON switch (0/1) bypasses it without touching its MIX. */
     SC_P_CRUSH_ON,

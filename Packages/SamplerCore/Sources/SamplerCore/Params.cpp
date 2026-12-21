@@ -63,6 +63,9 @@ struct Table {
         set(SC_P_GRAIN_SPRAY, "Spray", "SPRAY", 0, 1, 0.2f, SC_UNIT_PERCENT, M);
         set(SC_P_GRAIN_PITCH, "Pitch", "PITCH", -24, 24, 0, SC_UNIT_SEMITONES, M);
         set(SC_P_GRAIN_SPREAD, "L/R Spread", "L/R SPREAD", 0, 1, 0.5f, SC_UNIT_PERCENT, M);
+        set(SC_P_GRAIN_SHAPE, "Grain Shape", "SHAPE", -1, 1, 0, SC_UNIT_BIPOLAR, M);
+        set(SC_P_GRAIN_REVERSE, "Reverse", "REVERSE", 0, 1, 0, SC_UNIT_PERCENT, M);
+        set(SC_P_GRAIN_PITCH_SPRAY, "Pitch Spray", "PITCH SPRAY", 0, 12, 0, SC_UNIT_SEMITONES, M, false, 2.0f);
 
         set(SC_P_CRUSH_ON, "Bitcrush On", "ON", 0, 1, 0, SC_UNIT_CHOICE, false, D);
         set(SC_P_CRUSH_BITS, "Bitcrush Bits", "BITS", 1, 16, 8, SC_UNIT_BITS, M);

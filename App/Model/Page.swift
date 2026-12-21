@@ -44,10 +44,12 @@ enum Page: String, CaseIterable, Identifiable {
             case SC_MODE_CHOP:
                 [ParamSection([SC_P_SLICES, SC_P_ATTACK, SC_P_GATE, SC_P_CHANCE, SC_P_ORDER])]
             case SC_MODE_GRAIN:
-                // Rows: where grains read and how they sound, then their timing: SIZE, DENSITY and its SYNC (Free:
-                // grains a second; Tempo: DENSITY picks a note value, `AppModel.shownParam`).
-                [ParamSection([SC_P_GRAIN_POS, SC_P_GRAIN_SPRAY, SC_P_GRAIN_PITCH, SC_P_GRAIN_SPREAD,
-                               SC_P_GRAIN_SIZE, SC_P_GRAIN_DENSITY, SC_P_GRAIN_SYNC])]
+                // Rows: where grains read and at what pitch, each with its random spread; each grain's own form
+                // (SIZE, SHAPE, the chance it plays backwards, its pan spread); then their timing: DENSITY and its SYNC
+                // (Free: grains a second; Tempo: DENSITY picks a note value, `AppModel.shownParam`).
+                [ParamSection([SC_P_GRAIN_POS, SC_P_GRAIN_SPRAY, SC_P_GRAIN_PITCH, SC_P_GRAIN_PITCH_SPRAY,
+                               SC_P_GRAIN_SIZE, SC_P_GRAIN_SHAPE, SC_P_GRAIN_REVERSE, SC_P_GRAIN_SPREAD,
+                               SC_P_GRAIN_DENSITY, SC_P_GRAIN_SYNC])]
             default:
                 // Rows: the tape's character and BOUNCE / the second read head (switch, offset, level).
                 [ParamSection([SC_P_WOW, SC_P_FLUTTER, SC_P_HISS, SC_P_BOUNCE,

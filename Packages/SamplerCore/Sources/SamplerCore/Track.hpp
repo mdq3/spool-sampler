@@ -220,6 +220,8 @@ private:
         double pos = 0;
         float ratio = 1, gainL = 1, gainR = 1;
         int length = 0, age = 0;
+        int peak = 0;                   // the frame it is loudest at (SC_P_GRAIN_SHAPE)
+        float riseInv = 0, fallInv = 0; // half a Hann over the frames before / after the peak
     };
 
     void clear();

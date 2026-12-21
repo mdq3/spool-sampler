@@ -1197,17 +1197,33 @@ void Track::spawnGrain(bool atHead) {
     g->active = true;
     // Scrubbing: grains spawn around the finger (the tape head), wherever it is.
     g->pos = atHead ? wrapd(pos_ + offset, (double)len_) : wrapd(winStart_ + wrapd(center + offset, winLen_), (double)len_);
+    const double startPos = g->pos;
     // Pitch is relative to the tape: renderGrains multiplies by the live tape speed, so speed,
-    // direction and brake all reach grains that are already sounding.
-    g->ratio = std::exp2(eff_[SC_P_GRAIN_PITCH] / 12.0f);
+    // direction and brake all reach grains that are already sounding. PITCH SPRAY and REVERSE draw from the
+    // random sequence only when they're up, so grains with them off come out as they always did.
+    float semis = eff_[SC_P_GRAIN_PITCH];
+    if (eff_[SC_P_GRAIN_PITCH_SPRAY] > 0.0f) semis += rng_.bipolar() * eff_[SC_P_GRAIN_PITCH_SPRAY];
+    g->ratio = std::exp2(semis / 12.0f);
     g->length = std::max(16, (int)(eff_[SC_P_GRAIN_SIZE] * 0.001f * sr_));
     g->age = 0;
+    if (eff_[SC_P_GRAIN_REVERSE] > 0.0f && rng_.uniform() < eff_[SC_P_GRAIN_REVERSE]) {
+        // Backwards over the same stretch a forward grain would read (at 1x tape): start at its far end.
+        g->pos = wrapd(g->pos + (double)g->ratio * g->length, (double)len_);
+        g->ratio = -g->ratio;
+    }
+    // SHAPE moves the peak from the start (-1) to the end (+1), keeping a 1 ms fade either side so it never clicks.
+    // Each side is half a Hann, so the window's area (and the grain level) stays what a plain Hann gives.
+    const int minFade = std::min(g->length / 2, std::max(1, (int)(0.001f * sr_)));
+    const float peakAt = 0.5f + 0.5f * clampf(eff_[SC_P_GRAIN_SHAPE], -1.0f, 1.0f);
+    g->peak = std::clamp((int)(peakAt * (float)g->length), minFade, g->length - minFade);
+    g->riseInv = 0.5f / (float)std::max(1, g->peak);
+    g->fallInv = 0.5f / (float)std::max(1, g->length - g->peak);
     const float pan = rng_.bipolar() * eff_[SC_P_GRAIN_SPREAD];
     const float angle = (pan + 1.0f) * kPi * 0.25f;
     g->gainL = std::cos(angle) * 1.41421356f;
     g->gainR = std::sin(angle) * 1.41421356f;
     const uint32_t k = grainSpawns.load(std::memory_order_relaxed);
-    spawnPosOut[k % SC_GRAIN_HISTORY].store((float)(g->pos / (double)len_), std::memory_order_relaxed);
+    spawnPosOut[k % SC_GRAIN_HISTORY].store((float)(startPos / (double)len_), std::memory_order_relaxed);
     spawnSecondsOut[k % SC_GRAIN_HISTORY].store((float)g->length / sr_, std::memory_order_relaxed);
     grainSpawns.store(k + 1, std::memory_order_release);
 }
@@ -1216,7 +1232,8 @@ void Track::renderGrains(float &l, float &r, float norm, float spd) {
     const double len = (double)len_;
     for (auto &g : grains_) {
         if (!g.active) continue;
-        const float w = hann((float)g.age / (float)g.length) * norm;
+        const float w = (g.age < g.peak ? hann((float)g.age * g.riseInv)
+                                         : hann(0.5f + (float)(g.age - g.peak) * g.fallInv)) * norm;
         l += readHermite(bufL_.data(), len_, g.pos) * w * g.gainL;
         r += readHermite(bufR_.data(), len_, g.pos) * w * g.gainR;
         g.pos += g.ratio * spd;
