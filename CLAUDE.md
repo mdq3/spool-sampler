@@ -20,7 +20,8 @@ App/                             SwiftUI app: target "Spool" (iOS) and "SpoolMac
                                  dialogs, Open Recent, .spool from Finder; MacCommands: About)
   Audio/CoreEngine.swift         Swift wrapper over the C API (main thread side); the audio host's `AudioHostCore`
   Model/AppModel.swift           @Observable UI state; mirrors params, polls telemetry at ~30 Hz
-  Model/AppModel+*.swift         its param helpers, transport, EQ curves (Project.swift: save / load)
+  Model/AppModel+*.swift         its param helpers, transport, EQ curves (Project.swift: save / load;
+                                 ICloudProjects.swift: the projects folder in iCloud Drive, sync, conflicts)
   Model/Navigation.swift …       its parts: Navigation (tray, page), SampleEditor, CpuStats, TrackTelemetry
   Model/ParamSpec.swift          param metadata (read from the core) + display formatting
   Model/Page.swift               which params appear on each device page

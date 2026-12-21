@@ -127,9 +127,11 @@ Design pillars
 - [ ] Projects in iCloud: a project made on the iPhone, iPad or Mac opens on any of them (`docs/MACOS.md`, "Projects
       as files and iCloud"). Comes with, or before, the Mac's Save / Open dialogs: both need projects to be files.
   - [x] A project is one document package (its JSON and samples) with its own file type, the same on every platform
-  - [ ] Saved in the app's iCloud Drive folder (Spool, seen in Files and Finder), or on the device when iCloud is off
-  - [ ] Listing, downloading on demand and conflicts handled (a project edited on two devices at once)
-  - [ ] Projects saved so far moved in once
+  - [x] Saved in the app's iCloud Drive folder (Spool, seen in Files and Finder), or on the device when iCloud is off
+  - [x] Listing, downloading on demand and conflicts handled (a project edited on two devices at once)
+  - [x] The phone's projects brought in (2026-12-20; the Mac's own folder isn't: it saves where its dialogs say)
+  - [ ] Watch for signing in / out of iCloud while the app runs (today: on the next launch)
+  - [ ] Saves rewrite only the tapes that changed, so a save syncs less
 - [ ] Inter-app/AirPlay routing polish, Bluetooth latency compensation
 
 ## Product website

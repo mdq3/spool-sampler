@@ -218,10 +218,21 @@ system's dialogs instead of the projects sheet. The two shape each other, so the
   (2026-12-20):** a document type (iOS Info.plist, not opened in place), handled by `onOpenURL` (`SpoolWindow`,
   `AppModel.openHandedFile`): the handed copy (Documents/Inbox) is brought into the projects folder under a free name
   and loaded, or, with unsaved work, offered in the projects sheet, which asks first ("Load …?").
-- **Moving in.** The projects saved so far (one folder each in the app's Documents/Projects) are moved into the new
-  place once, on each device.
-- **Setup, by the account holder:** the iCloud capability with a container on the App ID (Apple developer account),
-  and the entitlements in `project.yml` for both targets.
+- **Built (2026-12-20), `App/Model/ICloudProjects.swift`.** At launch (`AppModel.start` → `useICloud`, before the
+  last project reopens) the store moves to the container's `Documents` (`iCloud.com.mdq3.spool`, shown as "Spool" in
+  iCloud Drive by `NSUbiquitousContainers`; raising `CFBundleVersion` makes the system reread that), when signed in;
+  otherwise it stays in the device's Documents/Projects. The device's notes (`.last-open`, `.recent`: bookmarks) stay in
+  its own folder (`ProjectStore.stateDirectory`). iOS (`movesLocalProjectsToICloud`) copies each project on the device
+  into iCloud, numbered if the name is taken, and moves the original to Documents/Projects moved to iCloud (never
+  deleted); the project open last becomes its copy. On the phone that brought in Blobby, Boop, Echo cancel test,
+  Metronome test and Puffins, which then listed on the Mac. The Mac's own folder isn't brought in; its Save and Open
+  dialogs start in the iCloud folder. Saves, loads and deletes are coordinated; a project not on the device (iOS's
+  `.Name.spool.icloud` placeholder, the Mac's dataless file) is listed as "downloading", fetched in the background,
+  and waited for when opened. An `NSMetadataQuery` (`ICloudWatch`) redoes the list as other devices change things and
+  keeps a conflicting version as a project of its own ("Jam (iPad)"). Logged as `com.mdq3.spool` / `projects`.
+  Not yet: noticing a sign-in or sign-out while running (next launch), saving only the tapes that changed.
+- **Setup — done (2026-12-20):** the App ID `com.mdq3.spool` with iCloud and the container were registered by
+  automatic signing (`-allowProvisioningUpdates`), and the Mac ("Red Dwarf II") as a development device.
 
 ### Closing and quitting (macOS) — built (2026-12-20)
 One window, one engine: closing the window (its close button, File > Close ⌘W) quits the app, the same as ⌘Q

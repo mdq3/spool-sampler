@@ -11,14 +11,17 @@ struct ProjectInfo: Identifiable, Hashable, Sendable {
     let name: String
     let modified: Date
     var size: Int64 = 0
+    /// False for a project in iCloud not yet on this device (it is downloaded when opened).
+    var isDownloaded = true
 
     /// `id` is kept in one form (symlinks resolved, as a folder), so the same package listed, saved or remembered
     /// compares equal however its URL was made.
-    init(id: URL, name: String, modified: Date, size: Int64 = 0) {
+    init(id: URL, name: String, modified: Date, size: Int64 = 0, isDownloaded: Bool = true) {
         self.id = URL(fileURLWithPath: id.resolvingSymlinksInPath().standardizedFileURL.path, isDirectory: true)
         self.name = name
         self.modified = modified
         self.size = size
+        self.isDownloaded = isDownloaded
     }
 }
 
@@ -65,7 +68,19 @@ struct ProjectData: Codable, Sendable, Equatable {
 /// file is the project: its name is the project's (a project renamed in Finder is renamed), and it is known by its
 /// location. Projects saved before were folders named by a UUID: `list` moves them into packages once.
 struct ProjectStore: Sendable {
+    /// Where the projects are: iCloud Drive's Spool folder (`ProjectStore.iCloud`), else the device's own.
     let directory: URL
+    /// This device's own notes (the project open last, recent projects): bookmarks, which mean nothing on another device,
+    /// so never in iCloud.
+    let stateDirectory: URL
+    /// True when `directory` is in iCloud.
+    let isInICloud: Bool
+
+    init(directory: URL, stateDirectory: URL? = nil, isInICloud: Bool = false) {
+        self.directory = directory
+        self.stateDirectory = stateDirectory ?? directory
+        self.isInICloud = isInICloud
+    }
 
     /// The project file type (declared in each app's Info.plist, `project.yml`).
     static let typeIdentifier = "com.mdq3.spool.project"
@@ -120,7 +135,9 @@ struct ProjectStore: Sendable {
         while true {
             let candidate = directory.appendingPathComponent(n == 1 ? base : "\(base) \(n)", isDirectory: true)
                 .appendingPathExtension(Self.fileExtension)
-            if !fm.fileExists(atPath: candidate.path) { return candidate }
+            if !fm.fileExists(atPath: candidate.path), !fm.fileExists(atPath: Self.placeholder(for: candidate).path) {
+                return candidate
+            }
             n += 1
         }
     }
@@ -144,12 +161,20 @@ struct ProjectStore: Sendable {
     func list() -> [ProjectInfo] {
         moveOldProjectsIn()
         let fm = FileManager.default
-        let keys: Set<URLResourceKey> = [.contentModificationDateKey]
+        let keys: Set<URLResourceKey> = [.contentModificationDateKey, .ubiquitousItemDownloadingStatusKey]
         guard let items = try? fm.contentsOfDirectory(at: directory, includingPropertiesForKeys: Array(keys)) else {
             return []
         }
         return items.compactMap { url -> ProjectInfo? in
-            let modified = (try? url.resourceValues(forKeys: keys))?.contentModificationDate ?? .distantPast
+            let values = try? url.resourceValues(forKeys: keys)
+            let modified = values?.contentModificationDate ?? .distantPast
+            if let project = Self.project(ofPlaceholder: url) { // iOS: in iCloud, not on this device yet
+                return ProjectInfo(id: project, name: Self.name(of: project), modified: modified, isDownloaded: false)
+            }
+            if let status = values?.ubiquitousItemDownloadingStatus, status == .notDownloaded {
+                // The Mac: listed by its file alone, as reading it would wait for its download.
+                return ProjectInfo(id: url, name: Self.name(of: url), modified: modified, isDownloaded: false)
+            }
             if url.lastPathComponent.hasPrefix(Self.stagingPrefix) {
                 // An hour old: no save takes that long, so it isn't one still being written.
                 if modified < Date().addingTimeInterval(-3600) { try? fm.removeItem(at: url) }
@@ -234,11 +259,12 @@ struct ProjectStore: Sendable {
                 if t < data.tracks.count { data.tracks[t].tapeScale = scale == 1 ? nil : scale }
             }
             try Self.encoder.encode(data).write(to: staging.appendingPathComponent(Self.dataFile), options: .atomic)
-            let dest = url
-            if fm.fileExists(atPath: dest.path) {
-                _ = try fm.replaceItemAt(dest, withItemAt: staging)
-            } else {
-                try fm.moveItem(at: staging, to: dest)
+            try Self.coordinated(writing: url, options: .forReplacing) { dest in
+                if fm.fileExists(atPath: dest.path) {
+                    _ = try fm.replaceItemAt(dest, withItemAt: staging)
+                } else {
+                    try fm.moveItem(at: staging, to: dest)
+                }
             }
         } catch {
             try? fm.removeItem(at: staging)
@@ -248,7 +274,10 @@ struct ProjectStore: Sendable {
 
     /// The project's data and its samples, each with the sample rate it was saved at.
     func load(_ url: URL) throws -> (ProjectData, [(clip: SampleClip, sampleRate: Double)?]) {
-        let dir = url
+        try Self.coordinated(reading: url) { try loadFiles($0) }
+    }
+
+    private func loadFiles(_ dir: URL) throws -> (ProjectData, [(clip: SampleClip, sampleRate: Double)?]) {
         let data = try Self.decode(Data(contentsOf: dir.appendingPathComponent(Self.dataFile)))
         let samples = try data.tracks.indices.map { t -> (clip: SampleClip, sampleRate: Double)? in
             guard data.tracks[t].hasSample else { return nil }
@@ -258,11 +287,11 @@ struct ProjectStore: Sendable {
     }
 
     func delete(_ url: URL) throws {
-        try FileManager.default.removeItem(at: url)
+        try Self.coordinated(writing: url, options: .forDeleting) { try FileManager.default.removeItem(at: $0) }
     }
 
-    private var lastOpenFile: URL { directory.appendingPathComponent(".last-open") }
-    private var recentFile: URL { directory.appendingPathComponent(".recent") }
+    private var lastOpenFile: URL { stateDirectory.appendingPathComponent(".last-open") }
+    private var recentFile: URL { stateDirectory.appendingPathComponent(".recent") }
 
     /// The project that was open when the app last ran (nil for none, or unsaved work), wherever it was saved: kept as
     /// a bookmark (`FileAccess`), so it is found after being moved, and a sandboxed Mac app may open it again.
@@ -282,7 +311,7 @@ struct ProjectStore: Sendable {
     func setLastOpened(_ url: URL?) {
         let fm = FileManager.default
         if let url, let bookmark = FileAccess.bookmark(url) {
-            try? fm.createDirectory(at: directory, withIntermediateDirectories: true)
+            try? fm.createDirectory(at: stateDirectory, withIntermediateDirectories: true)
             try? bookmark.write(to: lastOpenFile, options: .atomic)
         } else {
             try? fm.removeItem(at: lastOpenFile)
@@ -311,7 +340,7 @@ struct ProjectStore: Sendable {
     func clearRecent() { writeRecent([]) }
 
     private func writeRecent(_ bookmarks: [Data]) {
-        try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        try? FileManager.default.createDirectory(at: stateDirectory, withIntermediateDirectories: true)
         if let data = try? PropertyListEncoder().encode(bookmarks) { try? data.write(to: recentFile, options: .atomic) }
     }
 
@@ -555,7 +584,10 @@ extension AppModel {
         let store = projectStore
         projectBusy = true
         defer { projectBusy = false }
-        let (data, samples) = try await Task.detached { try store.load(info.id) }.value
+        let (data, samples) = try await Task.detached {
+            try await ProjectStore.download(info.id)
+            return try store.load(info.id)
+        }.value
         let clips = samples.enumerated().map { t, sample in
             sample.map { s -> SampleClip in
                 var clip = s.clip.resampled(from: s.sampleRate, to: core.sampleRate)

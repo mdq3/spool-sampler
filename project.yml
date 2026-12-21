@@ -33,7 +33,13 @@ targets:
       properties:
         CFBundleDisplayName: Spool
         CFBundleShortVersionString: "0.1.0"
-        CFBundleVersion: "1"
+        CFBundleVersion: "2" # raised for NSUbiquitousContainers: iCloud Drive rereads it only for a new build
+        # The iCloud container's Documents shows in iCloud Drive (Files, Finder) as the Spool folder.
+        NSUbiquitousContainers:
+          iCloud.com.mdq3.spool:
+            NSUbiquitousContainerIsDocumentScopePublic: true
+            NSUbiquitousContainerName: Spool
+            NSUbiquitousContainerSupportedFolderLevels: None
         NSMicrophoneUsageDescription: Spool records audio from the microphone into its tape loops.
         UIBackgroundModes: [audio]
         # A project is a .spool package (project.json and its samples, App/Model/Project.swift): one file to Finder, Files
@@ -130,7 +136,13 @@ targets:
       properties:
         CFBundleDisplayName: Spool
         CFBundleShortVersionString: "0.1.0"
-        CFBundleVersion: "1"
+        CFBundleVersion: "2" # raised for NSUbiquitousContainers: iCloud Drive rereads it only for a new build
+        # The iCloud container's Documents shows in iCloud Drive (Files, Finder) as the Spool folder.
+        NSUbiquitousContainers:
+          iCloud.com.mdq3.spool:
+            NSUbiquitousContainerIsDocumentScopePublic: true
+            NSUbiquitousContainerName: Spool
+            NSUbiquitousContainerSupportedFolderLevels: None
         LSApplicationCategoryType: public.app-category.music
         NSMicrophoneUsageDescription: Spool records audio from the microphone into its tape loops.
         # A project is a .spool package (project.json and its samples, App/Model/Project.swift): one file to Finder, Files

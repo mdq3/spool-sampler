@@ -16,7 +16,13 @@ final class AppModel {
     @ObservationIgnored let core: CoreEngine
     @ObservationIgnored let audio: AudioEngine
     @ObservationIgnored let specs: [ParamSpec]
-    @ObservationIgnored let projectStore: ProjectStore
+    /// Where projects are: the device's own folder, then iCloud Drive's once `useICloud` finds it.
+    @ObservationIgnored var projectStore: ProjectStore
+    /// True once projects are in iCloud Drive.
+    var projectsInICloud = false
+    /// iOS: bring the projects kept on the device into iCloud (the Mac's are saved wherever its Save dialog says).
+    @ObservationIgnored var movesLocalProjectsToICloud = false
+    @ObservationIgnored var iCloudWatch: ICloudWatch?
 
     var selectedTrack = 0 {
         didSet { if oldValue != selectedTrack { refreshWaveform(force: true) } }
@@ -120,6 +126,7 @@ final class AppModel {
         audioStatus = audio.status
         micDenied = audio.micDenied
         startPolling()
+        await useICloud()
         // After the audio is up, so samples are converted to the running sample rate.
         await reopenLastProject()
     }

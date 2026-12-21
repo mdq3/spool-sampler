@@ -74,7 +74,7 @@ struct ProjectsSheet: View {
                     }
 
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("PROJECTS")
+                        Text(model.projectsInICloud ? "PROJECTS IN ICLOUD" : "PROJECTS")
                             .font(Theme.Fonts.button)
                         if !model.projects.isEmpty {
                             Text("\(model.projectsTotalSize.formatted(.byteCount(style: .file))) used")
@@ -250,7 +250,7 @@ struct ProjectCard: View {
                 .font(Theme.mono(16, weight: .semibold))
                 .foregroundStyle(Theme.text)
                 .lineLimit(1)
-            Text("\(project.modified.formatted(date: .abbreviated, time: .shortened))  ·  \(project.size.formatted(.byteCount(style: .file)))")
+            Text("\(project.modified.formatted(date: .abbreviated, time: .shortened))  ·  \(project.isDownloaded ? project.size.formatted(.byteCount(style: .file)) : "downloading")")
                 .font(Theme.mono(11))
                 .lineLimit(1)
                 .foregroundStyle(Theme.dim)

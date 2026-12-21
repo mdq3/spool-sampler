@@ -44,6 +44,7 @@ final class ProjectFiles {
         panel.allowedContentTypes = [.spoolProject, .spoolArchive]
         panel.allowsMultipleSelection = false
         panel.canChooseDirectories = false
+        if model.projectsInICloud { panel.directoryURL = model.projectStore.directory } // iCloud Drive's Spool folder
         guard await present(panel) == .OK, let url = panel.url else { return }
         await load(url)
     }
@@ -88,7 +89,11 @@ final class ProjectFiles {
         panel.allowedContentTypes = [.spoolProject]
         panel.canCreateDirectories = true
         panel.nameFieldStringValue = model.displayName
-        if let folder = model.currentProject?.id.deletingLastPathComponent() { panel.directoryURL = folder }
+        if let folder = model.currentProject?.id.deletingLastPathComponent() {
+            panel.directoryURL = folder
+        } else if model.projectsInICloud {
+            panel.directoryURL = model.projectStore.directory // iCloud Drive's Spool folder
+        }
         guard await present(panel) == .OK, let url = panel.url else { return false }
         do {
             try await model.saveProject(to: url)
