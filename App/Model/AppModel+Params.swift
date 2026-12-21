@@ -210,8 +210,10 @@ extension AppModel {
     }
 
     /// The selected track's Level-triggered envelopes that are on: each one's slot, THRESH as a gain, and its value
-    /// now (0…1), for the line the waveform draws at the threshold.
+    /// now (0…1), for the line the waveform draws at the threshold. None in Grain mode: overlapping, windowed grains
+    /// don't follow the tape's peaks, so a line on them would mislead.
     var envThresholds: [EnvThreshold] {
+        guard mode != SC_MODE_GRAIN else { return [] }
         let mods = selected.modValues
         return (0..<Int(SC_NUM_MODS)).compactMap { slot in
             guard lfoIsOn(slot: slot), envTrigger(slot: slot) == SC_ENV_LEVEL else { return nil }

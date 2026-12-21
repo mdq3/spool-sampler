@@ -396,6 +396,10 @@ import Testing
         // Near the top the label drops below its line, clear of the status text.
         #expect(!EnvThreshold.labelBelow(lineY: 120))
         #expect(EnvThreshold.labelBelow(lineY: 30))
+        m.setMode(SC_MODE_GRAIN)
+        #expect(m.envThresholds.isEmpty) // grains don't follow the tape's peaks
+        m.setMode(SC_MODE_LOOP)
+        #expect(m.envThresholds.count == 1)
         m.set(sc_mod_param(2, SC_MOD_TRIGGER), Float(SC_ENV_CLOCK.rawValue))
         #expect(m.envThresholds.isEmpty) // only Level listens to a threshold
     }

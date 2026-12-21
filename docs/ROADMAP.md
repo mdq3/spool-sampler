@@ -83,6 +83,9 @@ Design pillars
   - [x] Envelopes: any LFO slot can be an envelope (TYPE), fired by the track's own level (THRESH), each slice, the
         clock (a note value) or the loop wrap; ATTACK / DECAY, bipolar DEPTH
   - [ ] Envelope SOURCE for Level: the mic input or another track (sidechain)
+  - [ ] Level detector meter on the envelope's page: what the detector hears (`envLevel_`, the source before the
+        inserts) against THRESH and the re-arm level (half of it), flashing as it fires; true in every mode, unlike
+        the waveform's threshold line (hidden in Grain mode, loose in Chop or with the source modulated)
   - [x] Step pattern: a slot can be a sequence (TYPE) of 8 steps, each step picked by the loop's phase (the
         default), the slice playing (Chop: its index), the clock's notes or each hit over THRESH; DEPTH, GLIDE; a step
         editor under its controls (snaps to semitones on a pitch)
