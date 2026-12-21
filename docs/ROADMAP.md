@@ -82,7 +82,9 @@ Design pillars
       LFO, per-slice envelopes
   - [x] Envelopes: any LFO slot can be an envelope (TYPE), fired by the track's own level (THRESH), each slice, the
         clock (a note value) or the loop wrap; ATTACK / DECAY, bipolar DEPTH
-  - [ ] Envelope SOURCE for Level: the mic input or another track (sidechain)
+  - [x] Input trigger (envelopes and sequences): hits on what the track records from (REC SOURCE: the mic or the mix)
+  - [x] RESPOND TO on Level and Input envelopes: Threshold, or Loudness (follows how loud it is, continuously)
+  - [ ] Envelope SOURCE for Level: another track (sidechain)
   - [ ] Level detector meter on the envelope's page: what the detector hears (`envLevel_`, the source before the
         inserts) against THRESH and the re-arm level (half of it), flashing as it fires; true in every mode, unlike
         the waveform's threshold line (hidden in Grain mode, loose in Chop or with the source modulated)

@@ -71,13 +71,14 @@ enum Page: String, CaseIterable, Identifiable {
 extension Page {
     /// An LFO slot's controls. Rows: TYPE, what it is (an LFO's SHAPE, an envelope's or sequence's TRIGGER), DEST and
     /// ON; then an LFO's RATE, DEPTH and SYNC, an envelope's ATTACK, DECAY and DEPTH, or a sequence's DEPTH and GLIDE,
-    /// with what the trigger listens to (Level: THRESH; Clock: the note value; Slice: the track's SLICES, the
-    /// same as on the Chop page; Loop: nothing). A sequence's steps are drawn on its step editor, below.
+    /// with what the trigger listens to (Level, Input: THRESH; Clock: the note value; Slice: the track's SLICES, the
+    /// same as on the Chop page; Loop: nothing). An envelope on Level or Input also has
+    /// RESPOND TO: a rise through THRESH, or the loudness (DECAY reads RELEASE then, `AppModel.caption`). A sequence's steps are drawn on its step editor, below.
     static func modParams(slot: Int, envTrigger: SCEnvTrigger?, seqTrigger: SCEnvTrigger? = nil) -> [SCParamID] {
         func f(_ field: SCModField) -> SCParamID { sc_mod_param(Int32(slot), field) }
         func listens(_ trigger: SCEnvTrigger) -> [SCParamID] {
             switch trigger {
-            case SC_ENV_LEVEL: [f(SC_MOD_THRESH)]
+            case SC_ENV_LEVEL, SC_ENV_INPUT: [f(SC_MOD_THRESH)]
             case SC_ENV_CLOCK: [f(SC_MOD_NOTE)]
             case SC_ENV_SLICE: [SC_P_SLICES]
             default: []
@@ -93,6 +94,7 @@ extension Page {
         }
         return [f(SC_MOD_TYPE), f(SC_MOD_TRIGGER), f(SC_MOD_DEST), f(SC_MOD_ON),
                 f(SC_MOD_ATTACK), f(SC_MOD_DECAY), f(SC_MOD_ENV_DEPTH)] + listens(envTrigger)
+            + ([SC_ENV_LEVEL, SC_ENV_INPUT].contains(envTrigger) ? [f(SC_MOD_RESPONSE)] : [])
     }
 
     /// Whether the page's tray stands tall (up to just under the track pads) rather than half the screen.
@@ -115,6 +117,7 @@ extension Page {
     static func columnSpan(_ id: SCParamID) -> Int {
         if id == SC_P_ORDER { return 4 }
         if id == SC_P_REC_SOURCE || id == SC_G_CLICK || id == SC_P_LAUNCH || id == SC_P_PITCH_DIRECTION || id == SC_P_FILTER_TYPE || isModField(id, SC_MOD_SYNC)
+            || isModField(id, SC_MOD_RESPONSE)
             || id == SC_P_GRAIN_SYNC || id == SC_G_DELAY_SYNC {
             return 2
         }

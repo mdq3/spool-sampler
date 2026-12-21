@@ -351,6 +351,23 @@ import Testing
         #expect(m.offeredChoices(sc_mod_param(2, SC_MOD_SEQ_TRIGGER)) == nil)
     }
 
+    @Test func anEnvelopeCanFollowLoudness() {
+        let m = AppModel.offline()
+        m.nav.modSlot = 1
+        let decay = sc_mod_param(1, SC_MOD_DECAY), response = sc_mod_param(1, SC_MOD_RESPONSE)
+        m.set(sc_mod_param(1, SC_MOD_TYPE), Float(SC_MOD_TYPE_ENV.rawValue))
+        #expect(m.modSections.flatMap(\.params).contains(response)) // on Level
+        #expect(!m.followsLoudness(slot: 1) && m.caption(decay) == "DECAY") // Threshold by default
+        #expect(m.caption(sc_mod_param(1, SC_MOD_THRESH)) == "THRESH")
+        m.set(response, Float(SC_MOD_RESPONSE_LOUDNESS.rawValue))
+        #expect(m.followsLoudness(slot: 1) && m.caption(decay) == "RELEASE")
+        #expect(m.caption(sc_mod_param(1, SC_MOD_THRESH)) == "THRESH") // in both
+        // Clock has no loudness to follow: the choice is left off and does nothing.
+        m.set(sc_mod_param(1, SC_MOD_TRIGGER), Float(SC_ENV_CLOCK.rawValue))
+        #expect(!m.modSections.flatMap(\.params).contains(response))
+        #expect(!m.followsLoudness(slot: 1) && m.caption(decay) == "DECAY")
+    }
+
     @Test func aSequenceOnAPitchSnapsToSemitonesDepthReaches() throws {
         let m = AppModel.offline()
         m.set(sc_mod_param(0, SC_MOD_TYPE), Float(SC_MOD_TYPE_SEQ.rawValue))
@@ -374,7 +391,8 @@ import Testing
         let trigger = sc_mod_param(0, SC_MOD_TRIGGER)
         let slice = Int(SC_ENV_SLICE.rawValue)
         #expect(m.offeredChoices(trigger)?.contains(slice) == false)
-        #expect(m.offeredChoices(trigger)?.count == 3)
+        #expect(m.offeredChoices(trigger)?.count == 4)
+        #expect(m.offeredChoices(trigger)?.contains(Int(SC_ENV_INPUT.rawValue)) == true)
         #expect(m.offeredChoices(sc_mod_param(0, SC_MOD_SHAPE)) == nil) // other choices: all of them
         m.setMode(SC_MODE_CHOP)
         #expect(m.offeredChoices(trigger) == nil)
@@ -401,7 +419,9 @@ import Testing
         m.setMode(SC_MODE_LOOP)
         #expect(m.envThresholds.count == 1)
         m.set(sc_mod_param(2, SC_MOD_TRIGGER), Float(SC_ENV_CLOCK.rawValue))
-        #expect(m.envThresholds.isEmpty) // only Level listens to a threshold
+        #expect(m.envThresholds.isEmpty)
+        m.set(sc_mod_param(2, SC_MOD_TRIGGER), Float(SC_ENV_INPUT.rawValue))
+        #expect(m.envThresholds.isEmpty) // Input's threshold is on the input, not the tape
     }
 
     @Test func lfosFollowTheirOnSwitch() {

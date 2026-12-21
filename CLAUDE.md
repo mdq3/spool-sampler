@@ -150,7 +150,11 @@ rate (every 32 frames); `sc_effective_param` returns the post-modulation value f
 A slot can instead be an envelope (`SC_MOD_TYPE`, `Envelope` in `Track.hpp`): ATTACK / DECAY, a bipolar
 `SC_MOD_ENV_DEPTH`, fired (`SCEnvTrigger`, checked per block in `Track::updateParams`) by the track's level (a peak
 follower on the source before the inserts, `envLevel_`), each slice (Chop: the slices that play, `sliceFired_`), the
-clock crossing a note value, or the loop wrap (the UI offers Slice only in Chop mode, `AppModel.offeredChoices`).
+clock crossing a note value, the loop wrap, or the input (`inputLevel_`: the same follower on what the track would record,
+the mic or the mix by `SC_P_REC_SOURCE`, recording or not). The UI offers Slice only in Chop mode (`AppModel.offeredChoices`).
+On Level or Input, `SC_MOD_RESPONSE` (RESPOND TO: Threshold / Loudness) can make it follow the loudness instead of firing
+(`LoudnessFollower` in `Track.hpp`): its value is how far the level is above THRESH, over 24 dB, smoothed by ATTACK and
+DECAY (captioned RELEASE then, `AppModel.caption`). Tune against `LoudnessModTests`.
 The LFO page swaps the slot's controls by type (`Page.modParams`); the waveform draws each Level envelope's THRESH
 (`EnvThreshold`, on the peaks' √amplitude scale).
 Tune against `EnvelopeModTests`.
@@ -158,7 +162,7 @@ A slot can also be a sequence (`SC_MOD_TYPE_SEQ`, `StepSeq` in `Track.hpp`): `SC
 (`SC_MOD_STEP1…`, not destinations), scaled by the LFO's DEPTH and glided over GLIDE. Its own TRIGGER
 (`SC_MOD_SEQ_TRIGGER`, Loop by default; an envelope's starts on Level) picks the step rather than firing it: Loop spreads
 the steps over the tape phase, Slice takes the playing slice's index (Chop: `sliceOut`),
-Clock counts notes from bar 0, Level steps on per hit (back to the first on PLAY / retrigger, `seqRestart_`). The step
+Clock counts notes from bar 0, Level and Input step on per hit (back to the first on PLAY / retrigger, `seqRestart_`). The step
 playing is `SCTrackState.modSteps`. Its page is `SequenceControls`, all in the half tray (the tray's height only ever depends on the page): TYPE,
 TRIGGER, DEST and ON as the usual row, then the steps on `StepEditor` (a drag edits the one
 bar it starts on; a line through the bars draws the glided output, against `AppModel.seqStepSeconds`,

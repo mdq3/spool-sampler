@@ -216,8 +216,9 @@ void Track::resetLfos() {
         modStepOut[m].store(-1);
         envs_[m] = Envelope{};
         seqs_[m] = StepSeq{};
+        followers_[m] = LoudnessFollower{};
     }
-    envLevel_ = 0;
+    envLevel_ = inputLevel_ = 0;
     envSlice_ = envLoop_ = INT64_MIN;
     sliceFired_ = false;
 }
@@ -577,18 +578,22 @@ void Track::updateParams(int n) {
         float value, depth;
         const int type = (int)(base_[modParam(m, SC_MOD_TYPE)] + 0.5f);
         int seqStep = -1;
+        if (type != SC_MOD_TYPE_ENV) followers_[m] = LoudnessFollower{};
         if (type == SC_MOD_TYPE_SEQ) {
             StepSeq &sq = seqs_[m];
             constexpr int steps = SC_SEQ_STEPS;
             int step = sq.step;
             if (seqRestart_) sq.count = -1;
-            switch ((int)base_[modParam(m, SC_MOD_SEQ_TRIGGER)]) {
-            case SC_ENV_LEVEL: {
+            const int trigger = (int)base_[modParam(m, SC_MOD_SEQ_TRIGGER)];
+            switch (trigger) {
+            case SC_ENV_LEVEL:
+            case SC_ENV_INPUT: {
+                const float heard = trigger == SC_ENV_INPUT ? inputLevel_ : envLevel_;
                 const float thresh = std::pow(10.0f, base_[modParam(m, SC_MOD_THRESH)] / 20.0f);
-                if (sq.armed && envLevel_ >= thresh) {
+                if (sq.armed && heard >= thresh) {
                     ++sq.count;
                     sq.armed = false;
-                } else if (!sq.armed && envLevel_ < thresh * 0.5f) {
+                } else if (!sq.armed && heard < thresh * 0.5f) {
                     sq.armed = true;
                 }
                 step = (int)(std::max<int64_t>(sq.count, 0) % steps);
@@ -622,13 +627,16 @@ void Track::updateParams(int n) {
             seqs_[m] = StepSeq{};
             Envelope &env = envs_[m];
             bool fire = false;
-            switch ((int)base_[modParam(m, SC_MOD_TRIGGER)]) {
-            case SC_ENV_LEVEL: {
+            const int trigger = (int)base_[modParam(m, SC_MOD_TRIGGER)];
+            switch (trigger) {
+            case SC_ENV_LEVEL:
+            case SC_ENV_INPUT: {
+                const float heard = trigger == SC_ENV_INPUT ? inputLevel_ : envLevel_;
                 const float thresh = std::pow(10.0f, base_[modParam(m, SC_MOD_THRESH)] / 20.0f);
-                if (env.armed && envLevel_ >= thresh) {
+                if (env.armed && heard >= thresh) {
                     fire = true;
                     env.armed = false;
-                } else if (!env.armed && envLevel_ < thresh * 0.5f) {
+                } else if (!env.armed && heard < thresh * 0.5f) {
                     env.armed = true;
                 }
                 break;
@@ -642,8 +650,17 @@ void Track::updateParams(int n) {
             case SC_ENV_LOOP: fire = loopCrossed; break;
             default: break;
             }
-            if (fire) env.trigger();
-            value = env.advance(base_[modParam(m, SC_MOD_ATTACK)], base_[modParam(m, SC_MOD_DECAY)], n, sr_);
+            const float attack = base_[modParam(m, SC_MOD_ATTACK)], decay = base_[modParam(m, SC_MOD_DECAY)];
+            if ((trigger == SC_ENV_LEVEL || trigger == SC_ENV_INPUT) &&
+                (int)base_[modParam(m, SC_MOD_RESPONSE)] == SC_MOD_RESPONSE_LOUDNESS) {
+                env = Envelope{}; // it follows the level instead of firing
+                value = followers_[m].advance(trigger == SC_ENV_INPUT ? inputLevel_ : envLevel_,
+                                              base_[modParam(m, SC_MOD_THRESH)], attack, decay, n, sr_);
+            } else {
+                followers_[m] = LoudnessFollower{};
+                if (fire) env.trigger();
+                value = env.advance(attack, decay, n, sr_);
+            }
             depth = eff_[modParam(m, SC_MOD_ENV_DEPTH)];
             // The LFO keeps its phase while the slot is an envelope, so it comes back in step.
             lfos_[m].advance((int)base_[modParam(m, SC_MOD_SHAPE)], eff_[modParam(m, SC_MOD_RATE)],
@@ -1539,12 +1556,16 @@ void Track::process(const float *inL, const float *inR, const float *rsL, const 
 
     // ---- the level SC_ENV_LEVEL envelopes listen to: a peak follower on the source (before the inserts, so an
     // envelope on an effect or the level doesn't change what it hears), released over ~50 ms so a low note's cycles
-    // don't read as separate hits.
+    // don't read as separate hits. SC_ENV_INPUT ones listen to what the track records from, the same way.
     {
-        float peak = 0;
-        for (int i = 0; i < n; ++i) peak = std::max(peak, std::max(std::fabs(sigL[i]), std::fabs(sigR[i])));
+        float peak = 0, inPeak = 0;
+        for (int i = 0; i < n; ++i) {
+            peak = std::max(peak, std::max(std::fabs(sigL[i]), std::fabs(sigR[i])));
+            inPeak = std::max(inPeak, std::max(std::fabs(srcL[i]), std::fabs(srcR[i])));
+        }
         const float release = std::exp(-(float)n / (0.05f * sr_));
         envLevel_ = std::max(peak, envLevel_ * release);
+        inputLevel_ = std::max(inPeak, inputLevel_ * release);
     }
 
     // ---- insert fx, in the track's chosen order (SC_P_FX_ORDER)

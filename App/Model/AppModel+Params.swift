@@ -64,9 +64,12 @@ extension AppModel {
         }
     }
 
-    /// A control's caption: its short name, but the formant filter's FILTER picks the vowel.
+    /// A control's caption: its short name, but the formant filter's FILTER picks the vowel, and the
+    /// DECAY of an envelope following loudness is how fast it lets go.
     func caption(_ p: SCParamID, track: Int? = nil) -> String {
         if p == SC_P_FILTER && filterType(track: track) == SC_FILTER_FORMANT { return "VOWEL" }
+        if Page.isModField(p, SC_MOD_DECAY), let slot = Page.modSlot(of: p),
+           followsLoudness(slot: slot, track: track) { return "RELEASE" }
         return spec(p).shortName
     }
 
@@ -156,6 +159,14 @@ extension AppModel {
         modType(slot: slot, track: track) == SC_MOD_TYPE_SEQ ? modTrigger(slot: slot, SC_MOD_SEQ_TRIGGER, track: track) : nil
     }
 
+    /// Whether a slot is an envelope following loudness rather than firing at THRESH (Level and Input triggers only).
+    func followsLoudness(slot: Int, track: Int? = nil) -> Bool {
+        guard let trigger = envTrigger(slot: slot, track: track), [SC_ENV_LEVEL, SC_ENV_INPUT].contains(trigger)
+        else { return false }
+        return Int(value(sc_mod_param(Int32(slot), SC_MOD_RESPONSE), track: track).rounded())
+            == Int(SC_MOD_RESPONSE_LOUDNESS.rawValue)
+    }
+
     /// The DEPTH that sets how far a slot moves its destination: an envelope's (-1…1), or the LFO's (an LFO and a
     /// sequence).
     func modDepthParam(slot: Int, track: Int? = nil) -> SCParamID {
@@ -169,7 +180,7 @@ extension AppModel {
 
     /// How long a sequence slot's step lasts, in seconds, so the step editor can draw GLIDE against it: a Clock step is
     /// its note value at the tempo, a Slice step one slice of the loop's pass at SPEED, any other an eighth of the pass
-    /// (Level steps wait for hits: drawn as if they came that often). A quarter second without a loop to go by.
+    /// (Level and Input steps wait for hits: drawn as if they came that often). A quarter second without a loop to go by.
     func seqStepSeconds(slot: Int) -> Double {
         let fallback = 0.25
         guard let trigger = seqTrigger(slot: slot) else { return fallback }
@@ -206,12 +217,12 @@ extension AppModel {
         }
         guard Page.isModField(p, SC_MOD_TRIGGER) || Page.isModField(p, SC_MOD_SEQ_TRIGGER), mode != SC_MODE_CHOP
         else { return nil }
-        return [SC_ENV_LEVEL, SC_ENV_CLOCK, SC_ENV_LOOP].map { Int($0.rawValue) }
+        return [SC_ENV_LEVEL, SC_ENV_CLOCK, SC_ENV_LOOP, SC_ENV_INPUT].map { Int($0.rawValue) }
     }
 
     /// The selected track's Level-triggered envelopes that are on: each one's slot, THRESH as a gain, and its value
     /// now (0…1), for the line the waveform draws at the threshold. None in Grain mode: overlapping, windowed grains
-    /// don't follow the tape's peaks, so a line on them would mislead.
+    /// don't follow the tape's peaks, so a line on them would mislead. Nor for Input: it doesn't listen to the tape.
     var envThresholds: [EnvThreshold] {
         guard mode != SC_MODE_GRAIN else { return [] }
         let mods = selected.modValues

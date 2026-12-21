@@ -45,7 +45,7 @@ import Testing
         // Its own trigger, starting on Loop (an envelope's starts on Level), with the same choices.
         let trigger = sc_mod_param(2, SC_MOD_SEQ_TRIGGER)
         #expect(sc_param_info(trigger).defaultValue == Float(SC_ENV_LOOP.rawValue))
-        #expect((0..<4).map { choiceLabel(trigger, $0) } == ["Level", "Slice", "Clock", "Loop"])
+        #expect((0..<5).map { choiceLabel(trigger, $0) } == ["Level", "Slice", "Clock", "Loop", "Input"])
         #expect(sc_param_info(sc_mod_param(2, SC_MOD_TRIGGER)).defaultValue == Float(SC_ENV_LEVEL.rawValue))
         #expect(SC_SEQ_STEPS == 8)
         let last = sc_mod_param(3, SC_MOD_STEP8)
@@ -97,6 +97,17 @@ import Testing
         let back = stepChanges(h, seconds: 1.0)
         #expect(back.count >= 7)
         for (a, b) in zip(back, back.dropFirst()) { #expect(b.step == (a.step + 7) % 8) }
+    }
+
+    @Test func inputStepsOnWithEachHitOnTheMic() {
+        let h = Harness()
+        makeSequence(h, SC_ENV_INPUT)
+        h.set(sc_mod_param(0, SC_MOD_THRESH), -24)
+        let sine = h.sine(440, 0.5)
+        h.run(seconds: 0.9) { i in i % 12_000 < 2_400 ? sine(i) : 0 }
+        #expect(modStep(h) == 3) // the fourth hit
+        h.run(seconds: 1.0)
+        #expect(modStep(h) == 3) // it waits there
     }
 
     @Test func sliceTakesTheIndexOfTheSliceChopPlays() {

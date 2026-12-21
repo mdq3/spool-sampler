@@ -139,7 +139,8 @@ import Testing
                              p(SC_MOD_RATE), p(SC_MOD_DEPTH), p(SC_MOD_SYNC)])
         let env = [p(SC_MOD_TYPE), p(SC_MOD_TRIGGER), p(SC_MOD_DEST), p(SC_MOD_ON),
                    p(SC_MOD_ATTACK), p(SC_MOD_DECAY), p(SC_MOD_ENV_DEPTH)]
-        #expect(ids(SC_ENV_LEVEL) == env + [p(SC_MOD_THRESH)])
+        #expect(ids(SC_ENV_LEVEL) == env + [p(SC_MOD_THRESH), p(SC_MOD_RESPONSE)])
+        #expect(ids(SC_ENV_INPUT) == env + [p(SC_MOD_THRESH), p(SC_MOD_RESPONSE)])
         #expect(ids(SC_ENV_CLOCK) == env + [p(SC_MOD_NOTE)])
         #expect(ids(SC_ENV_SLICE) == env + [SC_P_SLICES])
         #expect(ids(SC_ENV_LOOP) == env)
@@ -156,6 +157,7 @@ import Testing
                    p(SC_MOD_DEPTH), p(SC_MOD_GLIDE)]
         #expect(ids(SC_ENV_LOOP) == seq)
         #expect(ids(SC_ENV_LEVEL) == seq + [p(SC_MOD_THRESH)])
+        #expect(ids(SC_ENV_INPUT) == seq + [p(SC_MOD_THRESH)])
         #expect(ids(SC_ENV_CLOCK) == seq + [p(SC_MOD_NOTE)])
         #expect(ids(SC_ENV_SLICE) == seq + [SC_P_SLICES])
         // The steps themselves are drawn on the step editor, not knobs.

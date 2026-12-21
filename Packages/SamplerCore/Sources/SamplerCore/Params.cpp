@@ -16,7 +16,7 @@ struct Table {
     ParamDef defs[SC_PARAM_COUNT];
     int dests[SC_TRACK_PARAM_COUNT + 1];
     int destCount = 0;
-    char seqNames[SC_NUM_MODS][2][24];
+    char seqNames[SC_NUM_MODS][3][24];
     char stepNames[SC_NUM_MODS][SC_SEQ_STEPS][20];
     char stepShort[SC_SEQ_STEPS][8];
 
@@ -177,7 +177,7 @@ struct Table {
             set(modParam(m, SC_MOD_ON), onNames[m], "ON / OFF", 0, 1, 0, SC_UNIT_CHOICE, false, D);
             // Envelope (SC_MOD_TYPE): what fires it, its rise and fall, and how far it moves its destination.
             set(modParam(m, SC_MOD_TYPE), typeNames[m], "TYPE", 0, SC_MOD_TYPE_COUNT - 1, 0, SC_UNIT_CHOICE, false, D);
-            set(modParam(m, SC_MOD_TRIGGER), triggerNames[m], "TRIGGER", 0, 3, SC_ENV_LEVEL, SC_UNIT_CHOICE, false, D);
+            set(modParam(m, SC_MOD_TRIGGER), triggerNames[m], "TRIGGER", 0, SC_ENV_TRIGGER_COUNT - 1, SC_ENV_LEVEL, SC_UNIT_CHOICE, false, D);
             set(modParam(m, SC_MOD_ATTACK), attackNames[m], "ATTACK", 1, 2000, 2, SC_UNIT_MS, false, false, kLogCurve);
             set(modParam(m, SC_MOD_DECAY), decayNames[m], "DECAY", 10, 5000, 250, SC_UNIT_MS, false, false, kLogCurve);
             set(modParam(m, SC_MOD_THRESH), threshNames[m], "THRESH", -60, 0, -24, SC_UNIT_DB);
@@ -187,8 +187,12 @@ struct Table {
             // each step's value (drawn on the step editor; not destinations: a pattern isn't something to wobble).
             std::snprintf(seqNames[m][0], sizeof seqNames[m][0], "LFO %d Seq Trigger", m + 1);
             std::snprintf(seqNames[m][1], sizeof seqNames[m][1], "LFO %d Glide", m + 1);
-            set(modParam(m, SC_MOD_SEQ_TRIGGER), seqNames[m][0], "TRIGGER", 0, 3, SC_ENV_LOOP, SC_UNIT_CHOICE, false, D);
+            set(modParam(m, SC_MOD_SEQ_TRIGGER), seqNames[m][0], "TRIGGER", 0, SC_ENV_TRIGGER_COUNT - 1, SC_ENV_LOOP, SC_UNIT_CHOICE, false, D);
             set(modParam(m, SC_MOD_GLIDE), seqNames[m][1], "GLIDE", 0, 1000, 5, SC_UNIT_MS, M, false, 3.0f);
+            // An envelope on Level or Input: whether it fires at THRESH or follows the loudness.
+            std::snprintf(seqNames[m][2], sizeof seqNames[m][2], "LFO %d Respond To", m + 1);
+            set(modParam(m, SC_MOD_RESPONSE), seqNames[m][2], "RESPOND TO", 0, SC_MOD_RESPONSE_COUNT - 1, SC_MOD_RESPONSE_THRESHOLD,
+                SC_UNIT_CHOICE, false, D);
             for (int k = 0; k < SC_SEQ_STEPS; ++k) {
                 std::snprintf(stepNames[m][k], sizeof stepNames[m][k], "LFO %d Step %d", m + 1, k + 1);
                 std::snprintf(stepShort[k], sizeof stepShort[k], "STEP %d", k + 1);
@@ -388,10 +392,14 @@ const char *choiceLabel(int id, int index) {
     if (isModParam(id)) {
         static const char *types[] = {"LFO", "Envelope", "Sequence"};
         static_assert(std::size(types) == SC_MOD_TYPE_COUNT);
-        static const char *triggers[] = {"Level", "Slice", "Clock", "Loop"};
+        static const char *triggers[] = {"Level", "Slice", "Clock", "Loop", "Input"};
+        static_assert(std::size(triggers) == SC_ENV_TRIGGER_COUNT);
+        static const char *responses[] = {"Threshold", "Loudness"};
+        static_assert(std::size(responses) == SC_MOD_RESPONSE_COUNT);
         const int field = (id - SC_P_MOD1_SHAPE) % SC_MOD_FIELDS;
+        if (field == SC_MOD_RESPONSE) return pick(responses, SC_MOD_RESPONSE_COUNT);
         if (field == SC_MOD_TYPE) return pick(types, SC_MOD_TYPE_COUNT);
-        if (field == SC_MOD_TRIGGER || field == SC_MOD_SEQ_TRIGGER) return pick(triggers, 4);
+        if (field == SC_MOD_TRIGGER || field == SC_MOD_SEQ_TRIGGER) return pick(triggers, SC_ENV_TRIGGER_COUNT);
         if (field == SC_MOD_SHAPE) return pick(shapes, SC_SHAPE_COUNT);
         if (field == SC_MOD_SYNC) return pick(syncs, 2);
         if (field == SC_MOD_ON) return pick(offOn, 2);

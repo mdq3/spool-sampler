@@ -19,11 +19,11 @@ import Testing
     }
 
     /// Runs a block at a time and returns the frame (since the call) of each time the envelope starts to rise.
-    private func firings(_ h: Harness, seconds: Double) -> [Int] {
+    private func firings(_ h: Harness, seconds: Double, input: (Int) -> Float = { _ in 0 }) -> [Int] {
         var out: [Int] = []
         var prev = modValue(h), rising = false
         for b in 0..<Int(seconds * h.sampleRate / 32) {
-            h.run(seconds: 32 / h.sampleRate, chunk: 32)
+            h.run(seconds: 32 / h.sampleRate, chunk: 32, input: input)
             let v = modValue(h)
             let up = v > prev + 1e-4 || (v == 1 && prev < 1)
             if up && !rising { out.append(b * 32) }
@@ -36,7 +36,7 @@ import Testing
     @Test func fieldsAndLabels() {
         let type = sc_mod_param(1, SC_MOD_TYPE), trigger = sc_mod_param(1, SC_MOD_TRIGGER)
         #expect(choiceLabel(type, 0) == "LFO" && choiceLabel(type, 1) == "Envelope")
-        #expect((0..<4).map { choiceLabel(trigger, $0) } == ["Level", "Slice", "Clock", "Loop"])
+        #expect((0..<5).map { choiceLabel(trigger, $0) } == ["Level", "Slice", "Clock", "Loop", "Input"])
         #expect(sc_param_info(type).defaultValue == 0) // existing slots stay LFOs
         #expect(sc_param_info(trigger).defaultValue == Float(SC_ENV_LEVEL.rawValue)) // offered in every mode
         let note = sc_mod_param(1, SC_MOD_NOTE)
@@ -157,6 +157,58 @@ import Testing
         makeEnvelope(h, SC_ENV_LEVEL)
         h.set(sc_mod_param(0, SC_MOD_THRESH), -24)
         #expect(firings(h, seconds: 2.0).count <= 1)
+    }
+
+    /// 50 ms bursts of `tone` every 250 ms, for the input.
+    private func bursts(_ tone: @escaping (Int) -> Float) -> (Int) -> Float {
+        { i in i % 12_000 < 2_400 ? tone(i) : 0 }
+    }
+
+    @Test func inputFiresOnTheMicWithoutRecording() {
+        let h = Harness() // an empty track: nothing of its own to hear
+        makeEnvelope(h, SC_ENV_INPUT)
+        h.set(sc_mod_param(0, SC_MOD_THRESH), -24)
+        let hits = bursts(h.sine(440, 0.5))
+        #expect(firings(h, seconds: 1.9, input: hits).count == 8) // short of the ninth
+        #expect(firings(h, seconds: 1.0).isEmpty) // silence
+        h.set(sc_mod_param(0, SC_MOD_THRESH), -3) // above the hits
+        #expect(firings(h, seconds: 1.0, input: hits).isEmpty)
+        h.set(sc_mod_param(0, SC_MOD_THRESH), -24)
+        h.set(sc_mod_param(0, SC_MOD_TRIGGER), SC_ENV_LEVEL) // the track's own sound: none
+        #expect(firings(h, seconds: 1.0, input: hits).isEmpty)
+    }
+
+    @Test func inputIgnoresTheTracksOwnLoop() {
+        let h = Harness()
+        h.dryOnly()
+        h.command(SC_CMD_RECORD)
+        h.run(seconds: 1.0, input: bursts(h.sine(440, 0.5)))
+        h.command(SC_CMD_RECORD)
+        makeEnvelope(h, SC_ENV_INPUT)
+        h.set(sc_mod_param(0, SC_MOD_THRESH), -24)
+        h.run(seconds: 0.3)
+        #expect(firings(h, seconds: 1.0).isEmpty)
+    }
+
+    @Test func inputFollowsTheRecordSource() {
+        let h = Harness()
+        h.dryOnly()
+        h.dryOnly(track: 1)
+        // Track 1 plays hits; track 0's envelope listens to what track 0 would record.
+        h.command(SC_CMD_RECORD, track: 1)
+        h.run(seconds: 1.0, input: bursts(h.sine(440, 0.5)))
+        h.command(SC_CMD_RECORD, track: 1)
+        makeEnvelope(h, SC_ENV_INPUT)
+        h.set(sc_mod_param(0, SC_MOD_THRESH), -24)
+        h.run(seconds: 0.3)
+        #expect(firings(h, seconds: 1.0).isEmpty) // Input: the mic, silent
+        h.set(SC_P_REC_SOURCE, SC_REC_RESAMPLE)
+        h.run(seconds: 0.1)
+        #expect(firings(h, seconds: 2.0).count == 8) // Resample: the mix, with track 1 in it
+        h.command(SC_CMD_STOP, track: 1)
+        h.set(SC_G_MONITOR, 0)
+        h.run(seconds: 0.5)
+        #expect(firings(h, seconds: 1.0, input: bursts(h.sine(440, 0.5))).isEmpty) // and not the mic
     }
 
     @Test func depthMovesTheDestinationEitherWay() {

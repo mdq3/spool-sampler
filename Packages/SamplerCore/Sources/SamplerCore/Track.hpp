@@ -35,7 +35,7 @@ struct LFO {
 struct Envelope {
     float value = 0;
     bool rising = false;
-    bool armed = true; // SC_ENV_LEVEL: can fire (the level has fallen far enough below THRESH since it last did)
+    bool armed = true; // SC_ENV_LEVEL / INPUT: can fire (the level has fallen far enough below THRESH since it last did)
 
     void trigger() { rising = true; }
     float advance(float attackMs, float decayMs, int frames, float sr) {
@@ -58,7 +58,7 @@ struct Envelope {
 /// output, gliding linearly to the step's value over GLIDE.
 struct StepSeq {
     int step = 0;
-    int64_t count = -1;  // SC_ENV_LEVEL: hits since PLAY or a retrigger, less one
+    int64_t count = -1;  // SC_ENV_LEVEL / INPUT: hits since PLAY or a retrigger, less one
     bool armed = true;   // SC_ENV_LEVEL: as Envelope::armed
     bool started = false; // has a value (the first block jumps to its step)
     float value = 0, target = 0, rate = 0; // rate: per ms
@@ -75,6 +75,21 @@ struct StepSeq {
         }
         const float move = rate * (float)frames / sr * 1000.0f;
         value = value < target ? std::min(target, value + move) : std::max(target, value - move);
+        return value;
+    }
+};
+
+/// An envelope following loudness (SC_MOD_RESPONSE_LOUDNESS): 0…1, how far a level is above THRESH, in dB.
+struct LoudnessFollower {
+    float value = 0;
+
+    float advance(float level, float threshDb, float attackMs, float releaseMs, int frames, float sr) {
+        const float range = std::clamp(-threshDb, 6.0f, 24.0f);
+        const float target = std::clamp((20.0f * std::log10(std::max(level, 1e-6f)) - threshDb) / range, 0.0f, 1.0f);
+        // 95% of the way there in ATTACK or DECAY.
+        const float ms = std::max(target > value ? attackMs : releaseMs, 0.001f);
+        value += (target - value) * (1.0f - std::exp(-3.0f * (float)frames / sr * 1000.0f / ms));
+        if (target == 0.0f && value < 1e-4f) value = 0.0f;
         return value;
     }
 };
@@ -381,11 +396,13 @@ private:
     LFO lfos_[SC_NUM_MODS];
     Envelope envs_[SC_NUM_MODS];
     StepSeq seqs_[SC_NUM_MODS];
+    LoudnessFollower followers_[SC_NUM_MODS];
     bool seqRestart_ = false; // PLAY or a retrigger since the last block: Level sequences start from their first step
     // Envelope triggers (updateEnvTriggers): the track's level (a peak follower on its source, before the inserts,
     // as of the last block), the slice and loop the head was in, whether a Chop slice played since the last block,
     // and the clock's position at the end of the last block (quarters, -1: just started).
     float envLevel_ = 0;
+    float inputLevel_ = 0; // SC_ENV_INPUT: the same follower on what the track records from (SC_P_REC_SOURCE)
     int64_t envSlice_ = INT64_MIN, envLoop_ = INT64_MIN;
     bool sliceFired_ = false;
     double envPrevQ_ = -1.0;

@@ -21,7 +21,7 @@ extern "C" {
 #define SC_NUM_MODS 4
 #define SC_MAX_GRAINS 32
 #define SC_GRAIN_HISTORY 64 /* grain spawns kept per track, see sc_grain_spawns */
-#define SC_MOD_FIELDS 23
+#define SC_MOD_FIELDS 24
 #define SC_SEQ_STEPS 8 /* a sequence slot's steps (SC_MOD_STEP1…) */
 #define SC_SCOPE_SAMPLES 2048 /* live output history per track, see sc_scope */
 #define SC_NUM_INSERTS 8        /* effects in each track's reorderable insert chain */
@@ -204,19 +204,19 @@ typedef enum {
     /* modulators: SC_MOD_FIELDS params per slot, see sc_mod_param() */
     SC_P_MOD1_SHAPE, SC_P_MOD1_RATE, SC_P_MOD1_DEPTH, SC_P_MOD1_SYNC, SC_P_MOD1_DEST, SC_P_MOD1_ON,
     SC_P_MOD1_TYPE, SC_P_MOD1_TRIGGER, SC_P_MOD1_ATTACK, SC_P_MOD1_DECAY, SC_P_MOD1_THRESH, SC_P_MOD1_NOTE,
-    SC_P_MOD1_ENV_DEPTH, SC_P_MOD1_SEQ_TRIGGER, SC_P_MOD1_GLIDE,
+    SC_P_MOD1_ENV_DEPTH, SC_P_MOD1_SEQ_TRIGGER, SC_P_MOD1_GLIDE, SC_P_MOD1_RESPONSE,
     SC_P_MOD1_STEP1, SC_P_MOD1_STEP8 = SC_P_MOD1_STEP1 + SC_SEQ_STEPS - 1,
     SC_P_MOD2_SHAPE, SC_P_MOD2_RATE, SC_P_MOD2_DEPTH, SC_P_MOD2_SYNC, SC_P_MOD2_DEST, SC_P_MOD2_ON,
     SC_P_MOD2_TYPE, SC_P_MOD2_TRIGGER, SC_P_MOD2_ATTACK, SC_P_MOD2_DECAY, SC_P_MOD2_THRESH, SC_P_MOD2_NOTE,
-    SC_P_MOD2_ENV_DEPTH, SC_P_MOD2_SEQ_TRIGGER, SC_P_MOD2_GLIDE,
+    SC_P_MOD2_ENV_DEPTH, SC_P_MOD2_SEQ_TRIGGER, SC_P_MOD2_GLIDE, SC_P_MOD2_RESPONSE,
     SC_P_MOD2_STEP1, SC_P_MOD2_STEP8 = SC_P_MOD2_STEP1 + SC_SEQ_STEPS - 1,
     SC_P_MOD3_SHAPE, SC_P_MOD3_RATE, SC_P_MOD3_DEPTH, SC_P_MOD3_SYNC, SC_P_MOD3_DEST, SC_P_MOD3_ON,
     SC_P_MOD3_TYPE, SC_P_MOD3_TRIGGER, SC_P_MOD3_ATTACK, SC_P_MOD3_DECAY, SC_P_MOD3_THRESH, SC_P_MOD3_NOTE,
-    SC_P_MOD3_ENV_DEPTH, SC_P_MOD3_SEQ_TRIGGER, SC_P_MOD3_GLIDE,
+    SC_P_MOD3_ENV_DEPTH, SC_P_MOD3_SEQ_TRIGGER, SC_P_MOD3_GLIDE, SC_P_MOD3_RESPONSE,
     SC_P_MOD3_STEP1, SC_P_MOD3_STEP8 = SC_P_MOD3_STEP1 + SC_SEQ_STEPS - 1,
     SC_P_MOD4_SHAPE, SC_P_MOD4_RATE, SC_P_MOD4_DEPTH, SC_P_MOD4_SYNC, SC_P_MOD4_DEST, SC_P_MOD4_ON,
     SC_P_MOD4_TYPE, SC_P_MOD4_TRIGGER, SC_P_MOD4_ATTACK, SC_P_MOD4_DECAY, SC_P_MOD4_THRESH, SC_P_MOD4_NOTE,
-    SC_P_MOD4_ENV_DEPTH, SC_P_MOD4_SEQ_TRIGGER, SC_P_MOD4_GLIDE,
+    SC_P_MOD4_ENV_DEPTH, SC_P_MOD4_SEQ_TRIGGER, SC_P_MOD4_GLIDE, SC_P_MOD4_RESPONSE,
     SC_P_MOD4_STEP1, SC_P_MOD4_STEP8 = SC_P_MOD4_STEP1 + SC_SEQ_STEPS - 1,
     SC_TRACK_PARAM_COUNT,
 
@@ -286,17 +286,21 @@ typedef enum {
     SC_MOD_TRIGGER,     /* what fires the envelope (SCEnvTrigger) */
     SC_MOD_ATTACK,      /* ms to rise to 1 */
     SC_MOD_DECAY,       /* ms to fall from 1 to near 0 (-60 dB) */
-    SC_MOD_THRESH,      /* dB: SC_ENV_LEVEL fires as the track's level rises through it */
+    SC_MOD_THRESH,      /* dB: SC_ENV_LEVEL / SC_ENV_INPUT fire as the level they listen to rises through it */
     SC_MOD_NOTE,        /* SC_ENV_CLOCK: a note value (SC_UNIT_NOTE, 0 = 1/64 … SC_NOTE_COUNT-1 = 1/1) */
     SC_MOD_ENV_DEPTH,   /* -1…1: how far, and which way, the envelope moves its destination (modulatable) */
     /* A sequence (SC_MOD_TYPE_SEQ) steps through SC_SEQ_STEPS values (STEP1…), each -1…1, moving its destination by
        DEPTH (the LFO's) x the step, gliding to each over GLIDE. SEQ_TRIGGER (its own, so it can start on Loop while
        an envelope's starts on Level) picks the step: Loop spreads the steps over the loop window (the tape phase),
        Slice takes the playing slice's index (Chop: the slice that played; otherwise the slice the head is in), Clock
-       counts NOTEs from the clock's start (bar 0), Level steps on to the next on each hit over THRESH (from the first,
+       counts NOTEs from the clock's start (bar 0), Level and Input step on to the next on each hit over THRESH (from the first,
        again on PLAY or a retrigger). Its step is in SCTrackState.modSteps. */
     SC_MOD_SEQ_TRIGGER, /* what picks a sequence's step (SCEnvTrigger), Loop by default */
     SC_MOD_GLIDE,       /* ms to move from one step's value to the next */
+    /* An envelope on SC_ENV_LEVEL or SC_ENV_INPUT can follow how loud what it listens to is instead of firing on its
+       hits: its value (0…1) is 0 at THRESH and below; 1 from 24 dB above it, or at 0 dBFS if that comes first (never
+       less than 6 dB above). It takes about ATTACK to rise to a louder sound and DECAY to fall to a quieter one. */
+    SC_MOD_RESPONSE,    /* what an envelope on Level or Input responds to (SCModResponse) */
     SC_MOD_STEP1,       /* -1…1, then each step in turn up to SC_MOD_STEP8 */
     SC_MOD_STEP8 = SC_MOD_STEP1 + SC_SEQ_STEPS - 1
 } SCModField;
@@ -308,6 +312,13 @@ typedef enum {
     SC_MOD_TYPE_COUNT
 } SCModType;
 
+/* What an envelope on SC_ENV_LEVEL / SC_ENV_INPUT responds to (SC_MOD_RESPONSE). */
+typedef enum {
+    SC_MOD_RESPONSE_THRESHOLD = 0,  /* fires, at full height, on each rise through THRESH */
+    SC_MOD_RESPONSE_LOUDNESS,  /* follows the level above THRESH */
+    SC_MOD_RESPONSE_COUNT
+} SCModResponse;
+
 /* An envelope's trigger (SC_MOD_TRIGGER). Triggers are seen once per control block (32 frames). */
 typedef enum {
     SC_ENV_LEVEL = 0,   /* the track's own sound (its source, before the inserts) rising through THRESH; it can fire
@@ -315,7 +326,10 @@ typedef enum {
     SC_ENV_SLICE,       /* the tape head entering a new slice (SC_P_SLICES): in Chop mode each slice that plays
                            (CHANCE skips the ones it skips), in the other modes each slice boundary */
     SC_ENV_CLOCK,       /* the tempo clock crossing each NOTE (only while the clock runs) */
-    SC_ENV_LOOP         /* the tape head wrapping to the loop start (or retriggered to it) */
+    SC_ENV_LOOP,        /* the tape head wrapping to the loop start (or retriggered to it) */
+    SC_ENV_INPUT,       /* what the track would record (SC_P_REC_SOURCE: the live input, or the master mix without the
+                           track's own dry sound) rising through THRESH, like SC_ENV_LEVEL; recording or not */
+    SC_ENV_TRIGGER_COUNT
 } SCEnvTrigger;
 
 /* The compressor's sidechain (SC_P_COMP_KEY). */
