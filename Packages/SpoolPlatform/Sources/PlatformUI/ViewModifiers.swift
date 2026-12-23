@@ -24,6 +24,18 @@ extension View {
 }
 
 extension View {
+    /// A `Menu` drawn as just its label (macOS puts it in a bordered button with its own arrow otherwise); on iOS it
+    /// already is.
+    public func customMenuLabel() -> some View {
+        #if os(macOS)
+        menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden)
+        #else
+        self
+        #endif
+    }
+}
+
+extension View {
     /// The smallest a desktop window showing this view may be made (macOS); on iOS the screen or the system decides.
     public func desktopWindowMinSize(width: CGFloat, height: CGFloat) -> some View {
         #if os(macOS)

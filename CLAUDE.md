@@ -41,7 +41,7 @@ Packages/SpoolPlatform/          everything that differs between iOS and macOS (
                                  (HAL calls), macOS/DevicePlan (pure decisions, tested), macOS/AudioDeviceSettings
                                  (device / buffer choices, `AudioEngine.devices`); RealtimeIO: the cycle's C calls
   Sources/PlatformUI/            SwiftUI shims: Color(light:dark:), Image.template, .tapOrDoubleTap, .holdDrag,
-                                 .contextMenuPreviewShape, .inlineNavigationTitle, .desktopWindowMinSize,
+                                 .contextMenuPreviewShape, .customMenuLabel, .inlineNavigationTitle, .desktopWindowMinSize,
                                  CornerInsetReader, SystemSettings, AppActivity, .onScrollWheel, PointerModifiers,
                                  .onPlainKey (single-key commands, AppModel.handleKey), .sheetCloseButton,
                                  .pointerCursor (Mac cursors, fixed or by position), SettingsButton (Mac only),

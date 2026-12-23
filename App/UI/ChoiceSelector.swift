@@ -1,3 +1,4 @@
+import PlatformUI
 import SamplerCore
 import SwiftUI
 
@@ -89,15 +90,16 @@ struct ChoiceSelector: View {
                     }
                 }
             } else {
-                Picker(spec.name, selection: Binding(
-                    get: { selected },
-                    set: { onChange(Float($0)) }
-                )) {
-                    ForEach(options, id: \.self) { i in
+                // Toggles here too: on macOS a Picker in a Menu is a submenu, or inline adds stray separators.
+                ForEach(options, id: \.self) { i in
+                    Toggle(isOn: Binding(
+                        get: { selected == i },
+                        set: { _ in onChange(Float(i)) }
+                    )) {
                         if isLFOShape {
-                            Label { Text(optionLabel(i)) } icon: { LFOShapeIcon.image(i) }.tag(i)
+                            Label { Text(optionLabel(i)) } icon: { LFOShapeIcon.image(i) }
                         } else {
-                            Text(optionLabel(i)).tag(i)
+                            Text(optionLabel(i))
                         }
                     }
                 }
@@ -123,6 +125,7 @@ struct ChoiceSelector: View {
             .background(Theme.panel, in: RoundedRectangle(cornerRadius: Theme.Radius.control))
             .contentShape(Rectangle())
         }
+        .customMenuLabel()
         .menuOrder(.fixed) // keep option order when the menu opens upward
         .accessibilityValue(optionLabel(selected))
     }
@@ -187,6 +190,7 @@ struct KeySelector: View {
                 .background(Theme.panel, in: RoundedRectangle(cornerRadius: Theme.Radius.control))
                 .contentShape(Rectangle())
             }
+            .customMenuLabel()
             .menuOrder(.fixed)
             .accessibilityLabel(model.spec(SC_P_FILTER_KEY).name)
             .accessibilityValue(summary)
