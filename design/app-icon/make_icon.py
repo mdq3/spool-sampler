@@ -7,8 +7,8 @@ accent, and the drawing in that accent with round "node" dots.
 
     python3 make_icon.py    # writes svg/AppIcon.svg and App/Assets.xcassets/.../AppIcon.png
 
-Rendering uses macOS Quick Look (qlmanage) and Pillow. App/UI/SpoolLogo.swift draws the same
-geometry as the header logo; keep the two in step.
+Rendering uses macOS Quick Look (qlmanage) and Pillow. The header logo
+(App/UI/SpoolLogo.swift) is the same reels, but its artwork comes from the fold-instruments repo.
 """
 import glob
 import math

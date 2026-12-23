@@ -20,14 +20,10 @@ struct HeaderBar: View {
 
     var body: some View {
         HStack(spacing: 10) {
-            HStack(spacing: 7) {
+            HStack(spacing: 0) {
                 // No logo where a window's controls sit over the header's leading end: they take its place.
                 if corner.leading == 0 {
                     SpoolLogo()
-                        .frame(height: 15)
-                    Text("SPOOL")
-                        .font(Theme.mono(18, weight: .bold))
-                        .tracking(4)
                 }
             }
             .fixedSize()
