@@ -807,13 +807,13 @@ import Testing
             data.tracks[t].params.removeValue(forKey: sync)
         }
         data.globals[bars] = 5
-        data.globals[sync] = 2
+        data.globals[sync] = 1 // Beat: not the default
         let id = store.newLocation(named: data.name)
         try store.save(data, samples: [nil, nil, nil, nil], sampleRate: m.core.sampleRate, to: id)
         try await m.loadProject(ProjectInfo(id: id, name: "Old", modified: data.modified))
         for t in 0..<CoreEngine.trackCount {
             #expect(m.value(SC_P_REC_BARS, track: t) == 5)
-            #expect(m.value(SC_P_LAUNCH, track: t) == Float(SC_LAUNCH_BAR.rawValue))
+            #expect(m.value(SC_P_LAUNCH, track: t) == Float(SC_LAUNCH_BEAT.rawValue))
         }
     }
 

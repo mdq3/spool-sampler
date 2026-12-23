@@ -7,9 +7,9 @@ import SamplerCore
 /// The model's audio engine is never started in tests.
 @MainActor
 extension AppModel {
-    /// A model with the click Off and Loop Bars on Free: they default to Rec (a count-in bar before each take) and Auto
-    /// (takes in whole bars), and tests record at once, as long as they like, unless they set these. Still an untouched
-    /// new project (`hasUnsavedChanges` false).
+    /// A model with the click Off, Loop Bars on Free and Sync Off: they default to Rec (a count-in bar before each take),
+    /// Auto (takes in whole bars) and Bar (PLAY waits for the downbeat), and tests record and play at once, unless they
+    /// set these. Still an untouched new project (`hasUnsavedChanges` false).
     static func offline(projectStore: ProjectStore = .standard) -> AppModel {
         let m = AppModel(projectStore: projectStore)
         m.freeRecording()
@@ -17,10 +17,13 @@ extension AppModel {
         return m
     }
 
-    /// Click Off, and every track's Loop Bars on Free (see `offline`).
+    /// Click Off, and every track's Loop Bars on Free and Sync Off (see `offline`).
     func freeRecording() {
         set(SC_G_CLICK, SC_CLICK_OFF)
-        for t in 0..<CoreEngine.trackCount { set(SC_P_REC_BARS, 0, track: t) }
+        for t in 0..<CoreEngine.trackCount {
+            set(SC_P_REC_BARS, 0, track: t)
+            set(SC_P_LAUNCH, SC_LAUNCH_OFF, track: t)
+        }
     }
 
     /// Sets a choice param to one of its named values (`SC_CLICK_ON`, `SC_FILTER_COMB`…).
